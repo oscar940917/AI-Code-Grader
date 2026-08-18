@@ -110,45 +110,108 @@
 
         // 處理按下執行的邏輯
         async function runCode() {
-            const runBtn = document.getElementById('run-btn');
-            const outputDiv = document.getElementById('output');
-            
-            // 取得編輯器內的程式碼
-            const code = editor.getValue(); 
 
-            // 更新 UI 狀態
-            runBtn.disabled = true;
-            runBtn.innerText = '編譯中...';
-            outputDiv.style.color = '#ccc';
-            outputDiv.innerText = '執行中...\n';
+    const runBtn = document.getElementById('run-btn');
+    const outputDiv = document.getElementById('output');
 
-            try {
-                // 發送請求到你的後端 API
-                const response = await fetch('http://localhost:3000/execute', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ language: 'cpp', code: code })
-                });
-                
-                const result = await response.json();
-                
-                // 顯示結果
-                if (result.stderr) {
-                    outputDiv.style.color = '#ff5555';
-                    outputDiv.innerText = `❌ 編譯或執行錯誤:\n${result.stderr}`;
-                } else {
-                    outputDiv.style.color = '#00ff00';
-                    outputDiv.innerText = `✅ 執行成功:\n${result.stdout}`;
-                }
-            } catch (error) {
-                outputDiv.style.color = '#ff5555';
-                outputDiv.innerText = `連線到後端失敗: ${error.message}\n(請確認後端伺服器是否已啟動)`;
-            } finally {
-                // 恢復按鈕狀態
-                runBtn.disabled = false;
-                runBtn.innerText = '▶ 執行程式碼';
+    // 確認 Monaco Editor 是否載入完成
+    if (!editor) {
+        outputDiv.style.color = '#ff5555';
+        outputDiv.innerText = '❌ 編輯器尚未載入完成';
+        return;
+    }
+
+    // 取得學生程式碼
+    const code = editor.getValue();
+
+    // 更新 UI 狀態
+    runBtn.disabled = true;
+    runBtn.innerText = 'AI 評分中...';
+
+    outputDiv.style.color = '#ccc';
+    outputDiv.innerText = '正在送出程式碼...\n';
+
+    try {
+
+        // ================================
+        // 呼叫 FastAPI
+        // ================================
+
+        const response = await fetch(
+            'http://localhost:8000/api/grading/',
+            {
+                method: 'POST',
+
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+
+                body: JSON.stringify({
+                    problem:
+                        '請撰寫一個 C++ 程式，輸入兩個整數並輸出它們的總和。',
+
+                    student_code: code,
+
+                    language: 'cpp'
+                })
             }
+        );
+
+        // ================================
+        // 取得 Backend 回傳
+        // ================================
+
+        const result = await response.json();
+
+        // ================================
+        // 檢查 HTTP 狀態
+        // ================================
+
+        if (!response.ok) {
+            throw new Error(
+                result.detail || '後端發生錯誤'
+            );
         }
+
+        // ================================
+        // 顯示評分結果
+        // ================================
+
+        outputDiv.style.color = '#00ff00';
+
+        outputDiv.innerText =
+            `✅ 評分完成\n\n` +
+
+            `測資分數：${result.test_score} / 60\n` +
+
+            `AI 評分：${result.ai_score} / 40\n` +
+
+            `最終分數：${result.final_score} / 100\n\n` +
+
+            `========== AI 建議 ==========\n\n` +
+
+            result.ai_feedback.join('\n\n');
+
+    } catch (error) {
+
+        // ================================
+        // 發生錯誤
+        // ================================
+
+        outputDiv.style.color = '#ff5555';
+
+        outputDiv.innerText =
+            `❌ 發生錯誤\n\n` +
+            `${error.message}\n\n` +
+            `請確認 FastAPI Backend 是否啟動。`;
+
+    } finally {
+
+        // 恢復按鈕
+        runBtn.disabled = false;
+        runBtn.innerText = '▶ 執行程式碼';
+    }
+}
     </script>
 </body>
 </html>

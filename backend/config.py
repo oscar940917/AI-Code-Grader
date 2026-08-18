@@ -30,10 +30,3 @@ DEBUG = os.getenv(
     "DEBUG",
     "False"
 ).lower() == "true"
-
-
-# 檢查 API Key
-if not OPENAI_API_KEY:
-    raise ValueError(
-        "OPENAI_API_KEY 未設定，請確認 .env"
-    )
