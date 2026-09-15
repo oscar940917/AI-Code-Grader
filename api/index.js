@@ -61,7 +61,7 @@ ANS with raw JSON:
 * compilable: syntax
 * is_correct: logic
 * fatal_count: fatal issue count
-* details: string
+* details: string explain why if issue exists
 >===Codes===<: <Codes>${code}<Codes/>
 >===END===<
 `;

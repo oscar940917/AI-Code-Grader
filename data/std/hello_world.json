@@ -1,0 +1,10 @@
+{
+    "description": "Write a \"Hello world\" code with C++",
+    "standard": "hello_world.cpp",
+    "case": [
+        {
+            "input": "",
+            "output": "Hello world"
+        }
+    ]
+}
