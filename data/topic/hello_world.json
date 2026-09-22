@@ -1,5 +1,6 @@
 {
-    "description": "Write a \"Hello world\" code with C++",
+    "tittle": "Write a \"Hello world\" code",
+    "description": "Write a code in C++ which print \"Hello world\" without line break",
     "standard": "hello_world.cpp",
     "case": [
         {
