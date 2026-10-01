@@ -1,0 +1,13 @@
++ link topic.json about "相關授課章節"
++ grade ( config-able by topic/*.json)
++ RND test input
++ pool topic from topic-lib
++ paper GUI like exam
+
+
+# full-end
++ DB
+ * account
+ * data (grade, ...)
+
+# font-end HTML + User-interaction -> API requires -> back-end processing + Database interactions -> Response
