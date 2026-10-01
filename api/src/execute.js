@@ -1,3 +1,4 @@
+const root = import.meta.dirname;
 import fs from 'fs';
 import path from 'path';
 import { exec, execSync } from 'child_process';
@@ -12,7 +13,7 @@ export default async function execute(
   topicPath,  // .json    // topicPath: case[]{input,output}
   inputCode   // cpp in raw
 ) {
-  const SB_DIR = path.resolve('../sandbox');
+  const SB_DIR = path.resolve(import.meta.dirname, '../sandbox');
 
   if (!fs.existsSync(SB_DIR)) fs.mkdirSync(SB_DIR);
 
