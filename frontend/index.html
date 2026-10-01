@@ -33,20 +33,50 @@
             background-color: #666;
             cursor: not-allowed;
         }
-        /* 主要版面：左右分佈 */
+        /* 主要版面：題目、編輯器、輸出三欄 */
         .main-container {
             display: flex;
             flex: 1;
+            min-height: 0;
             overflow: hidden;
         }
-        /* 左側編輯器 */
+        /* 左側題目窗口 */
+        .problem-container {
+            width: 260px;
+            flex: 0 0 260px;
+            box-sizing: border-box;
+            padding: 20px;
+            overflow-y: auto;
+            background: #f4f6f8;
+            color: #222;
+            border-right: 1px solid #c9cdd2;
+        }
+        .problem-container h3 {
+            margin: 0 0 14px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #4CAF50;
+        }
+        .problem-container p {
+            line-height: 1.7;
+            white-space: pre-line;
+        }
+        .problem-container pre {
+            padding: 12px;
+            background: #e5e9ed;
+            border-radius: 5px;
+            white-space: pre-wrap;
+            font-family: monospace;
+        }
+        /* 中間編輯器 */
         #editor-container {
             flex: 1;
+            min-width: 0;
             border-right: 2px solid #333;
         }
         /* 右側輸出區 */
         .output-container {
             flex: 1;
+            min-width: 0;
             background-color: #1e1e1e;
             color: #00ff00;
             padding: 20px;
@@ -66,6 +96,38 @@
             font-family: monospace;
             font-size: 14px;
         }
+        @media (max-width: 900px) {
+            .problem-container {
+                width: 210px;
+                flex-basis: 210px;
+                padding: 14px;
+            }
+            .output-container {
+                padding: 14px;
+            }
+        }
+        @media (max-width: 650px) {
+            .main-container {
+                flex-direction: column;
+                overflow-y: auto;
+            }
+            .problem-container {
+                width: 100%;
+                flex: 0 0 auto;
+                max-height: 180px;
+                border-right: 0;
+                border-bottom: 1px solid #c9cdd2;
+            }
+            #editor-container {
+                flex: 0 0 45vh;
+                min-height: 260px;
+                border-right: 0;
+                border-bottom: 2px solid #333;
+            }
+            .output-container {
+                flex: 0 0 220px;
+            }
+        }
     </style>
 </head>
 <body>
@@ -77,6 +139,18 @@
 
     <!-- 主要工作區 -->
     <div class="main-container">
+        <!-- 左側題目窗口 -->
+        <aside class="problem-container">
+            <h3>題目 1：Hello World</h3>
+            <p><strong>題目說明</strong></p>
+            <p>請撰寫一個 C++ 程式，在螢幕上輸出以下文字：</p>
+            <pre>Hello World!</pre>
+            <p><strong>範例輸出</strong></p>
+            <pre>Hello World!</pre>
+            <p><strong>要求</strong></p>
+            <p>使用 <code>cout</code> 輸出文字，並以 <code>return 0;</code> 結束程式。</p>
+        </aside>
+
         <!-- 放置 Monaco Editor 的容器 -->
         <div id="editor-container"></div>
 
@@ -148,7 +222,7 @@
 
                 body: JSON.stringify({
                     problem:
-                        '請撰寫一個 C++ 程式，輸入兩個整數並輸出它們的總和。',
+                        '請撰寫一個 C++ 程式，在螢幕上輸出 Hello World!。請使用 cout 輸出文字，並以 return 0; 結束程式。',
 
                     student_code: code,
 
