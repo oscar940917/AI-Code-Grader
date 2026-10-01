@@ -3,7 +3,7 @@ import path from 'path';
 import { exec, execSync } from 'child_process';
 
 /**
- *  docker compile
+ *  docker compile and test
  * @param {string} topicPath the path of topic
  * @param {string} inputCode raw code
  * @returns {obj} { status, results[], message }
@@ -21,7 +21,8 @@ export default async function execute(
   fs.writeFileSync(codePath, inputCode);
 
   // read file
-  const topic_cases = JSON.parse(fs.readFileSync(topicPath))?.cases ?? [];
+  const topic = JSON.parse(fs.readFileSync(topicPath));
+  const topic_cases = topic?.cases ?? [];
 
   // Docker
   const docker_CMD_compile =  // compile to /app/solution
@@ -38,7 +39,8 @@ export default async function execute(
   } catch(cpl_err) {  // error
     return {
       status: "COMPILATION_ERROR",
-      message: cpl_err.stderr ? cpl_err.stderr.toString() : "Compile failed"
+      message: cpl_err.stderr ? cpl_err.stderr.toString() : "Compile failed",
+      topic
     };
   }
 
@@ -57,7 +59,8 @@ export default async function execute(
   }
   return {
     status: "SUCCESS",
-    results
+    results,
+    topic
   };
 };
 
