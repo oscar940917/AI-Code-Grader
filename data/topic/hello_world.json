@@ -1,6 +1,6 @@
 {
     "tittle": "Write a \"Hello world\" code",
-    "description": "Write a code in C++ which print \"Hello world\" without line break",
+    "description": "Write a code in C++ to print \"Hello world\" without line break",
     "standard": "hello_world.cpp",
     "cases": [
         {
