@@ -1,15 +1,58 @@
+// app (HTTP service)
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 
-import CONFIG from './config.js';
+import CONFIG from '../config.js';
 
 
+// app new, JSON
 const app = express();
 app.use(express.json());
 
-// import X from './routes/index.js';
-// app.user('/api', X)
+/**
+ * Register Routes | a recursive async function
+ * @param {string} cPath fully path which point to routing file/folder currently
+ * @param {string} rPath relativity path which start from CONFIG.PART_for ROUTES point to routing files, rPath w/o '/' at start
+ * @returns {Promise<void>}
+ */
+async function registerRoutes(cPath, rPath = '') {
+  if (!fs.existsSync(cPath)) return;
+  const items = fs.readdirSync(cPath, { withFileTypes: true });
 
-// HTTP Service start
+  for (const item of items) {
+    if (item.isDirectory()) {
+      // const routeName = item.name;
+      // const dirURL = `${rPath}/${routeName}`;
+      await registerRoutes(
+        path.join(cPath, item.name),
+        `${rPath}/${item.name}`
+      );
+    } else {  // is file type
+      if (!item.name.endsWith('.js')) continue;
+      const routeName = path.basename(item.name, '.js');
+      const routePath = `${rPath}/${routeName}`;
+      const fileURL = `${CONFIG.URL_ROUTES}${routePath}.js`;
+
+      const module = await import(fileURL);
+
+      // hang route
+      app.use(routePath, module.default);
+
+      // log
+      console.log(`[APP]Route joined: \`${routePath}\``);
+      // module.route_info in routes (add-on build-able)
+    }
+  }
+};
+
+// routes
+await registerRoutes(CONFIG.PATH_ROUTES);
+
+// app start
 app.listen(CONFIG.PORT, () => {
-  console.log(`[HTTP]Service Started, http://localhost:${CONFIG.PORT}`);
+  console.log(`[APP]🟢Service Started, http://localhost:${CONFIG.PORT}`);
 });
+
+
+export default app;

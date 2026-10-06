@@ -6,6 +6,7 @@ import express from 'express';
 import CONFIG from './config.js';
 import { exeSB_cpp } from './src/exeSB.js';
 import { callAI_after_CPL } from './src/callAI.js';
+import app from './src/app.js';
 
 // #TODO // account.js (verify by DB and return User-Status{role, avail})
 // #TODO // /API/test codes // admin-required
@@ -55,4 +56,4 @@ async function main() {
   }
 };
 
-main();
+// main();

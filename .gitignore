@@ -11,3 +11,6 @@ venv/
 
 # Node.js
 node_modules/
+
+# sandbox
+sandbox/

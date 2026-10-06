@@ -1,20 +1,30 @@
 import path from 'path';
+import url from 'url';
 
-
-// Path
-export const PATH_ROOT = path.resolve(import.meta.dirname);
-export const PATH_LOG = path.resolve(PATH_ROOT, ".logs");
-export const PATH_SANDBOX = path.resolve(PATH_ROOT, "sandbox");
 
 // Port
 export const PORT = 3000;
 
+// Path
+export const PATH_ROOT    = path.resolve(import.meta.dirname);
+export const PATH_LOG     = path.resolve(PATH_ROOT, ".logs");
+export const PATH_SANDBOX = path.resolve(PATH_ROOT, "sandbox");
+export const PATH_ROUTES  = path.resolve(PATH_ROOT, "src/routes");
+
+// URL
+export const URL_ROUTES   = url.pathToFileURL(PATH_ROUTES).href;
+
+
 export default {
+  // Port
+  PORT,
+
   // Path
   PATH_ROOT,
   PATH_LOG,
   PATH_SANDBOX,
+  PATH_ROUTES,
 
-  // Port
-  PORT,
+  // URL
+  URL_ROUTES,
 };
