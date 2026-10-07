@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import path from 'path';
 import fs from 'fs/promises';
 import { GoogleGenAI } from '@google/genai';

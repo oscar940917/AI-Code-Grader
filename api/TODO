@@ -11,3 +11,7 @@
  * data (grade, ...)
 
 # font-end HTML + User-interaction -> API requires -> back-end processing + Database interactions -> Response
+
+
+use Docker to run Node.js App
+

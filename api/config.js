@@ -2,6 +2,9 @@ import path from 'path';
 import url from 'url';
 
 
+// constant
+export const IS_IN_DEV = true;
+
 // Port
 export const PORT = 3000;
 
@@ -16,6 +19,8 @@ export const URL_ROUTES   = url.pathToFileURL(PATH_ROUTES).href;
 
 
 export default {
+  // constant
+  IS_IN_DEV,
   // Port
   PORT,
 
