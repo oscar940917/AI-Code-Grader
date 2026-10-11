@@ -9,6 +9,8 @@ import CONFIG from '../config.js';
 // app new, JSON
 const app = express();
 app.use(express.json());
+// "/public"
+app.use(express.static(path.join(CONFIG.PATH_ROOT, 'public')));
 
 /**
  * Register Routes | a recursive async function

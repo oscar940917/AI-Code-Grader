@@ -1,0 +1,46 @@
+# TODO List
+
+---
+
+## Summary
+
+- [ ] link topic.json about "相關授課章節"
+- [ ] grade ( config-able by topic/*.json)
+- [ ] RND test input
+- [ ] pool topic from topic-lib
+- [ ] paper GUI like exam in HTML
+
+## Full-end
+
+- [ ] HTML
+- [ ] DB
+  - [ ] account
+  - [ ] data (grade, ...)
+- [ ] API
+  - [x] /routes/api/users
+    - [x] /login {username, password}
+    - [ ] /signin {username, password, key}
+    - [ ] /logout {}
+    - [x] auth {token}
+    - [ ] /profile
+  - [ ] /routes/api/admin
+    - [ ] /
+
+## APP
+
+-> font-end HTML + User-interaction
+
+-> API requires
+
+-> back-end processing + Database interactions
+
+-> Response
+
+- [ ] use Docker to run Node.js App
+
+###
+
+@Wen HTML for client is required
+
+- [ ] Login Dialog
+- [ ] Logout button

@@ -5,6 +5,7 @@ const DB_users = [
     id: 1,
     username: "admin",
     password_hash: "$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe",
+    email: 'no@cmmm.com',
     role: "Admin",
   }
 ];
@@ -40,8 +41,8 @@ class User {
 
 /**
  * login | use for login
- * @param {string} username User Name
- * @param {string} password plain User Password
+ * @param {string} username - User Name
+ * @param {string} password - plain User Password
  * @returns {Promise<User>}
  */
 export async function login(username, password) {
@@ -60,9 +61,9 @@ export async function login(username, password) {
 
 /**
  * create | use for create account
- * @param {string} username User Name
- * @param {string} password plain User Password
- * @param {string} role     User Role
+ * @param {string} username - User Name
+ * @param {string} password - plain User Password
+ * @param {string} role     - User Role
  * @returns {Promise<User>}
  */
 export async function create(username, password, role) {
@@ -98,12 +99,12 @@ export async function create(username, password, role) {
 /**
  * getUser_by_id | get User by id
  * this function WILL NOT auth/verify whether login
- * @param {number} user_id User ID
+ * @param {number} user_id  - User ID
  * @returns {Promise<User>}
  */
 export async function getUser_by_id(user_id) {
   // #TODO DB
-  const user = DB_users.find(user => user.id == id);
+  const user = DB_users.find(user => user.id == user_id);
 
   // if not found
   if (!user) throw "unknown user_id"; // tmp #TODO throw Error-type
