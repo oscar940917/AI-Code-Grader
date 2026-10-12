@@ -1,0 +1,126 @@
+import bcrypt from 'bcrypt';
+// #TODO SQL import lib
+const DB_users = [
+  {
+    id: 1,
+    username: "admin",
+    password_hash: "$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe",
+    email: 'no@cmmm.com',
+    role: "Admin",
+  }
+];
+
+// #TODO add TIME_STAMP "create_at"
+
+// get raw pwd_hash
+// node -e "import bcrypt from 'bcrypt';console.log(await bcrypt.hash("admin"+PEPPER, 10))"
+
+import CONFIG from '../config.js';
+
+const SALT_ROUNDS = 10;
+const USERNAME_BLACKLIST_INCLUDES = Object.freeze([
+  "admin",
+  "_del"
+]);
+
+// enum Roles
+export const Roles = Object.freeze({
+  Admin: "Admin",
+  Member: "Member",
+});
+
+class User {
+  constructor(id, username, role) {
+    this.id = id;
+    this.username = username;
+    this.role = role;
+
+    Object.freeze(this);
+  };
+};
+
+/**
+ * login | use for login
+ * @param {string} username - User Name
+ * @param {string} password - plain User Password
+ * @returns {Promise<User>}
+ */
+export async function login(username, password) {
+  // const hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
+  const pwd_pepper = password + process.env.PASSWORD_PEPPER;
+
+  // #TODO must get it from DB
+  const db_user = DB_users.find(user => user.username == username);
+  if (!db_user) throw "unknown user"; // tmp #TODO throw Error-type
+  const pwd_hash = db_user.password_hash;
+
+  const allowed = await bcrypt.compare(pwd_pepper, pwd_hash);
+  if (!allowed) throw "password or account wrong";  // tmp #TODO throw Error-type
+  return User(db_user.id, username, db_user.role);
+};
+
+/**
+ * create | use for create account
+ * @param {string} username - User Name
+ * @param {string} password - plain User Password
+ * @param {string} role     - User Role
+ * @returns {Promise<User>}
+ */
+export async function create(username, password, role) {
+  // verify the username whether avail
+  USERNAME_BLACKLIST_INCLUDES.forEach(banWorld => {
+    if (username.includes(banWorld)) throw "illegal username"; // tmp #TODO throw Error-type
+  });
+
+  const password_hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
+
+  // DB INSERT
+  const id = await (async (username, password_hash, role) => {
+    let max_id = 0;
+    DB_users.forEach(user => {
+      if (user.username == username) throw "INSERT_CONFLICT"; // sim DB conflict
+      if (max_id < user.id) max_id = user.id;
+    });
+    DB_users.push({
+      id: max_id + 1,
+      username,
+      password_hash,
+      role
+    });
+    return max_id + 1;
+  })(username, password_hash, role).catch(e => {
+    if (e == "INSERT_CONFLICT") throw "user already exists"; // tmp #TODO throw Error-type
+  });
+
+  // return User;
+  return User(id, username, role);
+};
+
+/**
+ * getUser_by_id | get User by id
+ * this function WILL NOT auth/verify whether login
+ * @param {number} user_id  - User ID
+ * @returns {Promise<User>}
+ */
+export async function getUser_by_id(user_id) {
+  // #TODO DB
+  const user = DB_users.find(user => user.id == user_id);
+
+  // if not found
+  if (!user) throw "unknown user_id"; // tmp #TODO throw Error-type
+
+  // return user
+  return User(user.id, user.username, user.role);
+};
+
+export default {
+  // enum
+  Roles,
+  // list
+  USERNAME_BLACKLIST_INCLUDES,
+
+  // functions
+  login,
+  create,
+  getUser_by_id,
+};
