@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Code Grader - 登入系統</title>
+    <!-- 引入 Tailwind CSS 讓介面快速變好看 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center">
+
+    <div class="bg-slate-800 p-8 rounded-2xl shadow-2xl w-full max-w-md border border-slate-700">
+        <!-- 系統標題 -->
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-indigo-400 mb-2">AI Code Grader</h1>
+            <p class="text-slate-400 text-sm">請選擇您的身分並登入系統</p>
+        </div>
+
+        <!-- 身分切換標籤 (Tab) -->
+        <div class="flex bg-slate-900 p-1 rounded-xl mb-6 border border-slate-700">
+            <button id="studentTab" onclick="switchRole('student')" class="flex-1 py-2.5 rounded-lg text-sm font-medium transition-all bg-indigo-600 text-white shadow">
+                我是學生
+            </button>
+            <button id="teacherTab" onclick="switchRole('teacher')" class="flex-1 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-white">
+                我是老師
+            </button>
+        </div>
+
+        <!-- 登入表單 -->
+        <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+            <div>
+                <label id="accountLabel" class="block text-sm font-medium text-slate-300 mb-1">學號</label>
+                <input type="text" id="username" required placeholder="請輸入您的學號" 
+                    class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white placeholder-slate-500">
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-slate-300 mb-1">密碼</label>
+                <input type="password" id="password" required placeholder="請輸入密碼" 
+                    class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white placeholder-slate-500">
+            </div>
+
+            <button type="submit" id="submitBtn" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-lg transition-colors shadow-lg shadow-indigo-600/30">
+                學生登入
+            </button>
+        </form>
+    </div>
+
+    <!-- 簡單的互動 JavaScript -->
+    <script>
+        let currentRole = 'student';
+
+        function switchRole(role) {
+            currentRole = role;
+            const studentTab = document.getElementById('studentTab');
+            const teacherTab = document.getElementById('teacherTab');
+            const accountLabel = document.getElementById('accountLabel');
+            const usernameInput = document.getElementById('username');
+            const submitBtn = document.getElementById('submitBtn');
+
+            if (role === 'student') {
+                studentTab.className = "flex-1 py-2.5 rounded-lg text-sm font-medium transition-all bg-indigo-600 text-white shadow";
+                teacherTab.className = "flex-1 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-white";
+                accountLabel.textContent = "學號";
+                usernameInput.placeholder = "請輸入您的學號";
+                submitBtn.textContent = "學生登入";
+            } else {
+                teacherTab.className = "flex-1 py-2.5 rounded-lg text-sm font-medium transition-all bg-indigo-600 text-white shadow";
+                studentTab.className = "flex-1 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-white";
+                accountLabel.textContent = "教師帳號 / Email";
+                usernameInput.placeholder = "請輸入教師帳號";
+                submitBtn.textContent = "老師登入";
+            }
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const username = document.getElementById('username').value;
+            
+            // 這裡未來可以串接你 FastAPI 的後端登入 API
+            alert(`身分：${currentRole === 'student' ? '學生' : '老師'}\n帳號：${username}\n登入成功！準備串接後端...`);
+        }
+    </script>
+</body>
+</html>
