@@ -42,5 +42,18 @@
 
 @Wen HTML for client is required
 
-- [ ] Login Dialog
+- [ ] Login dialog
+- [ ] Signin dialog
 - [ ] Logout button
+
+@youchen624
+
+- [ ] Error type
+
+## Vote
+
+1. SHOULD "/routes/api/users.js" merge to "/app.js"
+
+all login/logout/auth will turn into the default actions
+
+Yes/No - 0/0

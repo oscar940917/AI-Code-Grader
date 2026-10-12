@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 
 import CONFIG from '../../../config.js';
 import Users from '../../users.js';
+import auth from '../../auth.js';
 
 
 // #TODO Redis to block "logout-token"
@@ -76,7 +77,7 @@ router.post('/login', async (req, res) => {
     // res
     return res.json({
       message: 'Login successful',
-      user: { role: user.role }
+      user: { id: user.id, role: user.role, username: user.username }
     });
 
     /*
@@ -109,32 +110,24 @@ router.post('/login', async (req, res) => {
 //
 // #### #### #### #### #### #### #### ####
 
-/**
- * auth | JWT verify
- * @param {import('express').Request} req       - Request
- * @param {import('express').Response} res      - Response
- * @param {import('express').NextFunction} next - Next callback route
- * @returns {void | import('express').Response} - return response if error occurred else void
- */
-async function auth(req, res, next) {
-  const token = req.cookies.token;
-  if (!token) return res.status(401).json({ error: 'Login first' });
-
-  try {
-    const decode = jwt.verify(token, process.env.JWT_SECRET);
-
-    const user = await Users.getUser_by_id(decode.user_id);
-    req.user = user;
-
-    next();
-  } catch(e) {  // invalid/expired
-    return res.status(403).json({ error: 'Token invalid' });
-  }
-};
 router.use(auth);
 // after this, all routes has been authed
 
 // do sth here, like router.get(...)...
+
+// logout
+router.post('/logout', (req, res) => {
+  res.clearCookie('token', {
+    // need same as what res.cookie done
+    httpOnly: true,
+    secure: !CONFIG.IS_IN_DEV, // HTTPS only
+    sameSite: 'lax',           // anti-CSRF   // VERY important
+  });
+  return res.json({
+    success: true,
+    message: "logout successful"
+  });
+});
 
 // return user profile
 router.get('/profile', (req, res) => {
