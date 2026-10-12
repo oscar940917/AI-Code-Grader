@@ -7,6 +7,13 @@ const DB_users = [
     password_hash: "$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe",
     email: 'no@cmmm.com',
     role: "Admin",
+  },
+  {
+    id: 2,
+    username: "user",
+    password_hash: "$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe",
+    email: 'no@cmmm.com',
+    role: "User",
   }
 ];
 
@@ -30,10 +37,11 @@ export const Roles = Object.freeze({
 });
 
 class User {
-  constructor(id, username, role) {
+  constructor(id, username, role, email = "test@test.com") {
     this.id = id;
     this.username = username;
     this.role = role;
+    this.email = email; // test #TODO
 
     Object.freeze(this);
   };
@@ -56,7 +64,7 @@ export async function login(username, password) {
 
   const allowed = await bcrypt.compare(pwd_pepper, pwd_hash);
   if (!allowed) throw "password or account wrong";  // tmp #TODO throw Error-type
-  return User(db_user.id, username, db_user.role);
+  return new User(db_user.id, username, db_user.role);
 };
 
 /**
@@ -92,8 +100,8 @@ export async function create(username, password, role) {
     if (e == "INSERT_CONFLICT") throw "user already exists"; // tmp #TODO throw Error-type
   });
 
-  // return User;
-  return User(id, username, role);
+  // return new User;
+  return new User(id, username, role);
 };
 
 /**
@@ -110,7 +118,7 @@ export async function getUser_by_id(user_id) {
   if (!user) throw "unknown user_id"; // tmp #TODO throw Error-type
 
   // return user
-  return User(user.id, user.username, user.role);
+  return new User(user.id, user.username, user.role);
 };
 
 export default {

@@ -26,6 +26,16 @@ export async function auth(req, res, next) {
   }
 };
 
+export async function checkRole(requiredRole) {
+  return (req, res, next) => {
+    if (req.user?.role !== requiredRole) {
+      return res.status(403).json({ error: 'Forbidden: You dont have permission'});
+    }
+    next();
+  };
+};
+
 export default {
   auth,
+  checkRole,
 };

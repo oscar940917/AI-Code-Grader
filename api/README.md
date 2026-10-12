@@ -22,7 +22,7 @@ fetch('/api/users/login', {
   body: JSON.stringify({
     username: 'example',
     password: 'example',
-    role: 'user'
+    // role: 'user' 
   }),
 
   // carrying HttpOnly Cookie (the token)
@@ -37,6 +37,7 @@ fetch('/api/users/login', {
 
 + cookie{token} this is a HTTP-only data, anyone CAN NOT access except of the server request
 + user{id, role, username}
++ success\<bool>
 
 sample
 

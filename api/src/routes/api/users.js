@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 
 import CONFIG from '../../../config.js';
 import Users from '../../users.js';
-import auth from '../../auth.js';
+import { auth } from '../../auth.js';
 
 
 // #TODO Redis to block "logout-token"
@@ -77,6 +77,7 @@ router.post('/login', async (req, res) => {
     // res
     return res.json({
       message: 'Login successful',
+      success: true,
       user: { id: user.id, role: user.role, username: user.username }
     });
 
@@ -93,6 +94,9 @@ router.post('/login', async (req, res) => {
       ```
     */
   } catch(e) {
+    console.error(e);
+    if (e == "password or account wrong")
+      res.status(401).json({success: false});
     res.status(500).end();
   }
 });

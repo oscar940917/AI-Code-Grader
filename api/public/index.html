@@ -1,7 +1,40 @@
 <!DOCTYPE html>
 <html>
-  <head></head>
+  <head>
+    <script>
+      document.addEventListener('DOMContentLoaded', (event) => {
+        const form = document.getElementById('login-form');
+
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const login_data = {
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+          };
+          const res = await fetch('/api/users/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(login_data),
+            credentials: 'include'
+          });
+          const data = await res.json();
+          if (data.success) alert('Login Successful');
+          else alert('Login failure');
+        });
+      });
+    </script>
+  </head>
   <body>
-    
+    <div>
+      <form id="login-form" method="post">
+        <label for="username">User Name</label>
+        <input type="text" id="username" name="username" required>
+
+        <label for="password">User Password</label>
+        <input type="password" id="password" name="password" required>
+
+        <button type="submit"></button>
+      </form>
+    </div>
   </body>
 </html>
