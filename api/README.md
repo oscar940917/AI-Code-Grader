@@ -6,6 +6,8 @@
 
 #### 1. API login request
 
+this function will sent a login request(payload is need)
+
 sample
 
 ```js
@@ -22,7 +24,7 @@ fetch('/api/users/login', {
   body: JSON.stringify({
     username: 'example',
     password: 'example',
-    // role: 'user' 
+    // role: 'user'
   }),
 
   // carrying HttpOnly Cookie (the token)
@@ -56,6 +58,8 @@ async function login() {
 
 #### 3. API logout
 
+this function will clear token from cookies
+
 + response{success\<bool>, message\<string>}
 
 sample
@@ -67,7 +71,7 @@ async function logout() {
       method: 'POST',
       credentials: 'include'  // w/ cookies
     });
-    if (!res.ok) throw new Error(`HTTP error code:${req.status}`);
+    if (!res.ok) throw new Error(`HTTP error code:${res.status}`);
     const data = await res.json();
     if (data.success) {
       alert('Logout successful!');
@@ -75,4 +79,12 @@ async function logout() {
     }
   } catch(e) { console.error(e); }
 };
+
+/*
+(async () => {
+  const res = await fetch('/api/users/logout', {method: 'POST'});
+  const data = res.json();
+  console.log(data);  // {message: "logout successful", success: true}
+})();
+*/
 ```

@@ -1,6 +1,5 @@
 // /routes/api/users.js
 // using auth route in middle, order is important
-import cookieParser from 'cookie-parser';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 
@@ -16,8 +15,6 @@ const TOKEN_LIFE_TIME = '1h';
 const TOKEN_UPDATE_THRESHOLD = '10m';
 
 const router = express.Router();
-router.use(express.json());
-router.use(cookieParser());
 
 /**
  * @typedef {Object} User   - User

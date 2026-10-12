@@ -1,5 +1,4 @@
 // /routes/api/textbooks.js
-import cookieParser from 'cookie-parser';
 import express from 'express';
 
 import CONFIG from '../../../config.js';
@@ -7,8 +6,6 @@ import CONFIG from '../../../config.js';
 import { auth, checkRole } from '../../auth.js';
 
 const router = express.Router();
-router.use(express.json());
-router.use(cookieParser());
 
 
 // get textbooks' data

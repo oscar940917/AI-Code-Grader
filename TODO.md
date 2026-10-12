@@ -25,12 +25,17 @@
   - [x] /routes/api/users
     - [x] /login {username, password}
     - [ ] /signin {username, password, key}
-    - [ ] /logout {}
+    - [x] /logout {}
     - [x] auth {token}
     - [ ] /profile
   - [ ] /routes/api/admin
     - [ ] /
   - [ ] /routes/api/q
+    - [ ] /:id
+    - [ ] /admin
+      - [ ] create
+      - [ ] edit
+      - [ ] delete
   - [ ] /routes/api/textbooks
 
 ## APP
@@ -47,7 +52,15 @@
 
 ###
 
-@Wen HTML for client is required
+@Hoyu
+
+save password w/ hashing to avoid DB leak; DO NOT save as plain text!!
+
+- [ ] change user table .password -> .password_hash
+
+@Wen
+
+HTML for client is required
 
 - [ ] Login dialog
 - [ ] Signin dialog
@@ -55,12 +68,18 @@
 
 @youchen624
 
+Error class is a good function in program, it should be exist
+
 - [ ] Error type
 
 ## Vote
 
-1. SHOULD "/routes/api/users.js" merge to "/app.js"
+### 1. SHOULD "/routes/api/users.js" merge to "/app.js"
 
 all login/logout/auth will turn into the default actions
+
+Yes/No - 0/0
+
+### 2. Should configure the workflow (Node.js)?
 
 Yes/No - 0/0

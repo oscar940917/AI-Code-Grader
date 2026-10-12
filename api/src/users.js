@@ -116,6 +116,7 @@ export async function getUser_by_id(user_id) {
 
   // if not found
   if (!user) throw "unknown user_id"; // tmp #TODO throw Error-type
+  // #TODO change "unknown" to null, and fix summary
 
   // return user
   return new User(user.id, user.username, user.role);

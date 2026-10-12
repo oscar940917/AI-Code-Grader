@@ -1,4 +1,5 @@
 // app (HTTP service)
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -9,6 +10,7 @@ import CONFIG from '../config.js';
 // app new, JSON
 const app = express();
 app.use(express.json());
+app.use(cookieParser());
 // "/public"
 app.use(express.static(path.join(CONFIG.PATH_ROOT, 'public')));
 

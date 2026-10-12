@@ -26,6 +26,39 @@ export async function auth(req, res, next) {
   }
 };
 
+
+/**
+ * softAuth | JWT verify | for Router
+ * @param {import('express').Request} req       - Request
+ * @param {import('express').Response} res      - Response
+ * @param {import('express').NextFunction} next - Next callback route
+ * @returns {void} - return void
+ */
+export async function softAuth(req, res, next) {
+  const token = req.cookies?.token;
+  if (!token) {
+    req.authed = false;
+    req.user = null;
+    return next();
+  }
+    // return res.status(401).json({ error: 'Login first' });
+
+  try {
+    const decode = jwt.verify(token, process.env.JWT_SECRET);
+
+    const user = await Users.getUser_by_id(decode.user_id);
+    req.user = user;
+    req.authed = true;
+
+    next();
+  } catch(e) {  // invalid/expired
+    req.authed = false;
+    req.user = null;
+    next();
+    // return res.status(403).json({ error: 'Token invalid' });
+  }
+};
+
 export async function checkRole(requiredRole) {
   return (req, res, next) => {
     if (req.user?.role !== requiredRole) {
