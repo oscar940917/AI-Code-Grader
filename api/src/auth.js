@@ -29,9 +29,9 @@ export async function auth(req, res, next) {
 
 /**
  * softAuth | JWT verify | for Router
- * @param {import('express').Request} req       - Request
- * @param {import('express').Response} res      - Response
- * @param {import('express').NextFunction} next - Next callback route
+ * @param {ExpressRequest} req       - Request
+ * @param {ExpressResponse} res      - Response
+ * @param {ExpressNextFunction} next - Next callback route
  * @returns {void} - return void
  */
 export async function softAuth(req, res, next) {
@@ -59,6 +59,11 @@ export async function softAuth(req, res, next) {
   }
 };
 
+/**
+ * checkRole | check whether the role matches | for Router
+ * @param {Users.Roles} requiredRole role
+ * @returns {Promise<any>}
+ */
 export async function checkRole(requiredRole) {
   return (req, res, next) => {
     if (req.user?.role !== requiredRole) {
@@ -70,5 +75,6 @@ export async function checkRole(requiredRole) {
 
 export default {
   auth,
+  softAuth,
   checkRole,
 };

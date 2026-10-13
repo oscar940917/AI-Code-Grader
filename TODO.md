@@ -30,13 +30,13 @@
     - [ ] /profile
   - [ ] /routes/api/admin
     - [ ] /
-  - [ ] /routes/api/q
-    - [ ] /:id
+  - [ ] /routes/api/q Questions
+    - [x] /:id
     - [ ] /admin
-      - [ ] create
+      - [x] create
       - [ ] edit
       - [ ] delete
-  - [ ] /routes/api/textbooks
+  - [ ] /routes/api/textbooks Textbooks
 
 ## APP
 
@@ -71,6 +71,7 @@ HTML for client is required
 Error class is a good function in program, it should be exist
 
 - [ ] Error type
+- [ ] API rate limit 'express-rate-limit'
 
 ## Vote
 

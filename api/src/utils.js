@@ -1,6 +1,9 @@
 // utils.js
 
 
+
+// Time | Date
+
 // returns (String) YYYYMMDD
 export function getT_YYYYMMDD(now = new Date()) {
   const YYYY = now.getFullYear();
@@ -51,9 +54,37 @@ export function getT_YYYYMMDD_hhmmss(now = new Date()) {
   return `${YYYY}${MM}${DD}-${hh}${mm}${ss}`;
 }
 
+
+//
+
+/**
+ * get the allowed filename
+ * only allow English alphabet and numbers, '.', '_' and '-',
+ * maximum length default is 36
+ * @param {string} filename File Name
+ * @param {number} [max=36] Maximum Length output
+ * @returns {string} new filename
+ */
+export function getFilename(filename, max = 36) {
+  // \u4e00-\u9fa5 - Basic Chinese word // NOT using
+  // a-zA-Z0-9     - English alphabet
+  // _\-\.         -
+  // [^...]        - not
+  // g             - global
+  const str = filename?.replaceAll(/[^a-zA-Z0-9_\-]/g, '')?.toLowerCase() ?? '';
+  if (str.length > max)
+    return str.slice(0, max);
+  else
+    return str;
+};
+
 export default {
+  // Time | Date
   getT_YYYYMMDD_hhmmss,
   getT_YYYYMMDD_hhmm,
   getT_YYYYMMDD,
   getT_hhmm,
+
+  //
+  getFilename,
 };

@@ -30,21 +30,13 @@ const router = express.Router();
 
 
 
-
-
-// #### #### #### #### #### #### #### ####
-// @WARNING ORDER IMPORTANT ! !
-//
-//  > below these NO auth < @ATTENTION ! ! !
-//
-// @WARNING w/o auth here ! !
-// #### #### #### #### #### #### #### ####
-
 /**
- * login
- * using post to avoid private data leak
+ * /api/login {POST}
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<any>}
  */
-router.post('/login', async (req, res) => {
+async function login(req, res) {
   try {
     const {
       username,
@@ -90,14 +82,63 @@ router.post('/login', async (req, res) => {
       .then(data => console.log(data));
       ```
     */
-  } catch(e) {
+  } catch (e) {
     console.error(e);
     if (e == "password or account wrong")
-      res.status(401).json({success: false});
-    res.status(500).end();
+      return res.status(401).json({ success: false });
+    return res.status(500).end();
   }
-});
+};
 
+/**
+ * /api/logout {POST}
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<any>}
+ */
+function logout(req, res) {
+  res.clearCookie('token', {
+    // need same as what res.cookie done
+    httpOnly: true,
+    secure: !CONFIG.IS_IN_DEV, // HTTPS only
+    sameSite: 'lax',           // anti-CSRF   // VERY important
+  });
+  return res.json({
+    success: true,
+    message: "logout successful"
+  });
+};
+
+/**
+ * /api/profile {GET}
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<any>}
+ */
+function profile(req, res) {
+  // #TODO nothing here just now
+  return res.status(200).json({
+    user: {
+      id: req.user.id,
+      username: req.user.username,
+      role: req.user.role,
+    }
+  });
+};
+
+
+
+
+// #### #### #### #### #### #### #### ####
+// @WARNING ORDER IMPORTANT ! !
+//
+//  > below these NO auth < @ATTENTION ! ! !
+//
+// @WARNING w/o auth here ! !
+// #### #### #### #### #### #### #### ####
+
+// login
+router.post('/login', login);
 
 
 
@@ -113,37 +154,15 @@ router.post('/login', async (req, res) => {
 
 router.use(auth);
 // after this, all routes has been authed
-
 // do sth here, like router.get(...)...
 
 // logout
-router.post('/logout', (req, res) => {
-  res.clearCookie('token', {
-    // need same as what res.cookie done
-    httpOnly: true,
-    secure: !CONFIG.IS_IN_DEV, // HTTPS only
-    sameSite: 'lax',           // anti-CSRF   // VERY important
-  });
-  return res.json({
-    success: true,
-    message: "logout successful"
-  });
-});
-
+router.post('/logout', logout);
 // return user profile
-router.get('/profile', (req, res) => {
-  res.status(200).json({
-    user: {
-      id: req.user.id,
-      username: req.user.username,
-      role: req.user.role,
-    }
-  });
-});
-
+router.get('/profile', profile);
 // return user's info
 router.get('/:id', (req, res) => {
-  ;
+  ; // #TODO
 });
 
 export default router;
