@@ -33,19 +33,23 @@ async function registerRoutes(cPath, rPath = '') {
         `${rPath}/${item.name}`
       );
     } else {  // is file type
-      if (!item.name.endsWith('.js')) continue;
-      const routeName = path.basename(item.name, '.js');
-      const routePath = `${rPath}/${routeName}`;
-      const fileURL = `${CONFIG.URL_ROUTES}${routePath}.js`;
+      try {
+        if (!item.name.endsWith('.js')) continue;
+        const routeName = path.basename(item.name, '.js');
+        const routePath = `${rPath}/${routeName}`;
+        const fileURL = `${CONFIG.URL_ROUTES}${routePath}.js`;
+        // console.log(`[APP]Route joining \`${routePath}\`...`);
 
-      const module = await import(fileURL);
+        const module = await import(fileURL);
 
-      // hang route
-      app.use(routePath, module.default);
+        // hang route
+        app.use(routePath, module.default);
 
-      // log
-      console.log(`[APP]Route joined: \`${routePath}\``);
-      // module.route_info in routes (add-on build-able)
+
+        // log
+        console.log(`[APP]Route joined: \`${routePath}\``);
+        // module.route_info in routes (add-on build-able)
+      } catch (e) { console.error(e); }
     }
   }
 };

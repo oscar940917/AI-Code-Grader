@@ -2,7 +2,7 @@
 
 ## how to use
 
-### Login/Logout
+### Users | Login/Logout
 
 #### 1. API login request
 
@@ -87,4 +87,65 @@ async function logout() {
   console.log(data);  // {message: "logout successful", success: true}
 })();
 */
+```
+
+### Questions | Data
+
+#### 1. API get Question
+
+sample
+
+```js
+// data {question}
+async function getQuestion(id) {
+  try {
+    const res = await fetch(`/api/q/${id}`, {method: 'GET'});
+    const data = await res.json();
+    // what you want is data
+    console.log(data);
+
+    return data.question;
+  } catch(e) {console.error(e);}
+};
+```
+
+#### 2. API create Question
+
+these belows should be in `req.body`
+
++ filename    {string} (options?)
++ tittle      {string}
++ description {string}
++ cases       {[{input, output}...]}
+
+sample
+
+```js
+// create
+async function createQuestion(tittle, description, cases, filename = null) {
+  try {
+    const data_q = {
+      tittle,
+      description,
+      cases,
+      filename
+    };
+    const res = await fetch('/api/q/create', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(data_q),
+    });
+    // what you want is data
+    const data = res.json();
+    console.log(data);
+  } catch(e) {console.error(e);}
+};
+
+createQuestion(
+  "Example Question1",
+  "write a code for...",
+  [{input: "", output: "hello"}]
+);
 ```
