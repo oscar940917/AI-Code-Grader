@@ -11,3 +11,5 @@ create table `user`
     `password` varchar(20),
     `role` varchar(20)
 );
+
+select * from `user`; 					-- 顯示所有資
