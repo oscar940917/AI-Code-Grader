@@ -143,7 +143,8 @@ async function createQuestion(tittle, description, cases, filename = null) {
   } catch(e) {console.error(e);}
 };
 
-createQuestion(
+// call
+await createQuestion(
   "Example Question1",
   "write a code for...",
   [{input: "", output: "hello"}]

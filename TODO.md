@@ -18,6 +18,12 @@
 ## Full-end
 
 - [ ] HTML
+  - [ ] exam paper GUI
+    - [ ] clickable Question
+    - [ ] textbook link (w/o exam-mode)
+  - [ ] Textbooks
+    - [ ] PDF viewer
+    - [ ] PPT viewer
 - [ ] DB
   - [ ] account
   - [ ] data (grade, ...)
@@ -36,17 +42,26 @@
       - [x] create
       - [ ] edit
       - [ ] delete
+    - [ ] /user
+      - [ ] /answer
   - [ ] /routes/api/textbooks Textbooks
+    - [ ] /:id
+    - [ ] /admin
+      - [ ] create
+      - [ ] edit
+      - [ ] delete
 
 ## APP
 
--> font-end HTML + User-interaction
+-> front-end HTML + User-interaction
 
 -> API requires
 
 -> back-end processing + Database interactions
 
 -> Response
+
+-> refresh front-end HTML
 
 - [ ] use Docker to run Node.js App
 
@@ -70,6 +85,9 @@ HTML for client is required
 
 Error class is a good function in program, it should be exist
 
+- [ ] Mode
+  - [ ] classified users
+  - [ ] admin change mode (exam/normal)
 - [ ] Error type
 - [ ] API rate limit 'express-rate-limit'
 
