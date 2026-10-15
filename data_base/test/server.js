@@ -3,9 +3,9 @@ const mysql = require('mysql2');
 // 建立 MySQL 資料庫連線
 const db = mysql.createConnection({
   host: 'localhost',
-  user: 'root',              // 請換成你的 MySQL 帳號
-  password: 'H322oyu35',        // 請換成你的 MySQL 密碼
-  database: 'exam system'    // 對應你的資料庫名稱
+  user: 'root',              
+  password: 'H322oyu35',    
+  database: 'exam system'  
 });
 
 // 1. 測試連線
