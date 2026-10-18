@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.routes.grading import router as grading_router
+from routes.grading import router as grading_router
 
 
 app = FastAPI(
