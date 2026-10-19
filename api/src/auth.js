@@ -1,17 +1,17 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 
-import Users from './users.js';
+import Users, {Roles} from './users.js';
 
 /**
  * auth | JWT verify | for Router
- * @param {import('express').Request} req       - Request
- * @param {import('express').Response} res      - Response
- * @param {import('express').NextFunction} next - Next callback route
- * @returns {void | import('express').Response} - return response if error occurred else void
+ * @param {ExpressRequest}      req   - Request
+ * @param {ExpressResponse}     res   - Response
+ * @param {ExpressNextFunction} next  - Next callback route
+ * @returns {Promise<void>}
  */
 export async function auth(req, res, next) {
-  const token = req.cookies.token;
+  const token = req.cookies?.token;
   if (!token) return res.status(401).json({ error: 'Login first' });
 
   try {
@@ -21,18 +21,25 @@ export async function auth(req, res, next) {
     req.user = user;
 
     next();
-  } catch(e) {  // invalid/expired
-    return res.status(403).json({ error: 'Token invalid' });
+  } catch(e) {
+    // invalid/expired
+    if (e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError') {
+      return res.status(403).json({ error: 'Token invalid' });
+    }
+    // throw Error
+    next(e);
   }
 };
 
 
 /**
- * softAuth | JWT verify | for Router
+ * softAuth | JWT verify(soft) | for Router
+ * this method will NOT reject(401) immediately
+ * req.authed<bool>
  * @param {ExpressRequest} req       - Request
  * @param {ExpressResponse} res      - Response
  * @param {ExpressNextFunction} next - Next callback route
- * @returns {void} - return void
+ * @returns {Promise<void>} - return void
  */
 export async function softAuth(req, res, next) {
   const token = req.cookies?.token;
@@ -41,33 +48,58 @@ export async function softAuth(req, res, next) {
     req.user = null;
     return next();
   }
-    // return res.status(401).json({ error: 'Login first' });
 
   try {
     const decode = jwt.verify(token, process.env.JWT_SECRET);
-
     const user = await Users.getUser_by_id(decode.user_id);
+
+    if (!user) {
+      req.authed = false;
+      req.user = null;
+      return next();
+    }
+
     req.user = user;
     req.authed = true;
-
     next();
-  } catch(e) {  // invalid/expired
-    req.authed = false;
-    req.user = null;
-    next();
-    // return res.status(403).json({ error: 'Token invalid' });
+  } catch(e) {
+    // invalid/expired
+    if (e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError') {
+      req.authed = false;
+      req.user = null;
+      return next();
+    }
+    next(e);
   }
 };
 
 /**
  * checkRole | check whether the role matches | for Router
- * @param {Users.Roles} requiredRole role
- * @returns {Promise<any>}
+ * @param {keyof typeof Users.Roles} requiredRole - role
+ * @returns {(req: any, res: any, next: any) => void}
  */
-export async function checkRole(requiredRole) {
+export function checkRole(requiredRole) {
   return (req, res, next) => {
     if (req.user?.role !== requiredRole) {
       return res.status(403).json({ error: 'Forbidden: You dont have permission'});
+    }
+    next();
+  };
+};
+
+/**
+ * checkRole | check whether the role matches | for Router
+ * req.roleAuthed<bool>
+ * @param {keyof typeof Roles} requiredRole - role
+ * @returns {(req: any, res: any, next: any) => void}
+ */
+export function softCheckRole(requiredRole) {
+  return (req, res, next) => {
+    if (req.user?.role !== requiredRole) {
+      req.roleAuthed = false;
+      // return res.status(403).json({});
+    } else {
+      req.roleAuthed = true;
     }
     next();
   };
@@ -77,4 +109,5 @@ export default {
   auth,
   softAuth,
   checkRole,
+  softCheckRole,
 };

@@ -67,7 +67,7 @@ sample
 ```js
 async function logout() {
   try {
-    const res = await fetch('/api/users/logout/', {
+    const res = await fetch('/api/users/logout', {
       method: 'POST',
       credentials: 'include'  // w/ cookies
     });
@@ -87,6 +87,28 @@ async function logout() {
   console.log(data);  // {message: "logout successful", success: true}
 })();
 */
+```
+
+#### 4. Login Status Testing
+
+It is a testing function for check easily whether auth successful.
+
+sample
+
+```js
+async function ping() {
+  try {
+    const res = await fetch('/api/ping', {
+      method: 'GET',
+      credentials: 'include'  // w/ cookies
+    });
+    const data = await res.json();
+    console.log(data);
+    // data.pong='pong'
+    // case 'authed': message='test done'
+    // case 'unauthed': message='done test (w/o auth)'
+  } catch(e) {console.error(e);}
+};
 ```
 
 ### Questions | Data
@@ -117,6 +139,11 @@ these belows should be in `req.body`
 + tittle      {string}
 + description {string}
 + cases       {[{input, output}...]}
+
+response
+
++ changes     {number}
++ id          {number|undefined}  // return undefined when a conflict occurs
 
 sample
 

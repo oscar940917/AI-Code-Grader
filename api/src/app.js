@@ -57,6 +57,16 @@ async function registerRoutes(cPath, rPath = '') {
 // routes
 await registerRoutes(CONFIG.PATH_ROUTES);
 
+// errors
+app.use((err, req, res, next) => {
+  console.error("❌[APP]:", err.stack);
+
+  res.status(500).json({ 
+    error: 'Internal Server Error',
+    message: 'Unknown Error Occurred, Please Contact The Admin'
+  });
+});
+
 // app start
 app.listen(CONFIG.PORT, () => {
   console.log(`[APP]🟢Service Started, http://localhost:${CONFIG.PORT}`);

@@ -1,3 +1,4 @@
+// /api/ping
 import express from 'express';
 
 import CONFIG from '../../../config.js';

@@ -1,4 +1,4 @@
-// /routes/api/users.js
+// /api/users.js
 // using auth route in middle, order is important
 import express from 'express';
 import jwt from 'jsonwebtoken';

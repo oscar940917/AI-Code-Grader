@@ -36,6 +36,15 @@ export const Roles = Object.freeze({
   Member: "Member",
 });
 
+
+/**
+ * @typedef {Object} User   - User
+ * @property {string} id    - ID
+ * @property {string} name  - User Name
+ * @property {keyof typeof Roles} role
+ * @property {string} email - e-Mail
+ */
+
 class User {
   constructor(id, username, role, email = "test@test.com") {
     this.id = id;

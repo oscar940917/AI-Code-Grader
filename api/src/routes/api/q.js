@@ -1,9 +1,8 @@
-// /routes/api/questions.js
+// /api/questions.js
 import path from 'path';
 import fs from 'fs/promises';
 // import FS from 'fs';
 import express from 'express';
-// import SQLite3b from 'better-sqlite3';
 import SQLite from 'node:sqlite';
 import { randomUUID } from 'crypto';
 

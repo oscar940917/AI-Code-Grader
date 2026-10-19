@@ -1,4 +1,4 @@
-// /routes/api/textbooks.js
+// /api/textbooks.js
 import express from 'express';
 
 import CONFIG from '../../../config.js';
