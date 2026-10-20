@@ -43,20 +43,20 @@
 - [ ] API
   - [ ] using RESTful format (see below) & abandon the old
 
-<!-- ⬜✅❌'├─'└─'　'&emsp;' -->
-| State | Route | HTTP Method | Function |
-| :--: | :-- | :-- | :-- |
-| ⬜ | `/api/v1` | | root |
-| ⬜ | ├─`/users` | [GET\|POST] | profile/signin |
-| ⬜ | ├─`/users/:id` | [GET\|PUT\|PATCH] | profile+edit |
-| ⬜ | ├─`/token` | [GET\|DELETE] | user .login/.logout |
-| ⬜ | ├─`/questions` | [POST] | new |
-| ⬜ | ├─`/questions/:id` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit |
-| ⬜ | ├─`/submissions` | [GET\|POST\|DELETE] | get/upload/del |
-| ⬜ | ├─`/submissions/:id/files` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit |
-| ⬜ | ├─`/textbooks` | [POST] | new |
-| ⬜ | ├─`/textbooks/:id` | [GET\|PUT\|PATCH\|DELETE] | get/edit/del |
-| ⬜ | └─`/` | | |
+<!-- ⬜🟦⏳⌛✅❌'├─'└─'　'&emsp;' -->
+| State | Route | HTTP Method | Function | 中 |
+| :--: | :-- | :-- | :-- | :-- |
+| ⬜ | `/api/v1` | | root | |
+| 🟦 | ├─`/users` | [GET\|POST] | profile/signup | 帳號資訊 |
+| 🟦 | ├─`/users/:id` | [GET\|PUT\|PATCH] | profile+edit | 帳號資訊 |
+| ✅ | ├─`/token` | [GET\|DELETE] | user .login/.logout | 登入/登出 |
+| ⏳ | ├─`/questions` | [POST] | new | 創建題目 |
+| ⏳ | ├─`/questions/:id` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 題目 |
+| ⏳ | ├─`/submissions` | [GET\|POST] | get/upload | 作答 |
+| ⏳ | ├─`/submissions/:id/files` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 作答之 |
+| ⬜ | ├─`/textbooks` | [POST] | new | 教材 |
+| ⬜ | ├─`/textbooks/:id` | [GET\|PUT\|PATCH\|DELETE] | get/edit/del | 教材 |
+| ⬜ | └─`/` | | | |
 
 /submissions {question_id, file} -> {submission_id}
 
@@ -65,13 +65,13 @@
 - old (tmp del)
   - [x] /api/users      | Users
     - [x] /login {username, password}
-    - [ ] /signin {username, password, key}
+    - [ ] /signup {username, password, key}
     - [x] /logout {}
     - [x] auth {token}
     - [ ] /profile
     - [ ] /:id
   - [ ] /api/admin      | Admin ctrl
-    - [ ] /signin-key
+    - [ ] /signup-key
       - [ ] /generate
       - [ ] /list
     - [ ] /users

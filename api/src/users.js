@@ -23,6 +23,7 @@ const DB_users = [
 // node -e "import bcrypt from 'bcrypt';console.log(await bcrypt.hash("admin"+PEPPER, 10))"
 
 import CONFIG from '../config.js';
+import { UserError, ErrorsCodes } from './errors.js';
 
 const SALT_ROUNDS = 10;
 const USERNAME_BLACKLIST_INCLUDES = Object.freeze([
@@ -68,11 +69,16 @@ export async function login(username, password) {
 
   // #TODO must get it from DB
   const db_user = DB_users.find(user => user.username == username);
-  if (!db_user) throw "unknown user"; // tmp #TODO throw Error-type
+  if (!db_user) {
+    // User Not Found
+    throw new UserError(ErrorsCodes.User.UserNotFound, 'User not found', 404);
+  }
   const pwd_hash = db_user.password_hash;
 
   const allowed = await bcrypt.compare(pwd_pepper, pwd_hash);
-  if (!allowed) throw "password or account wrong";  // tmp #TODO throw Error-type
+  if (!allowed) {
+    throw new UserError(ErrorsCodes.User.PasswordIncorrect, 'pwd incorrect', 401);
+  }
   return new User(db_user.id, username, db_user.role);
 };
 
@@ -86,7 +92,8 @@ export async function login(username, password) {
 export async function create(username, password, role) {
   // verify the username whether avail
   USERNAME_BLACKLIST_INCLUDES.forEach(banWorld => {
-    if (username.includes(banWorld)) throw "illegal username"; // tmp #TODO throw Error-type
+    if (username.includes(banWorld))
+      throw new UserError(ErrorsCodes.User.IllegalUsername, 'illegal username', 400);
   });
 
   const password_hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
@@ -95,7 +102,7 @@ export async function create(username, password, role) {
   const id = await (async (username, password_hash, role) => {
     let max_id = 0;
     DB_users.forEach(user => {
-      if (user.username == username) throw "INSERT_CONFLICT"; // sim DB conflict
+      if (user.username == username) throw new UserError(ErrorsCodes.User.UsernameExists, 'username already exists', 409); // sim DB conflict
       if (max_id < user.id) max_id = user.id;
     });
     DB_users.push({
@@ -106,7 +113,9 @@ export async function create(username, password, role) {
     });
     return max_id + 1;
   })(username, password_hash, role).catch(e => {
-    if (e == "INSERT_CONFLICT") throw "user already exists"; // tmp #TODO throw Error-type
+    if (e.code != ErrorsCodes.User.UsernameExists)
+      console.error(`❌[APP]ERROR: ${e}`);
+    throw e;
   });
 
   // return new User;
@@ -124,7 +133,7 @@ export async function getUser_by_id(user_id) {
   const user = DB_users.find(user => user.id == user_id);
 
   // if not found
-  if (!user) throw "unknown user_id"; // tmp #TODO throw Error-type
+  if (!user) throw new UserError(ErrorsCodes.User.UserNotFound, 'unknown user', 404);
   // #TODO change "unknown" to null, and fix summary
 
   // return user

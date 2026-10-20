@@ -80,6 +80,9 @@ export async function softAuth(req, res, next) {
  */
 export function checkRole(requiredRole) {
   return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Unauthorized: Missing user token' });
+    }
     if (req.user?.role !== requiredRole) {
       return res.status(403).json({ error: 'Forbidden: You dont have permission'});
     }
@@ -95,6 +98,9 @@ export function checkRole(requiredRole) {
  */
 export function softCheckRole(requiredRole) {
   return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Unauthorized: Missing user session' });
+    }
     if (req.user?.role !== requiredRole) {
       req.roleAuthed = false;
       // return res.status(403).json({});
