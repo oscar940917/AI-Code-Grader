@@ -1,0 +1,15 @@
+T{
+  score,
+  condition:{or:[T]/and:[T]/ai_judge:string}
+}
+
+/*
+T類型{
+score       - 分數
+condition   - 條件
+- or[T]           - 內部條件取最大值
+- and[T]          - 內部條件須滿足，滿足才得累加；不超過score
+- not:<T>         - 必須不滿足條件，否則不得分
+- ai_judge:string - 使用條件透過AI評斷
+}
+*/

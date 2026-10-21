@@ -1,5 +1,5 @@
 // /api/v1/submissions.js
-// login token
+// submit to answer questions
 import express from 'express';
 import jwt from 'jsonwebtoken';
 
@@ -10,19 +10,25 @@ import { auth } from '../../../auth.js';
 
 const router = express.Router();
 
-
-async function upload_submissions(req, res) {};
-async function attach_submissions(req, res) {};
+async function submissions_create(req, res) {};
+async function submissions_get(req, res) {};
+async function submissions_edit(req, res) {};
+async function submissions_delete(req, res) {};
 
 // auth
 router.use(auth);
+// create
+router.post('/', submissions_create);
+// get list
+// router.get('/', submissions_create);
 
-// upload submissions
-// router.post('/', upload_submissions);
-// router.get('/', upload_submissions); // get all
-
-// attach submissions
-// router.get('/:id/files', attach_submissions);
+// /:id
+router.route('/:id')
+  .get(submissions_get)       // get
+  .put(submissions_edit)      // edit
+  .patch(submissions_edit)    // edit
+  .delete(submissions_delete) // delete
+;
 
 
 export default router;

@@ -60,7 +60,7 @@ async function user_login(req, res) {
       user: { id: user.id, role: user.role, username: user.username }
     });
   } catch (e) {
-    console.error(e);
+    console.error(`[APP]/api/v1/token/:>${e}`);
     if (
       e.code == ErrorsCodes.User.PasswordIncorrect
       ||

@@ -2,6 +2,7 @@
     "tittle": "Write a \"N10\" code",
     "description": "Write a code in C++ to print numbers from 1 to n.\n You must make a function n10(n) and using for, while, do..while loop separately. Use space between each number in a full loop. Use line break between each full loop result output.",
     "standard": "hello_world.cpp",
+    "grades": {},
     "cases": [
         {
             "input": "10",
