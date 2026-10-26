@@ -160,6 +160,10 @@ Yes/No - 0/0
 
 Yes/No - 0/0
 
+### 5. Rebuild "testing cases settings" into "grades.conditions" to make it configurable
+
+Yes/No - 0/0
+
 ### 1. SHOULD "/routes/api/users.js" merge to "/app.js"
 
 !#ABANDONED
