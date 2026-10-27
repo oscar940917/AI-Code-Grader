@@ -54,6 +54,20 @@ export function getT_YYYYMMDD_hhmmss(now = new Date()) {
   return `${YYYY}${MM}${DD}-${hh}${mm}${ss}`;
 }
 
+// returns (String) YYYYMMDD-hhmmss-mls
+export function getT_YYYYMMDD_hhmmss_mls(now = new Date()) {
+  const YYYY = now.getFullYear();
+  // getMonth() is zero-based
+  const MM = String(now.getMonth() + 1    ).padStart(2, '0');
+  const DD = String(now.getDate()         ).padStart(2, '0');
+  const hh = String(now.getHours()        ).padStart(2, '0');
+  const mm = String(now.getMinutes()      ).padStart(2, '0');
+  const ss = String(now.getMinutes()      ).padStart(2, '0');
+  const ms = String(now.getMilliseconds() ).padStart(3, '0');
+
+  return `${YYYY}${MM}${DD}-${hh}${mm}${ss}-${ms}`;
+}
+
 
 //
 
@@ -80,6 +94,7 @@ export function getFilename(filename, max = 36) {
 
 export default {
   // Time | Date
+  getT_YYYYMMDD_hhmmss_mls,
   getT_YYYYMMDD_hhmmss,
   getT_YYYYMMDD_hhmm,
   getT_YYYYMMDD,

@@ -9,6 +9,10 @@
 - [ ] Exercises
   - [ ] Grades
 
+10/27
+
+codes (submissions) -> save at /data/codes by UID -> save UID in database
+
 10/15
 
 - [ ] receive code files API
@@ -46,14 +50,14 @@
 <!-- ⬜🟦⏳⌛✅❌'├─'└─'　'&emsp;' -->
 | State | Route | HTTP Method | Function | 中 |
 | :--: | :-- | :-- | :-- | :-- |
-| ⬜ | `/api/v1` | | root | |
+| 🟢 | `/api/v1` | | root | |
 | 🟦 | ├─`/users` | [GET\|POST] | profile/signup | 帳號資訊 |
 | 🟦 | ├─`/users/:id` | [GET\|PUT\|PATCH] | profile+edit | 帳號資訊 |
 | ✅ | ├─`/token` | [GET\|DELETE] | user .login/.logout | 登入/登出 |
-| ⏳ | ├─`/questions` | [POST] | new | 創建題目 |
-| ⏳ | ├─`/questions/:id` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 題目 |
-| ⏳ | ├─`/submissions` | [GET\|POST] | get/upload | 作答 |
-| ⏳ | ├─`/submissions/:id/files` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 作答之 |
+| 🟦 | ├─`/questions` | [POST] | new | 創建題目 |
+| 🟦 | ├─`/questions/:id` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 題目 |
+| 🟦 | ├─`/submissions` | [GET\|POST] | get/upload | 作答 |
+| 🟦 | ├─`/submissions/:id/files` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 作答之 |
 | ⬜ | ├─`/textbooks` | [POST] | new | 教材 |
 | ⬜ | ├─`/textbooks/:id` | [GET\|PUT\|PATCH\|DELETE] | get/edit/del | 教材 |
 | ⬜ | └─`/` | | | |
@@ -90,19 +94,6 @@
       - [ ] edit
       - [ ] delete
 
-### User Mode | TMP removed
-
-```t
-==== ==== ==== ====
-User request API
-<->
-Server
-fetch user mode state / change user mode state
-<->
-DB
-==== ==== ==== ====
-```
-
 ## APP
 
 -> front-end HTML + User-interaction
@@ -137,6 +128,8 @@ HTML for client is required
 @youchen624
 
 Error class is a good function in program, it should be exist
+
+"/api/v1/tokens" on 'logout', token has not deleted(join black-list)
 
 - [ ] Exams | TMP removed*
   - [ ] using UID

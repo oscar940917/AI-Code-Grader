@@ -30,12 +30,14 @@ async function user_getProfile(req, res) {
   // get profile
   const data = req.user;
 
-  res.status(200).json(data);
+  return res.status(200).json(data);
 };
 
 async function user_signup(req, res) {};
 
 async function user_editProfile(req, res) {};
+
+
 
 // ==== ==== NONE auth ==== ====
 // signin

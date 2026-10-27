@@ -1,6 +1,6 @@
 {
-    "tittle": "Write a \"N10\" code",
-    "description": "Write a code in C++ to print numbers from 1 to n.\n You must make a function n10(n) and using for, while, do..while loop separately. Use space between each number in a full loop. Use line break between each full loop result output.",
+    "title": "Write a \"N10\" code",
+    "description": "Write a C++ function `void n10(int n)` that prints numbers from 1 to n using for, while, do..while loops separately.\nUse a space between each number in a loop.\nUse line break between each loop's output.",
     "standard": "hello_world.cpp",
     "grades": {
         "score": 100,
@@ -27,7 +27,7 @@
                 {
                     "score": 10,
                     "conditions": {
-                        "ai_judge": "Test cases passed"
+                        "test_passed": 0
                     }
                 }
             ]

@@ -114,7 +114,7 @@ export async function create(username, password, role) {
     return max_id + 1;
   })(username, password_hash, role).catch(e => {
     if (e.code != ErrorsCodes.User.UsernameExists)
-      console.error(`❌[APP]ERROR: ${e}`);
+      console.error(`[APP]❌ERROR: ${e}`);
     throw e;
   });
 

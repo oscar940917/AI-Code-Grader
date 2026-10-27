@@ -14,6 +14,13 @@ app.use(cookieParser());
 // "/public"
 app.use(express.static(path.join(CONFIG.PATH_ROOT, 'public')));
 
+/*  // multi site using
+app.use(cors({
+  // origin: 'http://localhost:5173',
+  credentials: true
+}));
+*/
+
 /**
  * Register Routes | a recursive async function
  * @param {string} cPath fully path which point to routing file/folder currently

@@ -11,9 +11,9 @@ import { UserError, ErrorsCodes } from '../../../errors.js';
 
 // #TODO Redis to block "logout-token"
 // temporarily
-const TOKEN_BLACKLIST = [];
+// const TOKEN_BLACKLIST = [];
 const TOKEN_LIFE_TIME = '1h';
-const TOKEN_UPDATE_THRESHOLD = '10m';
+// const TOKEN_UPDATE_THRESHOLD = '10m';
 
 // get JWT_SECRET
 // node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -57,10 +57,11 @@ async function user_login(req, res) {
     return res.json({
       message: 'Login successful',
       success: true,
+      // expires_in: ,
       user: { id: user.id, role: user.role, username: user.username }
     });
   } catch (e) {
-    console.error(`[APP]/api/v1/token/:>${e}`);
+    console.error(`[APP]❌/api/v1/token/:>${e}`);
     if (
       e.code == ErrorsCodes.User.PasswordIncorrect
       ||
@@ -79,20 +80,27 @@ async function user_login(req, res) {
  * @returns {void}
  */
 async function user_logout(req, res) {
-  res.clearCookie('token', {
-    // must same as what res.cookie done
-    httpOnly: true,             // server access only
-    secure: !CONFIG.IS_IN_DEV,  // HTTPS only
-    sameSite: 'lax',            // anti-CSRF   // VERY important
-  });
-  return res.json({
-    success: true,
-    message: "logout successful"
-  });
+  try {
+    res.clearCookie('token', {
+      // must same as what res.cookie done
+      httpOnly: true,             // server access only
+      secure: !CONFIG.IS_IN_DEV,  // HTTPS only
+      sameSite: 'lax',            // anti-CSRF   // VERY important
+    });
+    return res.json({
+      success: true,
+      message: "logout successful"
+    });
+  } catch(e) {
+    console.error(`[APP]❌/api/v1/tokens/:>${e}`);
+    return res.status(500).end();
+  }
 };
 
+
+
 // login
-router.get('/', user_login);
+router.post('/', user_login);
 // logout
 router.delete('/', auth, user_logout);
 

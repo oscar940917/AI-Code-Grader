@@ -1,74 +1,70 @@
-# README
+# README | HOW TO USE
 
-## how to use
+## API V1
 
 ### Users | Login/Logout
 
-#### 1. API login request
+#### 1. API login
 
-this function will sent a login request(payload is need)
+using api URL '/api/v1/tokens' with method "POST"
 
-sample
-
-```js
-fetch('/api/users/login', {
-  // using POST method
-  method: 'POST',
-
-  // for JSON
-  headers: {
-    'Content-Type': 'application/json'
-  },
-
-  // send data (w/o HTTPS is dangers)
-  body: JSON.stringify({
-    username: 'example',
-    password: 'example',
-    // role: 'user'
-  }),
-
-  // carrying HttpOnly Cookie (the token)
-  credentials: 'include'
-})
-.then(res => res.json())
-.then(data => console.log(data)); // what you want is data
-.catch((e)=>{});
-```
-
-#### 2. API login response
-
-+ cookie{token} this is a HTTP-only data, anyone CAN NOT access except of the server request
-+ user{id, role, username}
-+ success\<bool>
-
-sample
+this is a sample to login:
 
 ```js
 async function login() {
   try {
-    const res = await fetch('/api/users/login', {...});
+    // fetch (send request then get response)
+    const res = await fetch('/api/v1/tokens', {
+      // using POST method
+      method: 'POST',
+
+      // for JSON
+      headers: {
+        'Content-Type': 'application/json'
+      },
+
+      // send data (w/o HTTPS is dangers)
+      body: JSON.stringify({
+        username: 'example',
+        password: 'example',
+        // role: 'user'
+      }),
+
+      // carrying HttpOnly Cookie (the token)
+      credentials: 'include'
+    });
+
     if (!res.ok) throw new Error(`HTTP error code:${req.status}`);
-    const data = await res.json();
-    // what you want is data
+    const data = res.json();
     console.log(data);
-    // data {user{id, role, username}}
-  } catch(e) { console.error(e); };
+    // what you want is data
+    // data = {success<bool>, user<obj>, ...}
+  } catch (e) {
+    console.error(e);
+  }
 };
 ```
 
-#### 3. API logout
++ cookie{token} this is a HTTP-only data, anyone CAN NOT access except of the server request
++ user{id, role, username}
++ success\<bool>
++ message\<string>
+
+#### 2. API logout
+
+using api URL '/api/v1/tokens' with method "DELETE"
 
 this function will clear token from cookies
 
-+ response{success\<bool>, message\<string>}
+this is a sample to login:
 
 sample
 
 ```js
 async function logout() {
   try {
-    const res = await fetch('/api/users/logout', {
-      method: 'POST',
+    const res = await fetch('/api/v1/tokens', {
+      method: 'DELETE',
       credentials: 'include'  // w/ cookies
     });
     if (!res.ok) throw new Error(`HTTP error code:${res.status}`);
@@ -79,33 +75,28 @@ async function logout() {
     }
   } catch(e) { console.error(e); }
 };
-
-/*
-(async () => {
-  const res = await fetch('/api/users/logout', {method: 'POST'});
-  const data = res.json();
-  console.log(data);  // {message: "logout successful", success: true}
-})();
-*/
 ```
 
-#### 4. Login Status Testing
++ success\<bool>
++ message\<string>
+
+#### 3. Login Status Testing
 
 It is a testing function for check easily whether auth successful.
 
-sample
+this is a sample:
 
 ```js
 async function ping() {
   try {
-    const res = await fetch('/api/ping', {
+    const res = await fetch('/api/v1/ping', {
       method: 'GET',
       credentials: 'include'  // w/ cookies
     });
     const data = await res.json();
     console.log(data);
     // data.pong='pong'
-    // case 'authed': message='test done'
+    // case 'authed': message='test done (w/ auth)'
     // case 'unauthed': message='done test (w/o auth)'
   } catch(e) {console.error(e);}
 };
@@ -113,67 +104,121 @@ async function ping() {
 
 ### Questions | Data
 
-#### 1. API get Question
+#### 1. API create Question
 
-sample
+these belows MUST in `req.body`
 
-```js
-// data {question}
-async function getQuestion(id) {
-  try {
-    const res = await fetch(`/api/q/${id}`, {method: 'GET'});
-    const data = await res.json();
-    // what you want is data
-    console.log(data);
-
-    return data.question;
-  } catch(e) {console.error(e);}
-};
-```
-
-#### 2. API create Question
-
-these belows should be in `req.body`
-
-+ filename    {string} (options?)
-+ tittle      {string}
+<!-- + filename    {string} (options?) -->
++ title       {string}
 + description {string}
 + cases       {[{input, output}...]}
++ grades      {score, conditions:{t:[T]}}T
 
-response
-
-+ changes     {number}
-+ id          {number|undefined}  // return undefined when a conflict occurs
-
-sample
+this is a sample:
 
 ```js
-// create
-async function createQuestion(tittle, description, cases, filename = null) {
+async function createQuestion(title, description, cases, grades) {
   try {
     const data_q = {
-      tittle,
+      title,
       description,
       cases,
-      filename
+      grades
     };
-    const res = await fetch('/api/q/create', {
+
+    const res = await fetch('/api/v1/questions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
+      credentials: 'include',  // w/ cookies
       body: JSON.stringify(data_q),
     });
+    if (!res.ok) throw new Error(`HTTP error code:${res.status}`);
+    const data = await res.json();
     // what you want is data
-    const data = res.json();
+    // data = { id, success }
+    console.log(data);
+
+    return data?.id;
+  } catch(e) {console.error(e);}
+};
+```
+
+#### 2. API get Question
+
+this is a sample:
+
+```js
+// create
+async function getQuestion(id) {
+  try {
+    // fetch
+    const res = await fetch(`/api/v1/questions/${id}`, {
+      method: 'GET',
+      credentials: 'include'  // w/ cookies
+    });
+    if (!res.ok) throw new Error(`HTTP error code:${res.status}`);
+    const data = await res.json();
+    // what you want is data
+    // data = { title, description, cases, grades }
     console.log(data);
   } catch(e) {console.error(e);}
 };
+```
 
-// call
-await createQuestion(
-  "Example Question1",
-  "write a code for...",
-  [{input: "", output: "hello"}]
-);
+##### 2.1. Question Grading Setting
+
+> [!WARNING]
+> THIS FUNCTION IS IN EXPERIMENTAL
+
+```json
+T{
+  score,
+  conditions:[{typeT:TT}]
+}
+```
+
+score 分數
+
+conditions:
+
+| Conditions | Accept type | Descriptions |
+| :-- | :-- | :-- |
+| or | [\<T>] | pick ONE the Maximum score |
+| and | [\<T>] | SUM all score, will NOT over .score |
+| not | \<T> | condition MUST NOT match |
+| | | |
+| ai_judge | \<string> | determine by AI |
+| regex | \<string> | using Regex |
+| test_passed | \<number> | require passed numbers of cases, =0 meaning all |
+
+#### 3. API edit Question
+
+not done yet
+
+### Submissions | Submitted by users
+
+#### 1. API create Submissions
+
+this is a sample:
+
+```js
+(async () => {
+  const res = await fetch('/api/v1/submissions', {
+    method: "POST",
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      question_id: 0,
+      language: 'c/c++',
+      code: `"the codes"`,
+    }),
+    credentials: 'include'
+  });
+  const data = await res.json();
+  if (data.success) {
+    alert(JSON.stringify(data, null, 2));
+    console.log(data);
+  } else alert('failure');
+})();
 ```
