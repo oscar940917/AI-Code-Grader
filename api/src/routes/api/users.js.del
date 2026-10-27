@@ -1,12 +1,11 @@
-// /routes/api/users.js
+// /api/users.js
 // using auth route in middle, order is important
-import cookieParser from 'cookie-parser';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 
 import CONFIG from '../../../config.js';
 import Users from '../../users.js';
-import auth from '../../auth.js';
+import { auth } from '../../auth.js';
 
 
 // #TODO Redis to block "logout-token"
@@ -16,8 +15,6 @@ const TOKEN_LIFE_TIME = '1h';
 const TOKEN_UPDATE_THRESHOLD = '10m';
 
 const router = express.Router();
-router.use(express.json());
-router.use(cookieParser());
 
 /**
  * @typedef {Object} User   - User
@@ -33,21 +30,13 @@ router.use(cookieParser());
 
 
 
-
-
-// #### #### #### #### #### #### #### ####
-// @WARNING ORDER IMPORTANT ! !
-//
-//  > below these NO auth < @ATTENTION ! ! !
-//
-// @WARNING w/o auth here ! !
-// #### #### #### #### #### #### #### ####
-
 /**
- * login
- * using post to avoid private data leak
+ * /api/login {POST}
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<any>}
  */
-router.post('/login', async (req, res) => {
+async function login(req, res) {
   try {
     const {
       username,
@@ -77,6 +66,7 @@ router.post('/login', async (req, res) => {
     // res
     return res.json({
       message: 'Login successful',
+      success: true,
       user: { id: user.id, role: user.role, username: user.username }
     });
 
@@ -92,11 +82,63 @@ router.post('/login', async (req, res) => {
       .then(data => console.log(data));
       ```
     */
-  } catch(e) {
-    res.status(500).end();
+  } catch (e) {
+    console.error(e);
+    if (e == "password or account wrong")
+      return res.status(401).json({ success: false });
+    return res.status(500).end();
   }
-});
+};
 
+/**
+ * /api/logout {POST}
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<any>}
+ */
+function logout(req, res) {
+  res.clearCookie('token', {
+    // need same as what res.cookie done
+    httpOnly: true,
+    secure: !CONFIG.IS_IN_DEV, // HTTPS only
+    sameSite: 'lax',           // anti-CSRF   // VERY important
+  });
+  return res.json({
+    success: true,
+    message: "logout successful"
+  });
+};
+
+/**
+ * /api/profile {GET}
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<any>}
+ */
+function profile(req, res) {
+  // #TODO nothing here just now
+  return res.status(200).json({
+    user: {
+      id: req.user.id,
+      username: req.user.username,
+      role: req.user.role,
+    }
+  });
+};
+
+
+
+
+// #### #### #### #### #### #### #### ####
+// @WARNING ORDER IMPORTANT ! !
+//
+//  > below these NO auth < @ATTENTION ! ! !
+//
+// @WARNING w/o auth here ! !
+// #### #### #### #### #### #### #### ####
+
+// login
+router.post('/login', login);
 
 
 
@@ -112,37 +154,15 @@ router.post('/login', async (req, res) => {
 
 router.use(auth);
 // after this, all routes has been authed
-
 // do sth here, like router.get(...)...
 
 // logout
-router.post('/logout', (req, res) => {
-  res.clearCookie('token', {
-    // need same as what res.cookie done
-    httpOnly: true,
-    secure: !CONFIG.IS_IN_DEV, // HTTPS only
-    sameSite: 'lax',           // anti-CSRF   // VERY important
-  });
-  return res.json({
-    success: true,
-    message: "logout successful"
-  });
-});
-
+router.post('/logout', logout);
 // return user profile
-router.get('/profile', (req, res) => {
-  res.status(200).json({
-    user: {
-      id: req.user.id,
-      username: req.user.username,
-      role: req.user.role,
-    }
-  });
-});
-
+router.get('/profile', profile);
 // return user's info
 router.get('/:id', (req, res) => {
-  ;
+  ; // #TODO
 });
 
 export default router;

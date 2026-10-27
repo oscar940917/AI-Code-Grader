@@ -1,0 +1,10 @@
+openapi: 3.0.3
+info:
+  title: 大型電商 API
+  version: 1.0.0
+paths:
+  /users/{userId}:
+    get:
+      summary: 取得用戶資料
+      # 💡 透過 $ref 引用外部檔案，主檔案就不會變得很長
+      $ref: './paths/users.yaml#/get' 

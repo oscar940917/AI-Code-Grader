@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: 簡易用戶 API
+  description: 這是一個用來展示 OpenAPI 規格的範例。
+  version: 1.0.0
+paths:
+  /users/{userId}:
+    get:
+      summary: 根據 ID 取得用戶資料
+      description: 傳入用戶的唯一識別碼（userId），回傳該用戶的姓名與電子郵件。
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: 用戶的 ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功取得用戶資料
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: "USR-123"
+                  name:
+                    type: string
+                    example: "王小明"
+                  email:
+                    type: string
+                    example: "xiaoming@example.com"
+        '404':
+          description: 找不到該用戶

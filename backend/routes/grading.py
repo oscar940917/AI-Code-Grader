@@ -1,8 +1,7 @@
-from fastapi import APIRouter
-
-from backend.models.grading import GradingRequest
-from backend.services.grading_service import grade_submission
-
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from typing import List, Optional
+from services.openai_service import analyze_code_with_rubrics
 
 router = APIRouter(
     prefix="/api/grading",
@@ -10,30 +9,37 @@ router = APIRouter(
 )
 
 
-@router.post("/")
-def grading(request: GradingRequest):
+# 定義單一規準格式
+class RubricItem(BaseModel):
+    name: str
+    max_score: int
+
+
+# 定義前端請求格式
+class GradingRequest(BaseModel):
+    problem_title: str
+    student_code: str
+    rubrics: List[RubricItem]
+
+
+@router.post("/rubric-evaluate")
+def evaluate_rubrics(request: GradingRequest):
     """
-    AI 程式評分 API
+    接受老師自定義規準，呼叫 AI 進行程式碼評分與行號標註
     """
+    if not request.student_code.strip():
+        raise HTTPException(status_code=400, detail="學生程式碼不能為空")
 
-    # ========================================
-    # 暫時假造測資結果
-    # ========================================
-    # 之後會由 code_runner 提供
+    if not request.rubrics:
+        raise HTTPException(status_code=400, detail="請至少設定一項評分規準")
 
-    test_results = {
-        "total": 5,
-        "passed": 4
-    }
+    # 將 Pydantic 模型轉為 list[dict]
+    rubric_list = [r.dict() for r in request.rubrics]
 
-    # ========================================
-    # 執行評分
-    # ========================================
-
-    result = grade_submission(
-        problem=request.problem,
+    result = analyze_code_with_rubrics(
+        problem_title=request.problem_title,
         student_code=request.student_code,
-        test_results=test_results
+        rubrics=rubric_list
     )
 
     return result

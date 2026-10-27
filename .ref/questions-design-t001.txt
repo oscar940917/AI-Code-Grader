@@ -1,0 +1,35 @@
+使用格式
+# 評分項目 總分:100
+[
+{
+- weight:20
+- condition: {
+    ai_judge: "完成主體結構main"
+  }
+}
+{
+- weight:40
+- condition: {
+    or: [
+      {weight: 20, condition:{ai_judge:"使用變數a"}},
+      {weight: 30, condition:{ai_judge:"使用變數a,b"}},
+      {weight: 40, condition:{ai_judge:"使用變數a,b,c"}}
+    ]
+  }
+},
+{
+- weight:40
+- condition: {
+    and: [
+      {weight: 10, condition:{ai_judge:"使用變數a"}},
+      {weight: 10, condition:{ai_judge:"使用變數b"}},
+      {weight: 20, condition:{ai_judge:"使用變數c"}}
+    ]
+  }
+}
+]
+
+T{
+  score,
+  condition:{or:[T]/and:[T]/ai_judge:string}
+}
