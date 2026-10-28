@@ -58,6 +58,8 @@ codes (submissions) -> save at /data/codes by UID -> save UID in database
 | 🟦 | ├─`/questions/:id` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 題目 |
 | 🟦 | ├─`/submissions` | [GET\|POST] | get/upload | 作答 |
 | 🟦 | ├─`/submissions/:id/files` | [GET\|DELETE\|PUT\|PATCH] | get/del/new/edit | 作答之 |
+| 🟦 | ├─`/jobs` | [POST] | new | 創建工作 |
+| 🟦 | ├─`/jobs/:id` | [GET] | get | 工作 |
 | ⬜ | ├─`/textbooks` | [POST] | new | 教材 |
 | ⬜ | ├─`/textbooks/:id` | [GET\|PUT\|PATCH\|DELETE] | get/edit/del | 教材 |
 | ⬜ | └─`/` | | | |
@@ -65,34 +67,6 @@ codes (submissions) -> save at /data/codes by UID -> save UID in database
 /submissions {question_id, file} -> {submission_id}
 
 /submissions/:id/files
-
-- old (tmp del)
-  - [x] /api/users      | Users
-    - [x] /login {username, password}
-    - [ ] /signup {username, password, key}
-    - [x] /logout {}
-    - [x] auth {token}
-    - [ ] /profile
-    - [ ] /:id
-  - [ ] /api/admin      | Admin ctrl
-    - [ ] /signup-key
-      - [ ] /generate
-      - [ ] /list
-    - [ ] /users
-      - [ ] /
-  - [ ] /api/q          | Questions
-    - [x] /:id
-    - [ ] /admin
-      - [x] create
-      - [ ] edit
-      - [ ] delete
-    - [ ] /answer
-  - [ ] /api/textbooks  | Textbooks
-    - [ ] /:id
-    - [ ] /admin
-      - [ ] create
-      - [ ] edit
-      - [ ] delete
 
 ## APP
 

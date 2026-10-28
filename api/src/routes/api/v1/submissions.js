@@ -26,8 +26,9 @@ async function submissions_create(req, res) {
   try {
     const data = body_submissions_schema.parse(req.body);
     data.user_id = req.user.id;
-    data.create_at = getT_YYYYMMDD_hhmmss_mls();
+    data.created_at = getT_YYYYMMDD_hhmmss_mls();
 
+    // saving / MUST use db, so it is temp
     await fs.mkdir(SBM_PATH, { recursive: true });
     let id = 0;
     let file_path = '';
@@ -49,8 +50,10 @@ async function submissions_create(req, res) {
       }
     }
 
-    res.setHeader('Location', `/api/v1/submissions/${id}`);
-    return res.status(201).json({ id, success: true });
+    return res.status(201)
+      .location(`/api/v1/submissions/${id}`)
+      // res.setHeader('Location', `/api/v1/submissions/${id}`);
+      .json({ id, success: true });
   } catch (e) {
     if (e instanceof z.ZodError) {
       return res.status(400).json({
@@ -63,13 +66,22 @@ async function submissions_create(req, res) {
     res.status(500).end();
   }
 };
-async function submissions_get(req, res) {
+async function submission_get(req, res) {
   const id = req.params?.id;
 
   try {
     const file_path = path.join(SBM_PATH, `${id}.json`);
     const raw = await fs.readFile(file_path, 'utf-8');
     const data = JSON.parse(raw);
+
+    // check role
+    if (
+      (req.user.role != Users.Roles.Admin)
+      &&
+      (data.user_id != req.user.id)
+    ) {
+      return res.status(404).end();
+    }
 
     return res.status(200).json({
       success: true,
@@ -83,8 +95,8 @@ async function submissions_get(req, res) {
     return res.status(500).end();
   }
 };
-async function submissions_edit(req, res) { };
-async function submissions_delete(req, res) { };
+async function submission_edit(req, res) { };
+async function submission_delete(req, res) { };
 
 
 
@@ -97,10 +109,10 @@ router.post('/', submissions_create);
 
 // /:id
 router.route('/:id')
-  .get(submissions_get)       // get
-  .put(submissions_edit)      // edit
-  .patch(submissions_edit)    // edit
-  .delete(submissions_delete) // delete
+  .get(submission_get)       // get
+  .put(submission_edit)      // edit
+  .patch(submission_edit)    // edit
+  .delete(submission_delete) // delete
   ;
 
 
