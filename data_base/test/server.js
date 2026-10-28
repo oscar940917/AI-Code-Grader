@@ -2,10 +2,11 @@ const mysql = require('mysql2');
 
 // 建立 MySQL 資料庫連線
 const db = mysql.createConnection({
-  host: 'localhost',
-  user: 'root',              
-  password: 'H322oyu35',    
-  database: 'exam system'  
+  host: 'mysql-special-topic-chen950817-28a3.f.aivencloud.com',
+  port: 24164,
+  user: 'avnadmin',              
+  password: 'AVNS_VYBNsxeWEzBwFHrlzzp',    
+  database: 'exam_system'  
 });
 
 // 1. 測試連線
