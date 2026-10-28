@@ -113,7 +113,7 @@ codes (submissions) -> save at /data/codes by UID -> save UID in database
 
 @Hoyu
 
-save password w/ hashing to avoid DB leak; DO NOT save PWD as plain text!!
+save password by hashing to avoid bad thing when a DB leak occurred; DO NOT save PWD as plain text!!
 
 - [ ] change user table .password -> .password_hash
 

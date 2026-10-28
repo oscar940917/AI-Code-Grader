@@ -102,6 +102,14 @@ async function ping() {
 };
 ```
 
+#### 4. API create User
+
+in building
+
+#### 5. API edit User
+
+in building
+
 ### Questions | Data
 
 #### 1. API create Question
@@ -195,7 +203,7 @@ conditions:
 
 #### 3. API edit Question
 
-not done yet
+in building
 
 ### Submissions | Submitted by users
 
@@ -204,14 +212,14 @@ not done yet
 this is a sample:
 
 ```js
-(async () => {
+async function submitCode(code, question_id, language) {
   const res = await fetch('/api/v1/submissions', {
     method: "POST",
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      question_id: 0,
-      language: 'c/c++',
-      code: `"the codes"`,
+      question_id,
+      language,
+      code,
     }),
     credentials: 'include'
   });
@@ -220,5 +228,36 @@ this is a sample:
     alert(JSON.stringify(data, null, 2));
     console.log(data);
   } else alert('failure');
-})();
+};
 ```
+
+response
+
+{ id, success: true }
+Header('Location', `/api/v1/submissions/${id}`)
+
+#### 2. API get Submissions
+
+this is a sample:
+
+```js
+async function getSubmission(id) {
+  
+  const res = await fetch(`/api/v1/submissions/${id}`, {
+    method: "GET",
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include'
+  });
+  const data = await res.json();
+  if (data.success) {
+    alert(JSON.stringify(data, null, 2));
+    console.log(data);
+  } else alert('failure');
+}
+```
+
+response: {success, data: {code, create_at, language, question_id, user_id}}
+
+### 3. API edit Submissions
+
+in building
