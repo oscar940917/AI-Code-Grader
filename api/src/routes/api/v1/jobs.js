@@ -9,19 +9,40 @@ import CONFIG from '../../../../config.js';
 import { getT_YYYYMMDD_hhmmss_mls } from '../../../utils.js';
 import Users from '../../../users.js';
 import { auth } from '../../../auth.js';
+import { grade_codes } from '../../../grade_codes.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 
 const body_jobs_schema = z.discriminatedUnion("type", [
+  // Compile The Code
+  z.object({
+    type: z.literal("COMPILE_CODE"),
+    question_id: z.number()
+  }),
   // Grade codes
   z.object({
     type: z.literal("GRADE_CODES"),
     question_id: z.number()
   }),
-]).strict(); // id, user_id, status, created_at, updated_at
+]); // id, user_id, status, created_at, updated_at
 
+// WARNING: this will disappear once program down
 const fk_db = {};
 
 const router = express.Router();
+
+async function j_compile_code(id) { };
+async function j_grade_codes(id) {
+  grade_codes(
+    id,
+    fk_db,
+    data.question_id,
+  );
+};
+
+const jobHandlers = {
+  "COMPILE_CODE": j_compile_code,
+  "GRADE_CODES": j_grade_codes,
+};
 
 async function job_create(req, res) {
   try {
@@ -36,6 +57,8 @@ async function job_create(req, res) {
     fk_db[id] = data;
 
     // call async w/o await
+    const handler = jobHandlers[data.type];
+    handler(id);  // await?
 
     res.status(202)
       .location(`/api/v1/jobs/${id}`)
@@ -43,7 +66,7 @@ async function job_create(req, res) {
         id,
         status: "pending"
       });
-  } catch(e) {
+  } catch (e) {
     if (e instanceof z.ZodError) {
       return res.status(400).json({
         success: false,
@@ -55,9 +78,9 @@ async function job_create(req, res) {
     res.status(500).end();
   }
 };
-async function job_get(req, res) {};
-async function job_edit(req, res) {};
-async function job_delete(req, res) {};
+async function job_get(req, res) { };
+async function job_edit(req, res) { };
+async function job_delete(req, res) { };
 
 router.use(auth);
 

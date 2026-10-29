@@ -101,7 +101,7 @@ HTML for client is required
 
 @youchen624
 
-Error class is a good function in program, it should be exist
+- [ ] use AI Batch API
 
 "/api/v1/tokens" on 'logout', token has not deleted(join black-list)
 

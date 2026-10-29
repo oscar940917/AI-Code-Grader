@@ -25,7 +25,7 @@ const question_schema = z.object({
       output: z.string()
     })
   )
-}).strict();
+}); //.strict()
 
 const router = express.Router();
 

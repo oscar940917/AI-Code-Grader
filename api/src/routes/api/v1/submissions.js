@@ -7,7 +7,7 @@ import { z } from 'zod';
 // import jwt from 'jsonwebtoken';
 
 import CONFIG from '../../../../config.js';
-import { getT_YYYYMMDD_hhmmss_mls } from '../../../utils.js';
+// import { } from '../../../utils.js';
 import Users from '../../../users.js';
 import { auth } from '../../../auth.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
@@ -18,7 +18,7 @@ const body_submissions_schema = z.object({
   question_id: z.number(),
   language: z.string(),
   code: z.string(),
-}).strict();
+}); //.strict()
 
 const router = express.Router();
 
@@ -26,7 +26,7 @@ async function submissions_create(req, res) {
   try {
     const data = body_submissions_schema.parse(req.body);
     data.user_id = req.user.id;
-    data.created_at = getT_YYYYMMDD_hhmmss_mls();
+    data.created_at = new Date().toISOString();
 
     // saving / MUST use db, so it is temp
     await fs.mkdir(SBM_PATH, { recursive: true });
