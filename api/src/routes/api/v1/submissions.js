@@ -62,7 +62,7 @@ async function submissions_create(req, res) {
         details: e.errors
       });
     }
-    console.error(`[APP]❌/api/v1/submissions/:>${e}`);
+    console.error(`[APP]❌/api/v1/submissions:>${e}`);
     res.status(500).end();
   }
 };

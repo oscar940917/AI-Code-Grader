@@ -30,13 +30,15 @@ const fk_db = {};
 
 const router = express.Router();
 
-async function j_compile_code(id) { };
-async function j_grade_codes(id) {
+async function j_compile_code(uuid) { };
+async function j_grade_codes(uuid) {
   grade_codes(
-    id,
+    uuid,
     fk_db,
     data.question_id,
-  );
+  ).catch((e) => {
+    console.error(`[APP]❌/api/v1/jobs.j_grade_codes.grade_codes:>\n${e}`);
+  });
 };
 
 const jobHandlers = {
@@ -48,22 +50,22 @@ async function job_create(req, res) {
   try {
     const data = body_jobs_schema.parse(req.body);
     // UUID
-    const id = crypto.randomUUID();
-    data.id = id;
+    const uuid = crypto.randomUUID();
+    data.uuid = uuid;
     data.user_id = req.user.id;
     data.created_at = getT_YYYYMMDD_hhmmss_mls();
     data.status = "pending";
 
-    fk_db[id] = data;
+    fk_db[uuid] = data;
 
     // call async w/o await
     const handler = jobHandlers[data.type];
-    handler(id);  // await?
+    await handler(id);  // await?
 
     res.status(202)
-      .location(`/api/v1/jobs/${id}`)
+      .location(`/api/v1/jobs/${uuid}`)
       .json({
-        id,
+        uuid,
         status: "pending"
       });
   } catch (e) {
@@ -74,18 +76,25 @@ async function job_create(req, res) {
         details: e.errors
       });
     }
-    console.error(`[APP]❌/api/v1/jobs/:>${e}`);
+    console.error(`[APP]❌/api/v1/jobs:>${e}`);
     res.status(500).end();
   }
 };
-async function job_get(req, res) { };
+async function job_get(req, res) {
+  try {
+    const uuid = req.params?.uuid;
+  } catch(e) {
+    console.error(`[APP]❌/api/v1/jobs:>${e}`);
+    res.status(500).end();
+  };
+};
 async function job_edit(req, res) { };
 async function job_delete(req, res) { };
 
 router.use(auth);
 
 router.post('/', job_create);
-router.route('/:id')
+router.route('/:uuid')
   .get(job_get)
   // .put(job_edit)
   // .patch(job_edit)
