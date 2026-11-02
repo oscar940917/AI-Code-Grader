@@ -23,7 +23,7 @@ const body_jobs_schema = z.discriminatedUnion("type", [
     type: z.literal("GRADE_CODES"),
     question_id: z.number()
   }),
-]); // id, user_id, status, created_at, updated_at
+]); // id, handler_id/user_id, status, created_at, updated_at
 
 // WARNING: this will disappear once program down
 const fk_db = {};
@@ -31,11 +31,11 @@ const fk_db = {};
 const router = express.Router();
 
 async function j_compile_code(uuid) { };
-async function j_grade_codes(uuid) {
+async function j_grade_codes(uuid, question_id) {
   grade_codes(
     uuid,
     fk_db,
-    data.question_id,
+    question_id,
   ).catch((e) => {
     console.error(`[APP]❌/api/v1/jobs.j_grade_codes.grade_codes:>\n${e}`);
   });
@@ -52,15 +52,15 @@ async function job_create(req, res) {
     // UUID
     const uuid = crypto.randomUUID();
     data.uuid = uuid;
-    data.user_id = req.user.id;
+    data.handler_id = req.user.id;
     data.created_at = getT_YYYYMMDD_hhmmss_mls();
     data.status = "pending";
 
     fk_db[uuid] = data;
 
-    // call async w/o await
+    // call handler
     const handler = jobHandlers[data.type];
-    await handler(id);  // await?
+    await handler(uuid, data.question_id);
 
     res.status(202)
       .location(`/api/v1/jobs/${uuid}`)
@@ -83,6 +83,8 @@ async function job_create(req, res) {
 async function job_get(req, res) {
   try {
     const uuid = req.params?.uuid;
+    if (!(fk_db[uuid])) res.status(404).end();
+    return res.status(200).json(fk_db[uuid]);
   } catch(e) {
     console.error(`[APP]❌/api/v1/jobs:>${e}`);
     res.status(500).end();

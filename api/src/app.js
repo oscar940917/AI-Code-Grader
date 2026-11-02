@@ -74,10 +74,17 @@ app.use((err, req, res, next) => {
   });
 });
 
-// app start
-app.listen(CONFIG.PORT, () => {
-  console.log(`[APP]🟢Service Started, http://localhost:${CONFIG.PORT}`);
-});
+/**
+ * app start
+ */
+function begin() {
+  app.listen(CONFIG.PORT, () => {
+    console.log(`[APP]🟢Service Started, http://localhost:${CONFIG.PORT}`);
+  });
+};
 
 
-export default app;
+export default {
+  app,
+  begin
+};

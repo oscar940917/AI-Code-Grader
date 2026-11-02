@@ -13,3 +13,6 @@ npm i zod
 # https://github.com/advisories/GHSA-27r3-jxmh-p828
 npm audit
 npm audit fix
+
+
+npm install mysql2

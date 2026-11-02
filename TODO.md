@@ -9,6 +9,10 @@
 - [ ] Exercises
   - [ ] Grades
 
+11/02
+
+jobs create/get done; then-> jobs/compile & jobs/grade -> real AL judge
+
 10/27
 
 codes (submissions) -> save at /data/codes by UID -> save UID in database

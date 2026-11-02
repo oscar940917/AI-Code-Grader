@@ -12,13 +12,19 @@ export async function grade_codes(uuid, fk_db, question_id) {
   try {
     if (!fk_db[uuid]) return;
     // MUST change to DB
+    await fs.mkdir(SBM_PATH, { recursive: true });
     const files = await fs.readdir(SBM_PATH, { withFileTypes: true });
 
+    await fs.mkdir(GRD_PATH, { recursive: true });
     const grade_path = path.join(GRD_PATH, `${uuid}.json`);
     await fs.writeFile(grade_path, '{}', { encoding: 'utf-8', flag: 'wx' })
       .catch((e) => { if (e.code !== 'EEXIST') throw e; });
 
-    const grade = await fs.readFile(grade_path, 'utf-8');
+    const raw = await fs.readFile(grade_path, 'utf-8');
+    const grade = JSON.parse(raw);
+
+    fk_db[uuid].status = "processing";
+    console.log(`[GDCs]Processing \`${uuid}\``);
 
     for (const file of files) {
       if (!file.isFile()) continue;
@@ -28,15 +34,17 @@ export async function grade_codes(uuid, fk_db, question_id) {
       if (data?.question_id != question_id) continue;
       // data.user_id ?
 
+      // send to AI
       // fake call AI
       const score = await (async () => {
         return Math.round(Math.random() * 100);
       })();
 
-      grade.scores[user_id] = score;
+      grade.scores ??= {};
+      grade.scores[data.user_id] = score;
     }
 
-    // send to AI
+    fk_db[uuid].grade = grade;
 
     //w back
     await fs.writeFile(grade_path, JSON.stringify(grade), 'utf-8');
