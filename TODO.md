@@ -9,6 +9,64 @@
 - [ ] Exercises
   - [ ] Grades
 
+11/03
+
+question.grade
+
+1. recursive id setting
+2. serialized each condition lists
+3. await all condition lists
+4. assign each scores
+5. calculate the score
+6. done
+
+AI judge
+
+1. build a systemInstruction
+2. prepare content with all submissions data
+3. serialized ID to all conditions
+4. sent the formatted-list request to AI
+5. parse and format the responses
+
+AI received data (System Instructions)
+
+```json
+{
+  question_id: n,
+  judgement_rules: [
+    {rule_id: n, prompt: ""},
+    {rule_id: n, prompt: ""},
+    ...
+  ]
+}
+```
+
+AI received data (User contents, possible unsafe)
+
+```json
+{
+  question_id: n,
+  submissions: [
+    {submission_id: n, code: ""},
+    {submission_id: n, code: ""},
+    ...
+  ]
+}
+```
+
+AI result data
+
+```json
+{
+  submission_id: {
+    rule_id: {passed: t/f},
+    rule_id: {passed: t/f},
+    ...
+  },
+  ...
+}
+```
+
 11/02
 
 jobs create/get done; then-> jobs/compile & jobs/grade -> real AL judge

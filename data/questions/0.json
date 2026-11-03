@@ -3,29 +3,29 @@
   "description": "Write a C++ function `void n10(int n)` that prints numbers from 1 to n using for, while, do..while loops separately.\nUse a space between each number in a loop.\nUse line break between each loop's output.",
   "grades": {
     "score": 100,
-    "conditions": {
+    "condition": {
       "and": [
         {
           "score": 30,
-          "conditions": {
+          "condition": {
             "ai_judge": "Using for loop"
           }
         },
         {
           "score": 30,
-          "conditions": {
+          "condition": {
             "ai_judge": "Using while loop"
           }
         },
         {
           "score": 30,
-          "conditions": {
+          "condition": {
             "ai_judge": "Using do..while loop"
           }
         },
         {
           "score": 10,
-          "conditions": {
+          "condition": {
             "test_passed": 0
           }
         }

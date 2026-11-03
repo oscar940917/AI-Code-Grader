@@ -2,11 +2,14 @@
 
 import path from 'path';
 import fs from 'fs/promises';
+import { callAI_grade } from './callAI.js'
 
 import CONFIG from '../config.js';
 
 const SBM_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/submissions');
 const GRD_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/grades');
+const QUS_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/questions');
+
 
 export async function grade_codes(uuid, fk_db, question_id) {
   try {
@@ -14,6 +17,16 @@ export async function grade_codes(uuid, fk_db, question_id) {
     // MUST change to DB
     await fs.mkdir(SBM_PATH, { recursive: true });
     const files = await fs.readdir(SBM_PATH, { withFileTypes: true });
+
+    const question = JSON.parse(await fs.readFile(path.join(QUS_PATH, question_id)));
+
+    const code_test = {};
+    let cdr_id = 1; // condition rule ID
+    function _assign_id(node) {
+      node
+    };// recursive id set
+
+    _assign_id(question?.grade?.condition);
 
     await fs.mkdir(GRD_PATH, { recursive: true });
     const grade_path = path.join(GRD_PATH, `${uuid}.json`);
@@ -43,6 +56,8 @@ export async function grade_codes(uuid, fk_db, question_id) {
       grade.scores ??= {};
       grade.scores[data.user_id] = score;
     }
+
+    await callAI_grade(); //#TODO @HERE
 
     fk_db[uuid].grade = grade;
 
