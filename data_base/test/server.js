@@ -4,8 +4,8 @@ const mysql = require('mysql2');
 const db = mysql.createConnection({
   host: 'mysql-special-topic-chen950817-28a3.f.aivencloud.com',
   port: 24164,
-  user: 'avnadmin',              
-  password: 'AVNS_VYBNsxeWEzBwFHrlzzp',    
+  user: 'backend_user',              
+  password: '123456',    
   database: 'exam_system'  
 });
 
@@ -18,7 +18,7 @@ db.connect((err) => {
   console.log('✅ 成功連線到 MySQL 資料庫 (`exam system`)！');
 
   // 2. 準備塞入一筆測試資料到 user 表格
-  const insertSql = 'INSERT INTO user (name, Account, password, role) VALUES (?, ?, ?, ?)';
+  const insertSql = 'INSERT INTO user (name, Account, password_hash, role) VALUES (?, ?, ?, ?)';
   const testData = ['王小明', 'student01', '123456', 'student'];
 
   db.query(insertSql, testData, (err, result) => {
