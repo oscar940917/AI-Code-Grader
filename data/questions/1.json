@@ -2,47 +2,42 @@
   "title": "Write a \"N10\" code",
   "description": "Write a C++ function `void n10(int n)` that prints numbers from 1 to n using for, while, do..while loops separately.\nUse a space between each number in a loop.\nUse line break between each loop's output.",
   "grades": {
+    "type": "sum",
     "score": 100,
-    "condition": {
-      "and": [
-        {
-          "score": 30,
-          "condition": {
-            "ai_judge": "Using for loop"
+    "value": [
+      {
+        "score": 30,
+        "type": "ai_judge",
+        "value": "Using for loop"
+      },
+      {
+        "score": 30,
+        "type": "ai_judge",
+        "value": "Using while loop"
+      },
+      {
+        "score": 30,
+        "type": "ai_judge",
+        "value": "Using do..while loop"
+      },
+      {
+        "score": 10,
+        "type": "test_passed",
+        "value": [
+          {
+            "input": "10",
+            "output": "1 2 3 4 5 6 7 8 9 10\n1 2 3 4 5 6 7 8 9 10\n1 2 3 4 5 6 7 8 9 10"
+          },
+          {
+            "input": "1",
+            "output": "1\n1\n1"
+          },
+          {
+            "input": "3",
+            "output": "1 2 3\n1 2 3\n1 2 3"
           }
-        },
-        {
-          "score": 30,
-          "condition": {
-            "ai_judge": "Using while loop"
-          }
-        },
-        {
-          "score": 30,
-          "condition": {
-            "ai_judge": "Using do..while loop"
-          }
-        },
-        {
-          "score": 10,
-          "condition": {
-            "test_passed": [
-              {
-                "input": "10",
-                "output": "1 2 3 4 5 6 7 8 9 10\n1 2 3 4 5 6 7 8 9 10\n1 2 3 4 5 6 7 8 9 10"
-              },
-              {
-                "input": "1",
-                "output": "1\n1\n1"
-              },
-              {
-                "input": "3",
-                "output": "1 2 3\n1 2 3\n1 2 3"
-              }
-            ]
-          }
-        }
-      ]
-    }
+        ]
+      }
+    ]
   }
 }

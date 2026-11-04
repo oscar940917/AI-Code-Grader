@@ -37,7 +37,7 @@ async function j_grade_codes(uuid, question_id) {
     fk_db,
     question_id,
   ).catch((e) => {
-    console.error(`[APP]❌/api/v1/jobs.j_grade_codes.grade_codes:>\n${e}`);
+    console.error(`[APP]❌/api/v1/jobs.j_grade_codes.grade_codes:>\n`, e);
   });
 };
 
@@ -76,7 +76,7 @@ async function job_create(req, res) {
         details: e.errors
       });
     }
-    console.error(`[APP]❌/api/v1/jobs:>${e}`);
+    console.error(`[APP]❌/api/v1/jobs:>`, e);
     res.status(500).end();
   }
 };
@@ -86,7 +86,7 @@ async function job_get(req, res) {
     if (!(fk_db[uuid])) res.status(404).end();
     return res.status(200).json(fk_db[uuid]);
   } catch(e) {
-    console.error(`[APP]❌/api/v1/jobs:>${e}`);
+    console.error(`[APP]❌/api/v1/jobs:>`, e);
     res.status(500).end();
   };
 };

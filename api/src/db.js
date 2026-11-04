@@ -26,7 +26,7 @@ class Database {
         connectionLimit: 10,
         queueLimit: 0,
       });
-    } catch(e) { console.error(`[DB]❌/begin():>\n${e}`); }
+    } catch(e) { console.error(`[DB]❌/begin():>\n`, e); }
   };
 };
 

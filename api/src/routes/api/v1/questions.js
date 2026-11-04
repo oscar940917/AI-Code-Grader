@@ -70,7 +70,7 @@ async function questions_create(req, res) {
         details: e.errors
       });
     }
-    console.error(`[APP]❌/api/v1/questions:>${e}`);
+    console.error(`[APP]❌/api/v1/questions:>`, e);
     return res.status(500).end();
   }
 };
@@ -90,7 +90,7 @@ async function questions_get(req, res) {
     if (e.code === 'ENOENT') {
       return res.status(404).end();
     }
-    console.error(`[APP]❌/api/v1/questions/${id}:>${e}`);
+    console.error(`[APP]❌/api/v1/questions/${id}:>`, e);
     return res.status(500).end();
   }
 };

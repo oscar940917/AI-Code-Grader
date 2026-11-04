@@ -61,7 +61,7 @@ async function user_login(req, res) {
       user: { id: user.id, role: user.role, username: user.username }
     });
   } catch (e) {
-    console.error(`[APP]❌/api/v1/token:>${e}`);
+    console.error(`[APP]❌/api/v1/token:>`, e);
     if (
       e.code == ErrorsCodes.User.PasswordIncorrect
       ||
@@ -92,7 +92,7 @@ async function user_logout(req, res) {
       message: "logout successful"
     });
   } catch(e) {
-    console.error(`[APP]❌/api/v1/tokens:>${e}`);
+    console.error(`[APP]❌/api/v1/tokens:>`, e);
     return res.status(500).end();
   }
 };

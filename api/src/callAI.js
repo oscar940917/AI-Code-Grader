@@ -96,7 +96,7 @@ export async function callAI_after_CPL(topic, CPL_result, inputCode_raw) {
 };
 
 
-export async function callAI_grade(topic,) {
+export async function callAI_grade(question_id, judgement_rules, submissions) {
   const systemInstruction = {
     parts: [
       {   // Safety Rules
@@ -157,8 +157,8 @@ Return a raw JSON object where:
 # ACTIVE EVALUATION RULES (INPUT CONTEXT)
 \`\`\`json
 ${JSON.stringify({
-          question_id: currentQuestionId,
-          judgement_rules: rulesArray
+          question_id,
+          judgement_rules,    // array
         }, null, 2)}
 \`\`\`
 `.trim()
@@ -169,13 +169,30 @@ ${JSON.stringify({
     {
       role: 'user',
       parts: [{
-        text: JSON.stringify({
-          question_id: qId,
-          submissions: userSubmissions
-        })
+        text: JSON.stringify({ question_id, submissions })
       }]
     }
   ];
+
+
+  // call AI-API
+  const res = await callAI(systemInstruction, contents);
+
+  // log
+  let tmp = 0;
+  await fs.mkdir(path.resolve(CONFIG.PATH_LOG), { recursive: true });
+  const log_filePathFormat = path.resolve(CONFIG.PATH_LOG, getT_YYYYMMDD_hhmm());
+  while (true) { // find filePath (the NOT exist one)
+    try {
+      await fs.access(log_filePathFormat + `-${++tmp}.log`);
+    } catch (e) { break; }
+  }
+  fs.writeFile((log_filePathFormat + `-${tmp}.log`), (
+    `# System Instruction>\n` + JSON.stringify(systemInstruction, null, 2)
+    + `\n\n# Contents>\n` + JSON.stringify(contents, null, 2)
+    + `\n\n# AI Response>\n` + res.text + `\n`
+  ));
+  return res;
 };
 
 

@@ -62,7 +62,7 @@ async function submissions_create(req, res) {
         details: e.errors
       });
     }
-    console.error(`[APP]❌/api/v1/submissions:>${e}`);
+    console.error(`[APP]❌/api/v1/submissions:>`, e);
     res.status(500).end();
   }
 };
@@ -91,7 +91,7 @@ async function submission_get(req, res) {
     if (e.code === 'ENOENT') {
       return res.status(404).end();
     }
-    console.error(`[APP]❌/api/v1/submissions/${id}:>${e}`);
+    console.error(`[APP]❌/api/v1/submissions/${id}:>`, e);
     return res.status(500).end();
   }
 };
