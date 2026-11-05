@@ -9,6 +9,16 @@
 - [ ] Exercises
   - [ ] Grades
 
+11/05
+
+code test with ai judge
+
+CMP with diff AI tool
+
+web HTML
+
+show the diff on the HTML to view what AI generated from the input(codes AND prompt)
+
 11/04
 
 using work pool at the Sandbox docker queue default-size: 5
