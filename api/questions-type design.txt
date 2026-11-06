@@ -3,13 +3,18 @@ T{
   condition:{or:[T]/and:[T]/ai_judge:string}
 }
 
-/*
+/*//v2
+```json
+grade = T{
+  score,
+  condition: {type, value:TT}
+}
 T類型{
-score       - 分數
-condition   - 條件
-- or[<T>]           - 取滿足之條件之最大值(只取一)
-- and[<T>]          - 必須滿足所有條件才能得分
-- sum[<T>]          - 所有條件相加，不超過score
+score           - 分數
+condition.type  - 條件類型:TT
+- or:[<T>]          - 取滿足之條件之最大值(只取一)
+- and:[<T>]         - 必須滿足所有條件才能得分
+- sum:[<T>]         - 所有條件相加，不超過score
 - not:<T>           - 必須不滿足條件，否則不得分
 
 - ai_judge:<string> - 使用條件透過AI評斷
@@ -17,10 +22,5 @@ condition   - 條件
 - test_passed:[{ input<string>, output<string> }] -測資
 // input<string|CustomInput>
 }
-*/
-/*//v2
-T{
-  score,
-  condition: {type, value:TT}
-}
+```
 */
