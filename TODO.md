@@ -9,6 +9,10 @@
 - [ ] Exercises
   - [ ] Grades
 
+11/10
+
+AT api/v1/users.js #TODO
+
 11/05
 
 code test with ai judge

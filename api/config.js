@@ -13,6 +13,7 @@ export const PATH_ROOT    = path.resolve(import.meta.dirname);
 export const PATH_LOG     = path.resolve(PATH_ROOT, ".logs");
 export const PATH_SANDBOX = path.resolve(PATH_ROOT, "sandbox");
 export const PATH_ROUTES  = path.resolve(PATH_ROOT, "src/routes");
+export const PATH_SQL     = path.resolve(PATH_ROOT, "sql");
 
 // URL
 export const URL_ROUTES   = url.pathToFileURL(PATH_ROUTES).href;
@@ -29,6 +30,7 @@ export default {
   PATH_LOG,
   PATH_SANDBOX,
   PATH_ROUTES,
+  PATH_SQL,
 
   // URL
   URL_ROUTES,
