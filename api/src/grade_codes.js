@@ -173,10 +173,10 @@ export async function grade_codes(uuid, fk_db, question_id) {//, error_callback
     // await fs.writeFile(grade_path, JSON.stringify(grade), 'utf-8');
 
     // await
-    fk_db[uuid].status = "complete";
+    fk_db[uuid].status = "completed";
   } catch (e) {
     console.error(`[APP]❌/grade_codes/:>`, e);
-    fk_db[uuid].status = "failure";
+    fk_db[uuid].status = "failed";
     // error_callback();
     throw e;
   };
