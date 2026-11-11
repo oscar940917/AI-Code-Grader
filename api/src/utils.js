@@ -69,7 +69,7 @@ export function getT_YYYYMMDD_hhmmss_mls(now = new Date()) {
 }
 
 
-//
+// Filter
 
 /**
  * get the allowed filename
@@ -92,6 +92,42 @@ export function getFilename(filename, max = 36) {
     return str;
 };
 
+
+/**
+ * cleanSQL
+ * @param {string} rawSQL SQL CMD
+ * @returns {string} SQL CMD w/o comment
+ */
+export function cleanSQL(rawSQL) {
+  const regex = /("(?:[^"\\]|\\.)*")|('(?:[^'\\]|\\.)*')|(\/\*[\s\S]*?\*\/)|(--.*$)/gm;
+  // "(^[",\], \*...)" | .."->' | /*...*/ | --...
+
+  return rawSQL.replace(regex, (
+    match, doubleString, singleString, blockComment, lineComment
+  ) => {
+    if (doubleString || singleString) return match;
+    else return '';
+  }).trim();
+};
+
+
+/**
+ * cleanCPP
+ * @param {string} rawCPP CPP code
+ * @returns {string} CPP code w/o comment
+ */
+export function cleanCPP(rawCPP) {
+  const regex = /("(?:[^"\\]|\\.)*")|('(?:[^'\\]|\\.)*')|(\/\*[\s\S]*?\*\/)|(\/\/.*$)/gm;
+  // "(^[",\], \*...)" | .."->' | /*...*/ | //...
+
+  return rawCPP.replace(regex, (
+    match, doubleString, singleString, blockComment, lineComment
+  ) => {
+    if (doubleString || singleString) return match;
+    else return '';
+  }).trim();
+};
+
 export default {
   // Time | Date
   getT_YYYYMMDD_hhmmss_mls,
@@ -100,6 +136,8 @@ export default {
   getT_YYYYMMDD,
   getT_hhmm,
 
-  //
+  // Filter
   getFilename,
+  cleanSQL,
+  cleanCPP,
 };

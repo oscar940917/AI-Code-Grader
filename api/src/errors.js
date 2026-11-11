@@ -26,6 +26,7 @@ export const ErrorsCodes = Object.freeze({
     IllegalUsername: 'USER_002',
     UsernameExists: 'USER_011',
     PasswordIncorrect: 'USER_012',
+    LoginIncorrect: 'USER_013',
     },
 });
 

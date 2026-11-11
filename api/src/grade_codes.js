@@ -28,7 +28,7 @@ export async function grade_codes(uuid, fk_db, question_id) {//, error_callback
     const question = JSON.parse(await fs.readFile(path.join(
       QUS_PATH,
       `${question_id}.json`
-    )));
+    ), 'utf-8'));
 
     // all id obj
     const code_tests = [];

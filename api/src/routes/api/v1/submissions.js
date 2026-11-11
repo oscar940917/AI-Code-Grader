@@ -10,6 +10,7 @@ import CONFIG from '../../../../config.js';
 // import { } from '../../../utils.js';
 import Users from '../../../users.js';
 import { auth } from '../../../auth.js';
+import DB from '../../../db.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 
 const SBM_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/submissions');
@@ -25,19 +26,18 @@ const router = express.Router();
 async function submissions_create(req, res) {
   try {
     const data = body_submissions_schema.parse(req.body);
-    data.user_id = req.user.id;
-    data.created_at = new Date().toISOString();
+    const user_id = req.user.id;
+    // data.created_at = new Date().toISOString();
 
-    // saving / MUST use db, so it is temp
     await fs.mkdir(SBM_PATH, { recursive: true });
     let id = 0;
     let file_path = '';
     while (true) {  // w
-      file_path = path.join(SBM_PATH, `${id}.json`);
+      file_path = path.join(SBM_PATH, `${id}.cpp`);
       try {
         await fs.writeFile(
           file_path,
-          JSON.stringify(data, null, 2),
+          data.code,  // JSON.stringify(data, null, 2),
           { flag: 'wx', encoding: 'utf-8' }
         );
         break;
@@ -49,6 +49,12 @@ async function submissions_create(req, res) {
         throw e;
       }
     }
+    await DB.STMT.submissions.save.execute(
+      user_id,
+      data.question_id,
+      data.language,
+      id        // as filepath(`${SBM_PATH}/${id}.cpp`)
+    );
 
     return res.status(201)
       .location(`/api/v1/submissions/${id}`)

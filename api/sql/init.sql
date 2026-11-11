@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS roles (
 
 INSERT INTO roles (id, name) VALUES
 (1, 'admin'),
-(2, 'user')
+(2, 'member')
 ON DUPLICATE KEY UPDATE name = VALUES(name);
 
 CREATE TABLE IF NOT EXISTS users (
