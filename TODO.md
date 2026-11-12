@@ -9,9 +9,11 @@
 - [ ] Exercises
   - [ ] Grades
 
-11/10
+11/12
 
-AT api/v1/users.js #TODO
+SQL: change .sql to be in .js
+
+/src/grade_codes.js:96 #TODO @here
 
 11/05
 

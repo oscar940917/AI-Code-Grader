@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 INSERT INTO users (id, username, password_hash, email, role_id) VALUES
-(1, 'admin', '$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe', 'test@tmail.com', 1)
+(1, 'admin', '$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe', 'test@tmail.com', 1),
 (2, 'user', '$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe', 'test2@tmail.com', 2)
 ON DUPLICATE KEY UPDATE username = VALUES(username);
 
@@ -81,8 +81,8 @@ ON DUPLICATE KEY UPDATE name = VALUES(name);
 
 CREATE TABLE IF NOT EXISTS jobs (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  uuid UUID UNIQUE NOT NULL,
-  -- uuid VARCHAR(36) UNIQUE NOT NULL, -- ALT
+  uuid VARCHAR(36) UNIQUE NOT NULL,
+  -- uuid UUID UNIQUE NOT NULL, -- ALT
   type INT NOT NULL,
   status INT NOT NULL DEFAULT 1,
   handler_id INT NOT NULL,
@@ -92,5 +92,18 @@ CREATE TABLE IF NOT EXISTS jobs (
   CONSTRAINT fk_jobs_status FOREIGN KEY (status) REFERENCES job_statuses(id)
     ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_jobs_handler FOREIGN KEY (handler_id) REFERENCES users(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS grades (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  question_id INT NOT NULL,
+  score INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_id, question_id),
+  CONSTRAINT fk_grades_user_id FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_grades_quetions_id FOREIGN KEY (question_id) REFERENCES questions(id)
     ON DELETE RESTRICT ON UPDATE CASCADE
 );

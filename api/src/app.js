@@ -68,7 +68,7 @@ await registerRoutes(CONFIG.PATH_ROUTES);
 app.use((err, req, res, next) => {
   console.error("❌[APP]:", err.stack);
 
-  res.status(500).json({ 
+  res.status(500).json({
     error: 'Internal Server Error',
     message: 'Unknown Error Occurred, Please Contact The Admin'
   });

@@ -3,6 +3,7 @@
 import path from 'path';
 import fs from 'fs/promises';
 import express from 'express';
+import crypto from 'crypto';
 import { z } from 'zod';
 // import jwt from 'jsonwebtoken';
 
@@ -13,7 +14,7 @@ import { auth } from '../../../auth.js';
 import DB from '../../../db.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 
-const SBM_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/submissions');
+const SBM_PATH = CONFIG.PATH_SBM;
 
 const body_submissions_schema = z.object({
   question_id: z.number(),
@@ -21,43 +22,49 @@ const body_submissions_schema = z.object({
   code: z.string(),
 }); //.strict()
 
+const std_submissions_schema = z.object({
+  id: z.number(),
+  user_id: z.number(),
+  question_id: z.number(),
+  language: z.string(),
+  code: z.string(),
+  created_at: z.coerce.date()
+});
+
 const router = express.Router();
 
 async function submissions_create(req, res) {
   try {
     const data = body_submissions_schema.parse(req.body);
     const user_id = req.user.id;
-    // data.created_at = new Date().toISOString();
+    // data.created_at = new Date().toISOString();  // handle by database
 
     await fs.mkdir(SBM_PATH, { recursive: true });
-    let id = 0;
-    let file_path = '';
-    while (true) {  // w
-      file_path = path.join(SBM_PATH, `${id}.cpp`);
-      try {
-        await fs.writeFile(
-          file_path,
-          data.code,  // JSON.stringify(data, null, 2),
-          { flag: 'wx', encoding: 'utf-8' }
-        );
-        break;
-      } catch (e) {
-        if (e.code === 'EEXIST') {
-          ++id;
-          continue;
-        }
-        throw e;
-      }
+    // pre-get
+    // if already exists, must use put/patch method to update
+    const [prows] = await DB.STMT.submissions.get_by_sub.execute([user_id, data.question_id]);
+    if (prows.length) {
+      return res.status(409)
+        .json({ success: false, message: 'Submission already exists.' });
     }
-    await DB.STMT.submissions.save.execute(
+    // save as file
+    const uuid = crypto.randomUUID();
+    const file_path = path.join(SBM_PATH, `${uuid}.cpp`);
+    await fs.writeFile(
+      file_path,
+      data.code,  // raw code
+      { flag: 'wx', encoding: 'utf-8' }
+    );
+    // save the state to database
+    const [result] = await DB.STMT.submissions.save.execute([
       user_id,
       data.question_id,
       data.language,
-      id        // as filepath(`${SBM_PATH}/${id}.cpp`)
-    );
-
+      uuid        // as filepath(`${SBM_PATH}/${uuid}.cpp`)
+    ]);
+    // return status
     return res.status(201)
-      .location(`/api/v1/submissions/${id}`)
+      .location(`/api/v1/submissions/${result.insertId}`)
       // res.setHeader('Location', `/api/v1/submissions/${id}`);
       .json({ id, success: true });
   } catch (e) {
@@ -73,21 +80,29 @@ async function submissions_create(req, res) {
   }
 };
 async function submission_get(req, res) {
-  const id = req.params?.id;
-
   try {
-    const file_path = path.join(SBM_PATH, `${id}.json`);
-    const raw = await fs.readFile(file_path, 'utf-8');
-    const data = JSON.parse(raw);
+    const id = req.params?.id;
 
+    const [rows] = await DB.STMT.submissions.get.execute([id]);
+    if (!rows.length) {
+      // Not found
+      return res.status(404).json({
+        success: false,
+        message: 'Submission Not Found.'
+      });
+    }
+    const submission = std_submissions_schema.parse(rows[0]);
     // check role
     if (
       (req.user.role != Users.Roles.Admin)
       &&
-      (data.user_id != req.user.id)
+      (submission.user_id != req.user.id)
     ) {
       return res.status(404).end();
     }
+    const file_path = path.join(SBM_PATH, `${submission.file_path}.cpp`);
+    const raw = await fs.readFile(file_path, 'utf-8');
+    const data = JSON.parse(raw);
 
     return res.status(200).json({
       success: true,

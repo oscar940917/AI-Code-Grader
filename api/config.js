@@ -14,6 +14,7 @@ export const PATH_LOG     = path.resolve(PATH_ROOT, ".logs");
 export const PATH_SANDBOX = path.resolve(PATH_ROOT, "sandbox");
 export const PATH_ROUTES  = path.resolve(PATH_ROOT, "src/routes");
 export const PATH_SQL     = path.resolve(PATH_ROOT, "sql");
+export const PATH_SBM     = path.resolve(PATH_ROOT, '../data/submissions');
 
 // URL
 export const URL_ROUTES   = url.pathToFileURL(PATH_ROUTES).href;
@@ -31,6 +32,7 @@ export default {
   PATH_SANDBOX,
   PATH_ROUTES,
   PATH_SQL,
+  PATH_SBM,
 
   // URL
   URL_ROUTES,

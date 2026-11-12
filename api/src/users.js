@@ -55,7 +55,7 @@ class User {
  */
 export async function login(username, password) {
   // const password_hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
-  const [rows] = await DB.STMT.users.get_by_login.execute(username);
+  const [rows] = await DB.STMT.users.get_by_login.execute([username]);
   if (!rows.length) {
     // User Not Found
     throw new UserError(ErrorsCodes.User.UserNotFound, 'User Not Found', 404);

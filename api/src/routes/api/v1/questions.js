@@ -9,6 +9,7 @@ import { z } from 'zod';
 import CONFIG from '../../../../config.js';
 import Users from '../../../users.js';
 import { auth } from '../../../auth.js';
+import DB from '../../../db.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 const QUESTIONS_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/questions');
 
@@ -18,13 +19,7 @@ const question_schema = z.object({
   grades: z.object({
     score: z.number().min(0, {message: "score must be positive"}),
     conditions: z.any()
-  }),
-  cases: z.array(
-    z.object({
-      input: z.string(),
-      output: z.string()
-    })
-  )
+  })
 }); //.strict()
 
 const router = express.Router();
@@ -33,11 +28,18 @@ async function questions_create(req, res) {
   try {
     // check roles here
     if (req.user?.role != Users.Roles.Admin) {
-      return res.status(401).end();
+      return res.status(403).end();
     }
 
     const data = question_schema.parse(req.body);
 
+    const [result] = await DB.STMT.questions.create.execute([
+      data.title,
+      data.description,
+      JSON.stringify(data.grades)
+    ]);
+
+    /*
     // save into db, and get id
     await fs.mkdir(QUESTIONS_PATH, { recursive: true });
     let id = 0;
@@ -59,9 +61,13 @@ async function questions_create(req, res) {
         throw e;
       }
     }
+    */
 
-    res.setHeader('Location', `/api/v1/questions/${id}`);
-    return res.status(201).json({id, success: true});
+    res.setHeader('Location', `/api/v1/questions/${result.insertId}`);
+    return res.status(201).json({
+      id: result.insertId,
+      success: true
+    });
   } catch (e) {
     if (e instanceof z.ZodError) {
       return res.status(400).json({
@@ -75,16 +81,20 @@ async function questions_create(req, res) {
   }
 };
 async function questions_get(req, res) {
-  const id = req.params?.id;
-
   try {
-    const file_path = path.join(QUESTIONS_PATH, `${id}.json`);
-    const raw = await fs.readFile(file_path, 'utf-8');
-    const data = JSON.parse(raw);
+    const id = req.params?.id;
+    const [rows] = await DB.STMT.questions.get.execute([id]);
+    if (!rows.length) {
+      // Not Found
+      return res.status(404).json({
+        success: false,
+        message: 'Question Not Found.'
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      data
+      data: rows[0]
     });
   } catch(e) {
     if (e.code === 'ENOENT') {

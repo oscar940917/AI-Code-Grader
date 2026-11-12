@@ -10,6 +10,7 @@ import { getT_YYYYMMDD_hhmmss_mls } from '../../../utils.js';
 import Users from '../../../users.js';
 import { auth } from '../../../auth.js';
 import { grade_codes } from '../../../grade_codes.js';
+import DB from '../../../db.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 
 const body_jobs_schema = z.discriminatedUnion("type", [
@@ -34,7 +35,6 @@ async function j_compile_code(uuid) { };
 async function j_grade_codes(uuid, question_id) {
   grade_codes(
     uuid,
-    fk_db,
     question_id,
   ).catch((e) => {
     console.error(`[APP]❌/api/v1/jobs.j_grade_codes.grade_codes:>\n`, e);
@@ -51,12 +51,9 @@ async function job_create(req, res) {
     const data = body_jobs_schema.parse(req.body);
     // UUID
     const uuid = crypto.randomUUID();
-    data.uuid = uuid;
-    data.handler_id = req.user.id;
-    data.created_at = getT_YYYYMMDD_hhmmss_mls();
-    data.status = "pending";
+    const handler_id = req.user.id;
 
-    fk_db[uuid] = data;
+    const [result] = await DB.STMT.jobs.create.execute([uuid, handler_id, data.type]);
 
     // call handler
     const handler = jobHandlers[data.type];

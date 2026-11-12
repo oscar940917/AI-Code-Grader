@@ -1,2 +1,4 @@
 INSERT INTO jobs (uuid, type, handler_id)
-VALUES (?, ?, ?);
+SELECT ?, jt.id, ?
+FROM job_types jt
+WHERE jt.name = ?;
