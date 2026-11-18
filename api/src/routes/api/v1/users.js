@@ -19,11 +19,11 @@ async function user_getProfile(req, res) {
     (id != req.user?.id)
     &&
     // who can see others | default: admin
-    (req.user != Users.Roles.Admin)
+    (req.user.role != Users.Roles.Admin)
   ) {
     return res.status(403).json({
       success: false,
-      message: 'no permissions'
+      message: 'No Permissions'
     });
   }
 
