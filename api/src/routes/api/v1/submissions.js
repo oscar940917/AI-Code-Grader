@@ -36,13 +36,13 @@ const router = express.Router();
 async function submissions_create(req, res) {
   try {
     const data = body_submissions_schema.parse(req.body);
-    const user_id = req.user.id;
+    const user_id = req.user.user_id;
     // data.created_at = new Date().toISOString();  // handle by database
 
     await fs.mkdir(SBM_PATH, { recursive: true });
     // pre-get
     // if already exists, must use put/patch method to update
-    const [prows] = await DB.STMT.submissions.get_by_sub.execute([user_id, data.question_id]);
+    const [prows] = await DB.query(DB.STMT.submissions.get_by_sub, [user_id, data.question_id]);
     if (prows.length) {
       return res.status(409)
         .json({ success: false, message: 'Submission already exists.' });
@@ -56,7 +56,7 @@ async function submissions_create(req, res) {
       { flag: 'wx', encoding: 'utf-8' }
     );
     // save the state to database
-    const [result] = await DB.STMT.submissions.save.execute([
+    const [result] = await DB.query(DB.STMT.submissions.save, [
       user_id,
       data.question_id,
       data.language,
@@ -66,7 +66,7 @@ async function submissions_create(req, res) {
     return res.status(201)
       .location(`/api/v1/submissions/${result.insertId}`)
       // res.setHeader('Location', `/api/v1/submissions/${id}`);
-      .json({ id, success: true });
+      .json({ id: result.insertId, success: true });
   } catch (e) {
     if (e instanceof z.ZodError) {
       return res.status(400).json({
@@ -83,7 +83,7 @@ async function submission_get(req, res) {
   try {
     const id = req.params?.id;
 
-    const [rows] = await DB.STMT.submissions.get.execute([id]);
+    const [rows] = await DB.query(DB.STMT.submissions.get, [id]);
     if (!rows.length) {
       // Not found
       return res.status(404).json({
@@ -96,7 +96,7 @@ async function submission_get(req, res) {
     if (
       (req.user.role != Users.Roles.Admin)
       &&
-      (submission.user_id != req.user.id)
+      (submission.user_id != req.user.user_id)
     ) {
       return res.status(404).end();
     }

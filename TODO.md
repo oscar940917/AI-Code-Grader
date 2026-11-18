@@ -9,6 +9,9 @@
 - [ ] Exercises
   - [ ] Grades
 
+11/18
+/api/v1/token add revoke-able on DELETE by a black list in Database
+
 11/12
 
 SQL: change .sql to be in .js

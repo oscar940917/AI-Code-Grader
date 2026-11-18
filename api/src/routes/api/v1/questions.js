@@ -17,9 +17,13 @@ const question_schema = z.object({
   title: z.string().min(1, {message: "title is required"}),
   description: z.string(),
   grades: z.object({
-    score: z.number().min(0, {message: "score must be positive"}),
-    conditions: z.any()
+    total: z.number().int().positive(),
+    rules: z.array(z.string().min(1)).min(1, { message: "At least one grading rule is required" }),
   })
+  // grades: z.object({
+    // score: z.number().min(0, {message: "score must be positive"}),
+    // conditions: z.any()
+  // })
 }); //.strict()
 
 const router = express.Router();
@@ -33,7 +37,7 @@ async function questions_create(req, res) {
 
     const data = question_schema.parse(req.body);
 
-    const [result] = await DB.STMT.questions.create.execute([
+    const [result] = await DB.query(DB.STMT.questions.create, [
       data.title,
       data.description,
       JSON.stringify(data.grades)
@@ -83,7 +87,7 @@ async function questions_create(req, res) {
 async function questions_get(req, res) {
   try {
     const id = req.params?.id;
-    const [rows] = await DB.STMT.questions.get.execute([id]);
+    const [rows] = await DB.query(DB.STMT.questions.get, [id]);
     if (!rows.length) {
       // Not Found
       return res.status(404).json({

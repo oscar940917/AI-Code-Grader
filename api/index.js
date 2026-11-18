@@ -11,11 +11,11 @@ import DB from './src/db.js';
 
 (async()=>{
   const DB_conf = {
-    HOST: process.env.DB_HOST,
-    PORT: process.env.DB_PORT,
-    USER: process.env.DB_USER,
-    PASSWORD: process.env.DB_PASSWORD,
-    DATABASE: process.env.DB_DATABASE,
+    host: process.env.DB_HOST,
+    port: process.env.DB_PORT,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_DATABASE,
   };
   await DB.begin(DB_conf);
   APP.begin();

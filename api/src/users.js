@@ -36,7 +36,7 @@ class User {
    * @param {User} [u={}] - user
    */
   constructor(u = {}) {
-    this.id = u.id;
+    this.user_id = u.user_id;
     this.username = u.username;
     this.role = u.role;
     this.role_id = u.role_id;
@@ -55,7 +55,7 @@ class User {
  */
 export async function login(username, password) {
   // const password_hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
-  const [rows] = await DB.STMT.users.get_by_login.execute([username]);
+  const [rows] = await DB.query(DB.STMT.users.get_by_username, [username]);
   if (!rows.length) {
     // User Not Found
     throw new UserError(ErrorsCodes.User.UserNotFound, 'User Not Found', 404);
@@ -87,7 +87,7 @@ export async function create(username, password, email) {
 
   // DB INSERT
   try {
-    const [rows] = await DB.STMT.users.create(username, password_hash, email);
+    const [rows] = await DB.query(DB.STMT.users.create, [username, password_hash, email]);
     if (!rows.length) {
       // User Name conflict
       throw new UserError(ErrorsCodes.User.UsernameExists, 'Username Already Exists', 409);
@@ -109,15 +109,15 @@ export async function create(username, password, email) {
  * @returns {Promise<User>}
  */
 export async function getUser_by_id(user_id) {
-  // #TODO DB
-  const user = DB_users.find(user => user.id == user_id);
-
+  const [rows] = await DB.query(DB.STMT.users.get_by_id, [user_id]);
   // if not found
-  if (!user) throw new UserError(ErrorsCodes.User.UserNotFound, 'unknown user', 404);
-  // #TODO change "unknown" to null, and fix summary
+  if (!rows?.length) throw new UserError(ErrorsCodes.User.UserNotFound, 'unknown user', 404);
+  const user = rows[0];
 
   // return user
-  return new User(user.id, user.username, user.role);
+  // return new User(user.id, user.username, user.role);
+  return new User(user);
+  // #TODO change unknown by null
 };
 
 export default {

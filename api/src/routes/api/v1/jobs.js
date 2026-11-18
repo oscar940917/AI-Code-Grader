@@ -51,9 +51,9 @@ async function job_create(req, res) {
     const data = body_jobs_schema.parse(req.body);
     // UUID
     const uuid = crypto.randomUUID();
-    const handler_id = req.user.id;
+    const handler_id = req.user.user_id;
 
-    const [result] = await DB.STMT.jobs.create.execute([uuid, handler_id, data.type]);
+    const [result] = await DB.query(DB.STMT.jobs.create, [uuid, handler_id, data.type]);
 
     // call handler
     const handler = jobHandlers[data.type];

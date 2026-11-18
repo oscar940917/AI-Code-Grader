@@ -38,7 +38,7 @@ async function user_login(req, res) {
     // generate the token
     const token = jwt.sign(
       {
-        user_id: user.id,
+        user_id: user.user_id,
         // role: user.role,
       },
       process.env.JWT_SECRET,
@@ -58,7 +58,7 @@ async function user_login(req, res) {
       message: 'Login successful',
       success: true,
       // expires_in: ,
-      user: { id: user.id, role: user.role, username: user.username }
+      user: { user_id: user.user_id, role: user.role, username: user.username }
     });
   } catch (e) {
     console.error(`[APP]❌/api/v1/token:>`, e);

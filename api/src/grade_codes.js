@@ -1,12 +1,11 @@
 // /grade_codes
 
-import path from 'path';
-import fs from 'fs/promises';
-import { callAI_grade } from './callAI.js'
+import path from "path";
+import fs from "fs/promises";
+import { callAI_grade } from "./callAI.js";
 
-import DB from './db.js';
-import CONFIG from '../config.js';
-
+import DB from "./db.js";
+import CONFIG from "../config.js";
 
 /**
  * Grade Codes
@@ -16,11 +15,13 @@ import CONFIG from '../config.js';
  */
 export async function grade_codes(uuid, question_id) {
   try {
-    const [q_rows] = await DB.STMT.question.get.execute([question_id]);
+    // get question
+    const [q_rows] = await DB.query(DB.STMT.questions.get, [question_id]);
     if (!q_rows.length) throw "Question Not Found.";
     const question = q_rows[0];
 
     // all id obj
+    /*
     const code_tests = [];
     const judgement_rules = [];
     let t_id = 1;  // test ID
@@ -60,83 +61,102 @@ export async function grade_codes(uuid, question_id) {
         default: break;
       }
     };// recursive id set
-
-
+    
+    
     // assign ID for every node of the grade rules
     _assign_id(question?.grades);
+    */
 
     // fk_db[uuid].status = "processing";
     console.log(`[GDCs]Processing \`${uuid}\``);
 
-    const [s_rows] = await DB.STMT.submissions.get_by_qid.execute([question_id]);
-    if(!s_rows.length) {
+    const [s_rows] = await DB.query(DB.STMT.submissions.get_by_qid, [
+      question_id,
+    ]);
+    if (!s_rows.length) {
       // submissions.length == 0
-      await DB.STMT.jobs.update_status.execute(['completed', uuid]);
+      await DB.query(DB.STMT.jobs.update_status, ["completed", uuid]);
       return;
     }
     const submissions = [];
 
-    for(const row of s_rows) {
+    for (const row of s_rows) {
       const file_path = path.join(CONFIG.PATH_SBM, `${row.file_path}.cpp`);
-      const code = await fs.readFile(file_path, 'utf-8');
-      submissions.push({
-        submission_id: row.id,
-        code
-      });
+      const code = await fs.readFile(file_path, "utf-8");
+
+      console.log(
+        `[Debug]grade_codes.res:\n${JSON.stringify(
+          {
+            question_id,
+            question, // judgement_rules,
+            code, // submissions
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      const res = await callAI_grade(question_id, question, code);
+      const ai_result = JSON.parse(res.text);
+      // submissions.push({
+      //   submission_id: row.id,
+      //   code
+      // });
     }
 
-    console.log(`[Debug]grade_codes.res:\n${JSON.stringify({
-      question_id,
-      judgement_rules,
-      submissions
-    }, null, 2)}\n`);
-
-    const res = await callAI_grade(question_id, judgement_rules, submissions);
-    const ai_result = JSON.parse(res);
+    // const res = await callAI_grade(question_id, judgement_rules, submissions);
     //#TODO @HERE
 
-
     /**
-     * 
+     *
      * @param {*} node Node
      * @returns {Number} score
-     */
     function _calculate_score(node) {
       switch (node.type) {
-        case 'not': {
-          // node.value accept a <T>
-          _calculate_score(node.value);
-        } break;
+        case "not":
+          {
+            // node.value accept a <T>
+            _calculate_score(node.value);
+          }
+          break;
 
-        case 'and': case 'or':
-        case 'sum': {
-          // node.value accept an Array<T>
-          node.value.forEach(n_node => _assign_id(n_node));
-        } break;
+        case "and":
+        case "or":
+        case "sum":
+          {
+            // node.value accept an Array<T>
+            node.value.forEach((n_node) => _assign_id(n_node));
+          }
+          break;
 
-        case 'ai_judge': {
-          // node.value accept a string
-          judgement_rules.push({ rule_id: node.id, prompt: node.value });
-        } break;
+        case "ai_judge":
+          {
+            // node.value accept a string
+            judgement_rules.push({ rule_id: node.id, prompt: node.value });
+          }
+          break;
         // case 'regex': {} break;
-        case 'test_passed': {
-          // node.value accept an Array{input, output}
-          node.value.forEach(test => {
-            test.test_id = t_id;
-            code_tests.push({
-              test_id: t_id,
-              node_id: node.id,
-              input: test.input,
-              output: test.output
+        case "test_passed":
+          {
+            // node.value accept an Array{input, output}
+            node.value.forEach((test) => {
+              test.test_id = t_id;
+              code_tests.push({
+                test_id: t_id,
+                node_id: node.id,
+                input: test.input,
+                output: test.output,
+              });
+              ++t_id;
             });
-            ++t_id;
-          });
-        } break;
-        default: break;
+          }
+          break;
+        default:
+          break;
       }
     }
-    // #TODO @TODO @HERE
 
+    */
+    // #TODO @TODO @HERE
 
     // fk_db[uuid].grade = grade;
 
@@ -145,14 +165,15 @@ export async function grade_codes(uuid, question_id) {
 
     // await
     // fk_db[uuid].status = "completed";
+    await DB.query(DB.STMT.jobs.update_status, ["completed", uuid]);
   } catch (e) {
     console.error(`[APP]❌/grade_codes/:>`, e);
-    await DB.STMT.jobs.update_status.execute(['failed', uuid]);
+    await DB.query(DB.STMT.jobs.update_status, ["failed", uuid]);
     // fk_db[uuid].status = "failed";
     // error_callback();
     throw e;
-  };
-};
+  }
+}
 
 export default {
   grade_codes,
