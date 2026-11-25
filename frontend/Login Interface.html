@@ -6,14 +6,14 @@
     <title>AI Code Grader - 登入系統</title>
     <!-- 引入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-</head>
+<script src="shared.js"></script></head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center">
 
     <div class="bg-slate-800 p-8 rounded-2xl shadow-2xl w-full max-w-md border border-slate-700">
         <!-- 系統標題 -->
         <div class="text-center mb-8">
             <h1 class="text-3xl font-bold text-indigo-400 mb-2">AI Code Grader</h1>
-            <p class="text-slate-400 text-sm">請選擇您的身分並登入系統</p>
+            <p class="text-slate-400 text-sm">本機展示：請使用測試帳號及任意測試密碼</p>
         </div>
 
         <!-- 身分切換標籤 (Tab) -->
@@ -74,7 +74,7 @@
         }
 
         function handleLogin(event) {
-            event.preventDefault();
+            event.preventDefault(); sessionStorage.setItem("acg_user",JSON.stringify({role:currentRole,id:document.getElementById("username").value.trim()}));
             
             // 根據選擇的身分導向不同的儀表板頁面
             if (currentRole === 'student') {
