@@ -8,8 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 引入 Lucide Icons 圖標 -->
     <script src="https://unpkg.com/lucide@latest"></script>
-</head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+<script src="shared.js"></script></head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col"><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#a5b4fc" href="teacher_dashboard.html">教師專區</a><a style="color:#e2e8f0" href="teacher_create_exam.html">教師出題</a><a style="color:#e2e8f0" href="teacher_exam_management.html">考試管理</a><a style="color:#e2e8f0" href="teacher_submissions.html">提交與批改</a><a style="color:#e2e8f0" href="teacher_analytics.html">成績分析</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small></nav>
 
     <!-- 頂部導覽列 (Navbar) -->
     <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md">
@@ -39,7 +39,7 @@
                     <span>系統設定</span>
                 </a>
                 <div class="border-t border-slate-700 my-1"></div>
-                <a href="Login Interface.html" class="flex items-center space-x-2 px-4 py-2 text-sm text-red-400 hover:bg-slate-700 hover:text-red-300">
+                <a href="Login Interface.html" onclick="ACG.logout();return false" class="flex items-center space-x-2 px-4 py-2 text-sm text-red-400 hover:bg-slate-700 hover:text-red-300">
                     <i data-lucide="log-out" class="w-4 h-4"></i>
                     <span>登出系統</span>
                 </a>
@@ -125,7 +125,7 @@
                         <h2 class="text-2xl font-bold mb-1">出題與上機考管理</h2>
                         <p class="text-slate-400 text-sm">建立程式練習題、設定測資 (Test Cases) 或發布考試。</p>
                     </div>
-                    <button onclick="alert('開啟新增題目表單')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all flex items-center space-x-2 shadow-lg shadow-indigo-600/30">
+                    <button onclick="location.href='teacher_create_exam.html'" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all flex items-center space-x-2 shadow-lg shadow-indigo-600/30">
                         <i data-lucide="plus" class="w-4 h-4"></i>
                         <span>建立新題目</span>
                     </button>
@@ -153,8 +153,8 @@
                         <h3 class="font-bold text-lg mb-1">C++ 期中上機測驗</h3>
                         <p class="text-slate-400 text-sm mb-4">包含 4 道進階程式題，限時 120 分鐘。</p>
                         <div class="flex space-x-2">
-                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium">考試設定</button>
-                            <button class="flex-1 bg-amber-600 hover:bg-amber-500 py-1.5 rounded text-xs font-medium">即時監控</button>
+                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium" onclick="location.href='teacher_exam_management.html'">考試設定</button>
+                            <button class="flex-1 bg-amber-600 hover:bg-amber-500 py-1.5 rounded text-xs font-medium" onclick="location.href='teacher_submissions.html'">查看提交</button>
                         </div>
                     </div>
                 </div>
@@ -187,7 +187,7 @@
                                 <td class="py-3"><span class="text-amber-400 font-semibold">85 / 100</span></td>
                                 <td class="py-3">36 / 40</td>
                                 <td class="py-3 text-right">
-                                    <button onclick="alert('查看陳秉彥的詳細程式碼與 AI 建議')" class="text-indigo-400 hover:text-indigo-300 text-xs bg-indigo-500/10 px-3 py-1 rounded border border-indigo-500/20">查看</button>
+                                    <button onclick="location.href='teacher_submissions.html'" class="text-indigo-400 hover:text-indigo-300 text-xs bg-indigo-500/10 px-3 py-1 rounded border border-indigo-500/20">查看</button>
                                 </td>
                             </tr>
                         </tbody>

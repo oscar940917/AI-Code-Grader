@@ -15,8 +15,8 @@
             border-left: 4px solid #eab308;
         }
     </style>
-</head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+<script src="shared.js"></script></head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col"><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#e2e8f0" href="teacher_dashboard.html">教師專區</a><a style="color:#e2e8f0" href="teacher_create_exam.html">教師出題</a><a style="color:#e2e8f0" href="teacher_exam_management.html">考試管理</a><a style="color:#e2e8f0" href="teacher_submissions.html">提交與批改</a><a style="color:#e2e8f0" href="teacher_analytics.html">成績分析</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small></nav>
 
     <!-- 頂部導覽列 -->
     <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md">
@@ -105,7 +105,7 @@
                 </div>
 
                 <div class="mt-4 pt-3 border-t border-slate-700 flex justify-end space-x-2">
-                    <button onclick="alert('已確認分數並發布給學生！')" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white text-xs font-semibold rounded-lg transition-all">
+                    <button onclick="confirmGrade()" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white text-xs font-semibold rounded-lg transition-all">
                         確認採納 AI 評分
                     </button>
                 </div>
@@ -138,7 +138,7 @@
         lucide.createIcons();
 
         // 學生寫的 C++ 程式碼
-        const studentCppCode = `#include <iostream>
+        let studentCppCode = `#include <iostream>
 #include <vector>
 using namespace std;
 
@@ -166,6 +166,7 @@ int main() {
 
 `;
 
+        const selectedSubmission=ACG.subs().find(s=>s.id===new URLSearchParams(location.search).get('submission'));const selectedQuestion=ACG.exams().find(e=>e.id===selectedSubmission?.examId)?.questions[selectedSubmission?.q];let lastAI=null;if(selectedSubmission)studentCppCode=selectedSubmission.code;
         // 初始化渲染程式碼並標註行號
         function renderCode() {
             const codeBlock = document.getElementById('codeBlock');
@@ -247,7 +248,7 @@ int main() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        problem_title: "C++ 陣列最大值尋找",
+                        problem_title: selectedQuestion?.title || "C++ 陣列最大值尋找",
                         student_code: studentCppCode,
                         rubrics: rubrics
                     })
@@ -261,7 +262,7 @@ int main() {
                 const data = await response.json();
 
                 // 4. 渲染 AI 回傳結果
-                renderAIEvaluationResults(data);
+                lastAI=data; renderAIEvaluationResults(data);
 
             } catch (error) {
                 console.error("API 呼叫失敗:", error);
@@ -352,5 +353,5 @@ int main() {
             renderCode();
         };
     </script>
-</body>
+<script>if(selectedQuestion){document.querySelector('header .text-sm').textContent='審閱學生：'+selectedSubmission.student+' / '+selectedQuestion.title;document.getElementById('rubricContainer').innerHTML='';for(let r of selectedQuestion.rubrics){addRubricRow();let row=document.querySelector('.rubric-row:last-child');row.querySelector('.rubric-name').value=r.name;row.querySelector('.rubric-score').value=r.score;}renderCode();}function confirmGrade(){if(!selectedSubmission||!selectedQuestion)return alert('請先從提交清單選擇答案');let v=prompt('教師確認分數（滿分 '+selectedQuestion.points+'）',lastAI?.ai_total_score??selectedSubmission.final??'');if(v===null||!v.trim())return;let n=Number(v);if(!Number.isFinite(n)||n<0||n>Number(selectedQuestion.points))return alert('分數超出範圍');let feedback=prompt('教師評語',selectedSubmission.feedback||'');if(feedback===null)return;let a=ACG.subs();let s=a.find(x=>x.id===selectedSubmission.id);s.final=n;s.feedback=feedback;s.ai=lastAI?.ai_total_score??s.ai??null;ACG.write('acg_submissions',a);location.href='teacher_submissions.html';}</script></body>
 </html>
