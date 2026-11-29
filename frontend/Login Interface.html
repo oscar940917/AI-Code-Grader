@@ -6,14 +6,14 @@
     <title>AI Code Grader - 登入系統</title>
     <!-- 引入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-</head>
+<script src="shared.js"></script><script src="portal.js"></script></head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center">
 
     <div class="bg-slate-800 p-8 rounded-2xl shadow-2xl w-full max-w-md border border-slate-700">
         <!-- 系統標題 -->
         <div class="text-center mb-8">
             <h1 class="text-3xl font-bold text-indigo-400 mb-2">AI Code Grader</h1>
-            <p class="text-slate-400 text-sm">請選擇您的身分並登入系統</p>
+            <p class="text-slate-400 text-sm">請登入系統（展示模式請使用測試帳號）</p>
         </div>
 
         <!-- 身分切換標籤 (Tab) -->
@@ -43,7 +43,7 @@
             <button type="submit" id="submitBtn" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-lg transition-colors shadow-lg shadow-indigo-600/30">
                 學生登入
             </button>
-        </form>
+        <label class="flex items-center gap-2 text-sm text-slate-400"><input type="checkbox" id="demo" checked> 本機展示模式（正式登入請取消勾選）</label><p id="status" class="text-amber-300 text-sm" role="status"></p></form><div class="flex justify-end mt-4"><a href="register.html" class="text-indigo-300 hover:text-white text-sm">還沒有帳號？註冊帳號</a></div>
     </div>
 
     <!-- 互動 JavaScript -->
@@ -73,17 +73,16 @@
             }
         }
 
-        function handleLogin(event) {
+        async function handleLogin(event) {
             event.preventDefault();
-            
-            // 根據選擇的身分導向不同的儀表板頁面
-            if (currentRole === 'student') {
-                // 導向學生專區 (請確保檔名為 student_dashboard.html)
-                window.location.href = 'student_dashboard.html';
-            } else {
-                // 導向教師專區 (請確保檔名為 teacher_dashboard.html)
-                window.location.href = 'teacher_dashboard.html';
-            }
+            const username=document.getElementById('username').value.trim(), password=document.getElementById('password').value;
+            const btn=document.getElementById('submitBtn'); btn.disabled=true;
+            try {
+                let u;
+                if(document.getElementById('demo').checked){u={id:username,role:currentRole};sessionStorage.setItem('acg_mode','demo');}
+                else {const d=await Portal.request('/tokens','POST',{username,password}); if(!d.user)throw Error('登入回傳缺少使用者資料');u={...d.user,id:d.user.username,role:d.user.role==='admin'?'teacher':'student'};sessionStorage.setItem('acg_mode','live');}
+                sessionStorage.setItem('acg_user',JSON.stringify(u));location.href=u.role==='teacher'?'teacher_dashboard.html':'student_dashboard.html';
+            }catch(e){Portal.status(e.message)}finally{btn.disabled=false}
         }
     </script>
 </body>

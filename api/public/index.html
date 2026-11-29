@@ -12,7 +12,7 @@
           username: document.getElementById('username').value,
           password: document.getElementById('password').value,
         };
-        const res = await fetch('/api/users/login', {
+        const res = await fetch('/api/v1/tokens', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(login_data),
@@ -26,8 +26,8 @@
 
     async function logout() {
       try {
-        const res = await fetch('/api/users/logout/', {
-          method: 'POST',
+        const res = await fetch('/api/v1/tokens', {
+          method: 'DELETE',
           credentials: 'include'  // w/ cookies
         });
         if (!res.ok) throw new Error(`HTTP error code:${res.status}`);

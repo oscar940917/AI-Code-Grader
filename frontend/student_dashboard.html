@@ -8,8 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 引入 Lucide Icons 圖標 -->
     <script src="https://unpkg.com/lucide@latest"></script>
-</head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+<script src="shared.js"></script></head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col"><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#a5b4fc" href="student_dashboard.html">學生專區</a><a style="color:#e2e8f0" href="student_dashboard.html#practice">程式練習</a><a style="color:#e2e8f0" href="student_dashboard.html#exam">線上考試</a><a style="color:#e2e8f0" href="student_results.html">成績查詢</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small><a style="color:#a5b4fc" href="question.html">題目檢視與程式上傳</a></nav>
 
     <!-- 頂部導覽列 (Navbar) -->
     <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md">
@@ -21,25 +21,20 @@
         <!-- 右上角使用者資訊與選單 -->
         <div class="relative">
             <button onclick="toggleDropdown()" class="flex items-center space-x-3 bg-slate-700/50 hover:bg-slate-700 px-3 py-1.5 rounded-full border border-slate-600 transition-all focus:outline-none">
-                <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-white">
-                    陳
-                </div>
-                <span class="text-sm font-medium">陳秉彥 (41343129)</span>
+                <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-white"><span id="avatar">U</span></div>
+                <span class="text-sm font-medium"><span id="accountName">使用者</span></span>
                 <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
             </button>
 
             <!-- 下拉選單 -->
             <div id="userDropdown" class="hidden absolute right-0 mt-2 w-48 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl py-2 z-50">
-                <a href="#profile" onclick="switchTab('profile')" class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white">
-                    <i data-lucide="user" class="w-4 h-4"></i>
-                    <span>個人檔案</span>
-                </a>
-                <a href="#settings" onclick="switchTab('settings')" class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white">
+                
+                <a href="profile.html" class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white">
                     <i data-lucide="settings" class="w-4 h-4"></i>
                     <span>帳號設定</span>
                 </a>
                 <div class="border-t border-slate-700 my-1"></div>
-                <a href="Login Interface.html" class="flex items-center space-x-2 px-4 py-2 text-sm text-red-400 hover:bg-slate-700 hover:text-red-300">
+                <a href="Login Interface.html" onclick="ACG.logout();return false" class="flex items-center space-x-2 px-4 py-2 text-sm text-red-400 hover:bg-slate-700 hover:text-red-300">
                     <i data-lucide="log-out" class="w-4 h-4"></i>
                     <span>登出系統</span>
                 </a>
@@ -125,7 +120,7 @@
                         <span class="text-xs text-slate-400">狀態：<span class="text-green-400 font-semibold">已完成</span></span>
                     </div>
                     <p class="text-slate-300 text-sm mb-4">請寫一個 C++ 程式，接收一組整數陣列，並透過函式回傳其中的最大值。</p>
-                    <button onclick="alert('準備跳轉至 C++ 程式編輯與 AI 評分介面！')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all shadow-lg shadow-indigo-600/30">
+                    <button onclick="location.href='index.html'" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all shadow-lg shadow-indigo-600/30">
                         進入作答
                     </button>
                 </div>
@@ -200,5 +195,5 @@
             document.getElementById('userDropdown').classList.add('hidden');
         }
     </script>
-</body>
+<script>document.getElementById('liveExams').innerHTML=ACG.exams().filter(e=>e.status==='published').map(e=>`<div class="bg-slate-800 p-5 rounded-xl mb-3"><h3>${ACG.esc(e.title)}</h3><p>${ACG.esc(e.start)} ~ ${ACG.esc(e.end)}</p>${Date.now()>=Date.parse(e.start)&&Date.now()<Date.parse(e.end)?`<a class="text-indigo-400" href="${ACG.esc(ACG.link('index.html','exam',e.id))}">開始考試</a>`:'尚未開始或已結束'}</div>`).join('')||'尚無已發布考試';function hashTab(){let t=location.hash.slice(1);if(['exam','practice','materials'].includes(t))switchTab(t)}hashTab();addEventListener('hashchange',hashTab);</script><script>const account=ACG.user();if(!account){location.replace('Login Interface.html')}else{const name=account.name||account.username||account.id;document.getElementById('accountName').textContent=name;document.getElementById('avatar').textContent=String(name).slice(0,1)}</script></body>
 </html>

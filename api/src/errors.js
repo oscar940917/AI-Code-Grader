@@ -2,7 +2,15 @@
 
 // codes enum
 export const ErrorsCodes = Object.freeze({
-  App: {},
+  App: {
+    
+    /**
+     * @enum {string}
+     */
+    Grade: {
+      BadRequest: 'GRADE_400',
+    },
+  },
   /**
    * @enum {string}
    */
@@ -18,6 +26,7 @@ export const ErrorsCodes = Object.freeze({
     IllegalUsername: 'USER_002',
     UsernameExists: 'USER_011',
     PasswordIncorrect: 'USER_012',
+    LoginIncorrect: 'USER_013',
     },
 });
 
@@ -43,6 +52,7 @@ export class UserError extends Error {
     }
   }
 };
+
 
 export const Errors = {
   ErrorsCodes,
