@@ -129,12 +129,12 @@
             }
         }
     </style>
-</head>
-<body>
+<script src="shared.js"></script></head>
+<body><div style="background:#1e293b;padding:10px 16px;display:flex;gap:16px;flex-wrap:wrap;color:#e2e8f0"><a style="color:#a5b4fc" href="home.html">系統首頁</a><a style="color:#a5b4fc" href="profile.html">個人資料</a><span>既有本機展示功能</span></div><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#e2e8f0" href="student_dashboard.html">學生專區</a><a style="color:#e2e8f0" href="student_dashboard.html#practice">程式練習</a><a style="color:#e2e8f0" href="student_dashboard.html#exam">線上考試</a><a style="color:#e2e8f0" href="student_results.html">成績查詢</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small></nav>
 
     <!-- 頂部工具列 -->
     <div class="header">
-        <button id="run-btn" class="run-btn" onclick="runCode()">▶ 執行程式碼</button>
+        <select id="questionSelect" style="margin-right:12px"></select><button class="run-btn" onclick="submitAnswer()">提交本題</button><button id="run-btn" class="run-btn" onclick="runCode()">▶ 執行程式碼</button>
     </div>
 
     <!-- 主要工作區 -->
@@ -165,7 +165,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
     <script>
         // 宣告全域變數來儲存編輯器實例
-        let editor;
+        let editor; const exam=ACG.exams().find(e=>e.id===new URLSearchParams(location.search).get("exam")); let qi=0; const drafts={};
 
         // 設定 Monaco Editor 的 CDN 路徑
         require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.43.0/min/vs' }});
@@ -180,6 +180,7 @@
                 fontSize: 16,
                 minimap: { enabled: false } // 關閉右側的程式碼縮圖以節省空間
             });
+            if(exam) loadQuestion();
         });
 
         // 處理按下執行的邏輯
@@ -287,5 +288,5 @@
     }
 }
     </script>
-</body>
+<script>const sel=document.getElementById('questionSelect');function loadQuestion(){let q=exam.questions[qi];document.querySelector('.problem-container').textContent='';for(let t of [q.title,q.description,'輸入：'+(q.input||'—'),'輸出：'+(q.output||'—'),'配分：'+q.points]){let p=document.createElement('p');p.textContent=t;document.querySelector('.problem-container').append(p)}editor.setValue(drafts[qi]??ACG.latest().find(s=>s.examId===exam.id&&s.student===ACG.user()?.id&&s.q===qi)?.code??'');}if(exam){exam.questions.forEach((q,i)=>sel.add(new Option(q.title,i)));sel.onchange=()=>{if(!editor)return;drafts[qi]=editor.getValue();qi=Number(sel.value);loadQuestion()};document.getElementById('run-btn').disabled=true;document.getElementById('run-btn').textContent='考試模式：執行待串接';}else sel.hidden=true;function submitAnswer(){let u=ACG.user();if(!exam||!editor||u?.role!=='student'||exam.status!=='published'||!(Date.now()>=Date.parse(exam.start)&&Date.now()<Date.parse(exam.end)))return alert('請登入學生帳號並選擇進行中的考試');let code=editor.getValue();if(!code.trim())return alert('請輸入答案');let a=ACG.subs();a.push({id:crypto.randomUUID(),examId:exam.id,q:qi,student:u.id,code,time:new Date().toISOString()});ACG.write('acg_submissions',a);document.getElementById('output').textContent='本題已提交（本機展示）';}</script></body>
 </html>

@@ -6,7 +6,20 @@ import express from 'express';
 import CONFIG from './config.js';
 import { exeSB_cpp } from './src/exeSB.js';
 import { callAI_after_CPL } from './src/callAI.js';
-import app from './src/app.js';
+import APP from './src/app.js';
+import DB from './src/db.js';
+
+(async()=>{
+  const DB_conf = {
+    host: process.env.DB_HOST,
+    port: process.env.DB_PORT,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_DATABASE,
+  };
+  await DB.begin(DB_conf);
+  APP.begin();
+})();
 
 // #TODO // account.js (verify by DB and return User-Status{role, avail})
 // #TODO // /API/test codes // admin-required

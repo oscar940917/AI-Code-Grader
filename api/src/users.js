@@ -1,29 +1,11 @@
 import bcrypt from 'bcrypt';
-// #TODO SQL import lib
-const DB_users = [
-  {
-    id: 1,
-    username: "admin",
-    password_hash: "$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe",
-    email: 'no@cmmm.com',
-    role: "Admin",
-  },
-  {
-    id: 2,
-    username: "user",
-    password_hash: "$2b$10$EDiGwAK8Y80r3fT3ooSQvuclFs1AYc/B7Cq6XTOdYkiVM4eDx1aLe",
-    email: 'no@cmmm.com',
-    role: "User",
-  }
-];
-
-// #TODO add TIME_STAMP "create_at"
-
-// get raw pwd_hash
-// node -e "import bcrypt from 'bcrypt';console.log(await bcrypt.hash("admin"+PEPPER, 10))"
+import DB from './db.js';
 
 import CONFIG from '../config.js';
 import { UserError, ErrorsCodes } from './errors.js';
+
+// get raw pwd_hash
+// node -e "import bcrypt from 'bcrypt';console.log(await bcrypt.hash("admin"+PEPPER, 10))"
 
 const SALT_ROUNDS = 10;
 const USERNAME_BLACKLIST_INCLUDES = Object.freeze([
@@ -33,25 +15,33 @@ const USERNAME_BLACKLIST_INCLUDES = Object.freeze([
 
 // enum Roles
 export const Roles = Object.freeze({
-  Admin: "Admin",
-  Member: "Member",
+  Admin: "admin",
+  Member: "member",
 });
 
 
 /**
- * @typedef {Object} User   - User
- * @property {string} id    - ID
- * @property {string} name  - User Name
- * @property {keyof typeof Roles} role
- * @property {string} email - e-Mail
+ * @typedef {Object} User       - User
+ * @property {Number} id        - ID
+ * @property {string} username  - User Name
+ * @property {string} role      - Role Name
+ * @property {Number} role_id   - Role id
+ * @property {string} email     - e-mail
+ * @property {Date|string} created_at - Time
  */
 
 class User {
-  constructor(id, username, role, email = "test@test.com") {
-    this.id = id;
-    this.username = username;
-    this.role = role;
-    this.email = email; // test #TODO
+  /**
+   * User Instance
+   * @param {User} [u={}] - user
+   */
+  constructor(u = {}) {
+    this.user_id = u.user_id;
+    this.username = u.username;
+    this.role = u.role;
+    this.role_id = u.role_id;
+    this.email = u.email;
+    this.created_at = u.created_at;
 
     Object.freeze(this);
   };
@@ -64,32 +54,29 @@ class User {
  * @returns {Promise<User>}
  */
 export async function login(username, password) {
-  // const hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
-  const pwd_pepper = password + process.env.PASSWORD_PEPPER;
-
-  // #TODO must get it from DB
-  const db_user = DB_users.find(user => user.username == username);
-  if (!db_user) {
+  // const password_hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
+  const [rows] = await DB.query(DB.STMT.users.get_by_username, [username]);
+  if (!rows.length) {
     // User Not Found
-    throw new UserError(ErrorsCodes.User.UserNotFound, 'User not found', 404);
+    throw new UserError(ErrorsCodes.User.UserNotFound, 'User Not Found', 404);
   }
-  const pwd_hash = db_user.password_hash;
-
-  const allowed = await bcrypt.compare(pwd_pepper, pwd_hash);
-  if (!allowed) {
-    throw new UserError(ErrorsCodes.User.PasswordIncorrect, 'pwd incorrect', 401);
+  const user = rows[0];
+  const is_pwd_correct = await bcrypt.compare((password + process.env.PASSWORD_PEPPER), user.password_hash);
+  if (!is_pwd_correct) {
+    // Password Incorrect
+    throw new UserError(ErrorsCodes.User.PasswordIncorrect, 'Account or Password Incorrect', 401);
   }
-  return new User(db_user.id, username, db_user.role);
+  return new User(user);
 };
 
 /**
  * create | use for create account
  * @param {string} username - User Name
  * @param {string} password - plain User Password
- * @param {string} role     - User Role
+ * @param {string} email    - e-mail
  * @returns {Promise<User>}
  */
-export async function create(username, password, role) {
+export async function create(username, password, email) {
   // verify the username whether avail
   USERNAME_BLACKLIST_INCLUDES.forEach(banWorld => {
     if (username.includes(banWorld))
@@ -99,27 +86,20 @@ export async function create(username, password, role) {
   const password_hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
 
   // DB INSERT
-  const id = await (async (username, password_hash, role) => {
-    let max_id = 0;
-    DB_users.forEach(user => {
-      if (user.username == username) throw new UserError(ErrorsCodes.User.UsernameExists, 'username already exists', 409); // sim DB conflict
-      if (max_id < user.id) max_id = user.id;
-    });
-    DB_users.push({
-      id: max_id + 1,
-      username,
-      password_hash,
-      role
-    });
-    return max_id + 1;
-  })(username, password_hash, role).catch(e => {
+  try {
+    const [rows] = await DB.query(DB.STMT.users.create, [username, password_hash, email]);
+    if (!rows.length) {
+      // User Name conflict
+      throw new UserError(ErrorsCodes.User.UsernameExists, 'Username Already Exists', 409);
+    }
+    const user = rows[0];
+    // return new User;
+    return new User(user);
+  } catch(e) {
     if (e.code != ErrorsCodes.User.UsernameExists)
-      console.error(`❌[APP]ERROR: ${e}`);
+      console.error(`[APP]❌/users:> `, e);
     throw e;
-  });
-
-  // return new User;
-  return new User(id, username, role);
+  }
 };
 
 /**
@@ -129,15 +109,15 @@ export async function create(username, password, role) {
  * @returns {Promise<User>}
  */
 export async function getUser_by_id(user_id) {
-  // #TODO DB
-  const user = DB_users.find(user => user.id == user_id);
-
+  const [rows] = await DB.query(DB.STMT.users.get_by_id, [user_id]);
   // if not found
-  if (!user) throw new UserError(ErrorsCodes.User.UserNotFound, 'unknown user', 404);
-  // #TODO change "unknown" to null, and fix summary
+  if (!rows?.length) throw new UserError(ErrorsCodes.User.UserNotFound, 'unknown user', 404);
+  const user = rows[0];
 
   // return user
-  return new User(user.id, user.username, user.role);
+  // return new User(user.id, user.username, user.role);
+  return new User(user);
+  // #TODO change unknown by null
 };
 
 export default {

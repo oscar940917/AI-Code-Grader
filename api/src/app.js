@@ -14,6 +14,13 @@ app.use(cookieParser());
 // "/public"
 app.use(express.static(path.join(CONFIG.PATH_ROOT, 'public')));
 
+/*  // multi site using
+app.use(cors({
+  // origin: 'http://localhost:5173',
+  credentials: true
+}));
+*/
+
 /**
  * Register Routes | a recursive async function
  * @param {string} cPath fully path which point to routing file/folder currently
@@ -61,16 +68,23 @@ await registerRoutes(CONFIG.PATH_ROUTES);
 app.use((err, req, res, next) => {
   console.error("❌[APP]:", err.stack);
 
-  res.status(500).json({ 
+  res.status(500).json({
     error: 'Internal Server Error',
     message: 'Unknown Error Occurred, Please Contact The Admin'
   });
 });
 
-// app start
-app.listen(CONFIG.PORT, () => {
-  console.log(`[APP]🟢Service Started, http://localhost:${CONFIG.PORT}`);
-});
+/**
+ * app start
+ */
+function begin() {
+  app.listen(CONFIG.PORT, () => {
+    console.log(`[APP]🟢Service Started, http://localhost:${CONFIG.PORT}`);
+  });
+};
 
 
-export default app;
+export default {
+  app,
+  begin
+};

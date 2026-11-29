@@ -1,7 +1,12 @@
 create database `test`; 	 -- 創建資料庫
 show databases;		-- 顯示資料庫
-drop database `test`; -- 刪除資料庫
+drop database `exam_system`; -- 刪除資料庫
 use `test`; -- 使用資料庫
+
+DROP USER '使用者名稱'@'localhost';   -- 限制本機連線的帳號
+DROP USER 'inspection'@'%';           -- 允許任何 IP 連線的帳號
+
+
 
 -- INT				 -- 整數
 -- DECIMAL (m, n) 	 -- 有小數點的數

@@ -1,6 +1,10 @@
-create database `exam system`; 	 -- 創建資料庫
+drop database `exam_system`; -- 刪除資料庫
+create database `exam_system`; 	 -- 創建資料庫
 
-use `exam system`; -- 使用資料庫
+use `exam_system`; -- 使用資料庫
+
+
+
 
 
 create table `user`
@@ -8,7 +12,7 @@ create table `user`
 	`user_id` int auto_increment primary key,
     `name` varchar(20),	
     `Account` varchar(20),			
-    `password` varchar(255),
+    `password_hash` varchar(255),
     `role` varchar(20)
 );
 
@@ -58,4 +62,5 @@ create table `lecture_notes`
     `name` varchar(150)
 	
 );
+
 
