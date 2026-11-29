@@ -1,156 +1,139 @@
 <!DOCTYPE html>
+
 <html lang="zh-TW">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Code Grader - 教師評分與規準設定</title>
-    <!-- 引入 Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 Lucide Icons 圖標 -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AI Code Grader - 教師評分與規準設定</title>
+<!-- 引入 Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- 引入 Lucide Icons 圖標 -->
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
         /* 高亮程式碼行數的動態樣式 */
         .highlight-line {
             background-color: rgba(234, 179, 8, 0.25) !important;
             border-left: 4px solid #eab308;
         }
     </style>
-<script src="shared.js"></script></head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col"><div style="background:#1e293b;padding:10px 16px;display:flex;gap:16px;flex-wrap:wrap;color:#e2e8f0"><a style="color:#a5b4fc" href="home.html">系統首頁</a><a style="color:#a5b4fc" href="profile.html">個人資料</a><a style="color:#a5b4fc" href="teacher_portal.html">教師主頁</a><a style="color:#a5b4fc" href="teacher_grade_management.html">成績管理</a><span>既有本機展示功能</span></div><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#e2e8f0" href="teacher_dashboard.html">教師專區</a><a style="color:#e2e8f0" href="teacher_create_exam.html">教師出題</a><a style="color:#e2e8f0" href="teacher_exam_management.html">考試管理</a><a style="color:#e2e8f0" href="teacher_submissions.html">提交與批改</a><a style="color:#e2e8f0" href="teacher_analytics.html">成績分析</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small></nav>
-
-    <!-- 頂部導覽列 -->
-    <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md">
-        <div class="flex items-center space-x-3">
-            <span class="text-xl font-bold text-indigo-400">AI Code Grader</span>
-            <span class="text-xs bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded-full border border-amber-500/30">雙 AI 評分與教師審核</span>
-        </div>
-        <div class="text-sm text-slate-300">
+<script src="shared.js"></script><script>const sid=new URLSearchParams(location.search).get("submission");const sub=ACG.subs().find(s=>s.id===sid);if(!sub||!ACG.exams().find(e=>e.id===sub.examId)?.questions?.[sub.q])location.replace("teacher_grading_select.html");</script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col" data-nav-role="teacher"><div class="acg-top" data-acg-header=""></div><div class="acg-layout"><aside class="acg-side" data-acg-side=""></aside><div class="acg-content"><header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md">
+<div class="flex items-center space-x-3">雙 AI 評分與教師審核</div>
+<div class="text-sm text-slate-300">
             審閱學生：示範資料
         </div>
-    </header>
+</header><div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
+<!-- 左半部：評分規準設定與 AI 評分結果 (佔 5 欄) -->
+<div class="lg:col-span-5 space-y-6 flex flex-col">
+<!-- 1. 老師自定義評分規準區塊 -->
+<div class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+<div class="flex justify-between items-center">
+<h3 class="font-bold text-lg text-indigo-400 flex items-center space-x-2">
+<i class="w-5 h-5" data-lucide="sliders"></i>
+<span>1. 設定 AI 評分規準 (Rubrics)</span>
+</h3>
+<button class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1.5 rounded-lg flex items-center space-x-1 transition-all" onclick="addRubricRow()">
+<i class="w-3.5 h-3.5" data-lucide="plus"></i>
+<span>新增項目</span>
+</button>
+</div>
+<!-- 規準動態列表 -->
+<div class="space-y-2.5 max-h-48 overflow-y-auto pr-1" id="rubricContainer">
+<!-- 預設規準 1 -->
+<div class="flex items-center space-x-2 rubric-row">
+<input class="flex-1 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 rubric-name" type="text" value="是否有正確使用 for 或 while 迴圈"/>
+<input class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score" type="number" value="20"/>
+<span class="text-xs text-slate-400">分</span>
+<button class="text-slate-500 hover:text-red-400 p-1" onclick="removeRubricRow(this)">
+<i class="w-4 h-4" data-lucide="trash-2"></i>
+</button>
+</div>
+<!-- 預設規準 2 -->
+<div class="flex items-center space-x-2 rubric-row">
+<input class="flex-1 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 rubric-name" type="text" value="是否有自訂函式進行模組化處理"/>
+<input class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score" type="number" value="20"/>
+<span class="text-xs text-slate-400">分</span>
+<button class="text-slate-500 hover:text-red-400 p-1" onclick="removeRubricRow(this)">
+<i class="w-4 h-4" data-lucide="trash-2"></i>
+</button>
+</div>
+<!-- 預設規準 3 -->
+<div class="flex items-center space-x-2 rubric-row">
+<input class="flex-1 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 rubric-name" type="text" value="整體程式碼邏輯與邊界條件處理完整度"/>
+<input class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score" type="number" value="60"/>
+<span class="text-xs text-slate-400">分</span>
+<button class="text-slate-500 hover:text-red-400 p-1" onclick="removeRubricRow(this)">
+<i class="w-4 h-4" data-lucide="trash-2"></i>
+</button>
+</div>
+</div>
+<button class="w-full py-2 bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm rounded-lg transition-all shadow-lg shadow-amber-600/20 flex items-center justify-center space-x-2" onclick="simulateAIGrading()">
+<i class="w-4 h-4" data-lucide="sparkles"></i>
+<span>送出規準並進行 AI 部分給分</span>
+</button>
+</div>
+<!-- 2. AI 評分結果區塊 -->
+<div class="bg-slate-800 p-5 rounded-xl border border-slate-700 flex-1 flex flex-col justify-between">
+<div>
+<div class="flex justify-between items-center mb-4">
+<h3 class="font-bold text-lg text-amber-400 flex items-center space-x-2">
+<i class="w-5 h-5" data-lucide="check-circle"></i>
+<span>2. GPT 評分結果</span>
+</h3>
+<span class="text-2xl font-extrabold text-green-400" id="aiTotalScore">-- / 100</span>
+</div>
+<p class="text-xs text-slate-400 mb-3">提示：點擊下方項目可於右側程式碼自動高亮並跳轉至對應行數。</p>
+<!-- 規準給分與跳轉按鈕列表 -->
+<div class="space-y-2" id="aiEvaluationResults">
+<!-- 由 JavaScript 動態渲染 API 回傳結果 -->
+</div>
+</div>
+<div class="mt-5 border-t border-slate-700 pt-4">
+<h3 class="font-bold text-blue-400">3. Gemini 評分結果 <span class="text-xs text-amber-300">（模擬）</span></h3>
+<div class="text-xl font-bold my-2" id="geminiTotal">--</div>
+<div class="space-y-2" id="geminiResults"></div>
+<button class="mt-3 px-3 py-2 bg-blue-700 rounded text-xs" onclick="mockGemini()">載入 Gemini 模擬結果</button>
+</div>
+<div class="mt-5 border-t border-slate-700 pt-4 space-y-3">
+<h3 class="font-bold text-green-400">4. 教師最終評分</h3>
+<div class="grid grid-cols-2 gap-2">
+<button class="bg-emerald-700 rounded p-2 text-xs" onclick="adopt('gpt')">採用 GPT 評分</button>
+<button class="bg-blue-700 rounded p-2 text-xs" onclick="adopt('gemini')">採用 Gemini 評分</button>
+<button class="bg-indigo-700 rounded p-2 text-xs" onclick="adopt('average')">採用雙 AI 平均分數</button>
+<button class="bg-slate-600 rounded p-2 text-xs" onclick="adopt('manual')">教師自行評分</button>
+</div>
+<p class="text-xs text-slate-400" id="gradeMode">尚未選擇評分方式</p>
+<div class="space-y-2" id="finalRows"></div>
+<div class="text-xl font-bold text-green-400" id="finalTotal">--</div>
+<textarea class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm" id="teacherFeedback" placeholder="教師評語" rows="3"></textarea>
+<button class="w-full bg-green-700 hover:bg-green-600 rounded p-2 font-bold" onclick="confirmGrade()">確認最終評分</button>
+<p class="text-xs text-amber-300">本機展示：Gemini 模擬分數不可作為正式成績。</p>
+</div>
+</div>
+</div>
+<!-- 右半部：學生 C++ 程式碼呈現區塊 (佔 7 欄) -->
+<div class="lg:col-span-7 bg-slate-800 rounded-xl border border-slate-700 flex flex-col overflow-hidden">
+<div class="bg-slate-900/80 px-4 py-3 border-b border-slate-700 flex justify-between items-center">
+<span class="text-xs font-mono text-slate-300 flex items-center space-x-2">
+<i class="w-4 h-4 text-indigo-400" data-lucide="file-code"></i>
+<span>student_solution.cpp</span>
+</span>
+<span class="text-xs text-slate-400">學生提交程式碼</span>
+</div>
+<!-- 帶有行號的程式碼顯示區 -->
+<div class="flex-1 overflow-y-auto font-mono text-sm p-4 bg-slate-950 text-slate-200" id="codeContainer">
+<div class="space-y-0.5" id="codeBlock">
+<!-- 由 JavaScript 自動產生帶行號的程式碼區塊 -->
+</div>
+</div>
+</div>
+</div></div></div>
+<!-- 頂部導覽列 -->
 
-    <!-- 主要工作區 (雙欄版面) -->
-    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
-        
-        <!-- 左半部：評分規準設定與 AI 評分結果 (佔 5 欄) -->
-        <div class="lg:col-span-5 space-y-6 flex flex-col">
-            
-            <!-- 1. 老師自定義評分規準區塊 -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
-                <div class="flex justify-between items-center">
-                    <h3 class="font-bold text-lg text-indigo-400 flex items-center space-x-2">
-                        <i data-lucide="sliders" class="w-5 h-5"></i>
-                        <span>1. 設定 AI 評分規準 (Rubrics)</span>
-                    </h3>
-                    <button onclick="addRubricRow()" class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1.5 rounded-lg flex items-center space-x-1 transition-all">
-                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                        <span>新增項目</span>
-                    </button>
-                </div>
-                
-                <!-- 規準動態列表 -->
-                <div id="rubricContainer" class="space-y-2.5 max-h-48 overflow-y-auto pr-1">
-                    <!-- 預設規準 1 -->
-                    <div class="flex items-center space-x-2 rubric-row">
-                        <input type="text" value="是否有正確使用 for 或 while 迴圈" class="flex-1 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 rubric-name">
-                        <input type="number" value="20" class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score">
-                        <span class="text-xs text-slate-400">分</span>
-                        <button onclick="removeRubricRow(this)" class="text-slate-500 hover:text-red-400 p-1">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                    </div>
-                    <!-- 預設規準 2 -->
-                    <div class="flex items-center space-x-2 rubric-row">
-                        <input type="text" value="是否有自訂函式進行模組化處理" class="flex-1 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 rubric-name">
-                        <input type="number" value="20" class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score">
-                        <span class="text-xs text-slate-400">分</span>
-                        <button onclick="removeRubricRow(this)" class="text-slate-500 hover:text-red-400 p-1">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                    </div>
-                    <!-- 預設規準 3 -->
-                    <div class="flex items-center space-x-2 rubric-row">
-                        <input type="text" value="整體程式碼邏輯與邊界條件處理完整度" class="flex-1 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 rubric-name">
-                        <input type="number" value="60" class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score">
-                        <span class="text-xs text-slate-400">分</span>
-                        <button onclick="removeRubricRow(this)" class="text-slate-500 hover:text-red-400 p-1">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                    </div>
-                </div>
+<!-- 主要工作區 (雙欄版面) -->
 
-                <button onclick="simulateAIGrading()" class="w-full py-2 bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm rounded-lg transition-all shadow-lg shadow-amber-600/20 flex items-center justify-center space-x-2">
-                    <i data-lucide="sparkles" class="w-4 h-4"></i>
-                    <span>送出規準並進行 AI 部分給分</span>
-                </button>
-            </div>
-
-            <!-- 2. AI 評分結果區塊 -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 flex-1 flex flex-col justify-between">
-                <div>
-                    <div class="flex justify-between items-center mb-4">
-                        <h3 class="font-bold text-lg text-amber-400 flex items-center space-x-2">
-                            <i data-lucide="check-circle" class="w-5 h-5"></i>
-                            <span>2. GPT 評分結果</span>
-                        </h3>
-                        <span class="text-2xl font-extrabold text-green-400" id="aiTotalScore">-- / 100</span>
-                    </div>
-
-                    <p class="text-xs text-slate-400 mb-3">提示：點擊下方項目可於右側程式碼自動高亮並跳轉至對應行數。</p>
-
-                    <!-- 規準給分與跳轉按鈕列表 -->
-                    <div id="aiEvaluationResults" class="space-y-2">
-                        <!-- 由 JavaScript 動態渲染 API 回傳結果 -->
-                    </div>
-                </div>
-
-                <div class="mt-5 border-t border-slate-700 pt-4">
-                    <h3 class="font-bold text-blue-400">3. Gemini 評分結果 <span class="text-xs text-amber-300">（模擬）</span></h3>
-                    <div id="geminiTotal" class="text-xl font-bold my-2">--</div>
-                    <div id="geminiResults" class="space-y-2"></div>
-                    <button onclick="mockGemini()" class="mt-3 px-3 py-2 bg-blue-700 rounded text-xs">載入 Gemini 模擬結果</button>
-                </div>
-                <div class="mt-5 border-t border-slate-700 pt-4 space-y-3">
-                    <h3 class="font-bold text-green-400">4. 教師最終評分</h3>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button onclick="adopt('gpt')" class="bg-emerald-700 rounded p-2 text-xs">採用 GPT 評分</button>
-                        <button onclick="adopt('gemini')" class="bg-blue-700 rounded p-2 text-xs">採用 Gemini 評分</button>
-                        <button onclick="adopt('average')" class="bg-indigo-700 rounded p-2 text-xs">採用雙 AI 平均分數</button>
-                        <button onclick="adopt('manual')" class="bg-slate-600 rounded p-2 text-xs">教師自行評分</button>
-                    </div>
-                    <p id="gradeMode" class="text-xs text-slate-400">尚未選擇評分方式</p>
-                    <div id="finalRows" class="space-y-2"></div>
-                    <div id="finalTotal" class="text-xl font-bold text-green-400">--</div>
-                    <textarea id="teacherFeedback" rows="3" placeholder="教師評語" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm"></textarea>
-                    <button onclick="confirmGrade()" class="w-full bg-green-700 hover:bg-green-600 rounded p-2 font-bold">確認最終評分</button>
-                    <p class="text-xs text-amber-300">本機展示：Gemini 模擬分數不可作為正式成績。</p>
-                </div>
-            </div>
-
-        </div>
-
-        <!-- 右半部：學生 C++ 程式碼呈現區塊 (佔 7 欄) -->
-        <div class="lg:col-span-7 bg-slate-800 rounded-xl border border-slate-700 flex flex-col overflow-hidden">
-            <div class="bg-slate-900/80 px-4 py-3 border-b border-slate-700 flex justify-between items-center">
-                <span class="text-xs font-mono text-slate-300 flex items-center space-x-2">
-                    <i data-lucide="file-code" class="w-4 h-4 text-indigo-400"></i>
-                    <span>student_solution.cpp</span>
-                </span>
-                <span class="text-xs text-slate-400">學生提交程式碼</span>
-            </div>
-
-            <!-- 帶有行號的程式碼顯示區 -->
-            <div class="flex-1 overflow-y-auto font-mono text-sm p-4 bg-slate-950 text-slate-200" id="codeContainer">
-                <div id="codeBlock" class="space-y-0.5">
-                    <!-- 由 JavaScript 自動產生帶行號的程式碼區塊 -->
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <!-- 腳本 -->
-    <script>
+<!-- 腳本 -->
+<script>
         lucide.createIcons();
 
         // 學生寫的 C++ 程式碼
@@ -339,4 +322,4 @@ int main() {
             renderCode();
         };
     </script>
-<script>if(selectedQuestion){document.querySelector('header .text-sm').textContent='審閱學生：'+selectedSubmission.student+' / '+selectedQuestion.title;document.getElementById('rubricContainer').innerHTML='';for(let r of selectedQuestion.rubrics){addRubricRow();let row=document.querySelector('.rubric-row:last-child');row.querySelector('.rubric-name').value=r.name;row.querySelector('.rubric-score').value=r.score;}renderCode();}function confirmGrade(){const scores=updateTotal();if(!scores)return alert('請先選擇評分方式並完成所有項目');if(JSON.stringify(finalRules)!==JSON.stringify(readRules()))return alert('規準已變更');if(!selectedSubmission||!selectedQuestion)return alert('示範模式：請從提交清單選擇答案才能儲存');const n=scores.reduce((a,b)=>a+b,0);if(finalRules.reduce((a,r)=>a+r.max_score,0)!==Number(selectedQuestion.points))return alert('規準配分總和須等於題目滿分');if(n>Number(selectedQuestion.points))return alert('分數超出範圍');if(!confirm('確認儲存本機展示成績？'+(mode==='gemini'||mode==='average'?' 此分數包含 Gemini 模擬資料。':'')))return;const a=ACG.subs(),s=a.find(x=>x.id===selectedSubmission.id);if(!s)return alert('找不到提交紀錄');s.final=n;s.feedback=document.getElementById('teacherFeedback').value;s.ai=lastAI?.ai_total_score??null;s.gemini_demo=gemini;s.final_rubrics=finalRules.map((r,i)=>({...r,earned_score:scores[i]}));s.grade_mode=mode;ACG.write('acg_submissions',a);location.href='teacher_submissions.html';}</script></body></html>
+<script>if(selectedQuestion){document.querySelector('header .text-sm').textContent='審閱學生：'+selectedSubmission.student+' / '+selectedQuestion.title;document.getElementById('rubricContainer').innerHTML='';for(let r of selectedQuestion.rubrics){addRubricRow();let row=document.querySelector('.rubric-row:last-child');row.querySelector('.rubric-name').value=r.name;row.querySelector('.rubric-score').value=r.score;}renderCode();}function confirmGrade(){const scores=updateTotal();if(!scores)return alert('請先選擇評分方式並完成所有項目');if(JSON.stringify(finalRules)!==JSON.stringify(readRules()))return alert('規準已變更');if(!selectedSubmission||!selectedQuestion)return alert('示範模式：請從提交清單選擇答案才能儲存');const n=scores.reduce((a,b)=>a+b,0);if(finalRules.reduce((a,r)=>a+r.max_score,0)!==Number(selectedQuestion.points))return alert('規準配分總和須等於題目滿分');if(n>Number(selectedQuestion.points))return alert('分數超出範圍');if(!confirm('確認儲存本機展示成績？'+(mode==='gemini'||mode==='average'?' 此分數包含 Gemini 模擬資料。':'')))return;const a=ACG.subs(),s=a.find(x=>x.id===selectedSubmission.id);if(!s)return alert('找不到提交紀錄');s.final=n;s.feedback=document.getElementById('teacherFeedback').value;s.ai=lastAI?.ai_total_score??null;s.gemini_demo=gemini;s.final_rubrics=finalRules.map((r,i)=>({...r,earned_score:scores[i]}));s.grade_mode=mode;ACG.write('acg_submissions',a);location.href=ACG.link('teacher_grading_select.html','exam',selectedSubmission.examId);}</script></body></html>

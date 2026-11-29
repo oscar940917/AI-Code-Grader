@@ -1,10 +1,11 @@
 <!DOCTYPE html>
+
 <html lang="zh-TW">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>C++ 線上編譯器 (純 HTML 版)</title>
-    <style>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>C++ 線上編譯器 (純 HTML 版)</title>
+<style>
         body, html {
             margin: 0;
             padding: 0;
@@ -129,41 +130,36 @@
             }
         }
     </style>
-<script src="shared.js"></script></head>
-<body><div style="background:#1e293b;padding:10px 16px;display:flex;gap:16px;flex-wrap:wrap;color:#e2e8f0"><a style="color:#a5b4fc" href="home.html">系統首頁</a><a style="color:#a5b4fc" href="profile.html">個人資料</a><span>既有本機展示功能</span></div><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#e2e8f0" href="student_dashboard.html">學生專區</a><a style="color:#e2e8f0" href="student_dashboard.html#practice">程式練習</a><a style="color:#e2e8f0" href="student_dashboard.html#exam">線上考試</a><a style="color:#e2e8f0" href="student_results.html">成績查詢</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small></nav>
+<script src="shared.js"></script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head>
+<body data-nav-role="student"><div class="acg-top" data-acg-header=""></div><div class="acg-layout"><aside class="acg-side" data-acg-side=""></aside><div class="acg-content acg-editor-content"><div class="header">
+<select id="questionSelect" style="margin-right:12px"></select><button class="run-btn" onclick="submitAnswer()">提交本題</button><button class="run-btn" id="run-btn" onclick="runCode()">▶ 執行程式碼</button>
+</div><div class="main-container">
+<!-- 左側題目窗口 -->
+<aside class="problem-container">
+<h3>題目 1：Hello World</h3>
+<p><strong>題目說明</strong></p>
+<p>請撰寫一個 C++ 程式，在螢幕上輸出以下文字：</p>
+<pre>Hello World!</pre>
+<p><strong>範例輸出</strong></p>
+<pre>Hello World!</pre>
+<p><strong>要求</strong></p>
+<p>使用 <code>cout</code> 輸出文字，並以 <code>return 0;</code> 結束程式。</p>
+</aside>
+<!-- 放置 Monaco Editor 的容器 -->
+<div id="editor-container"></div>
+<!-- 終端機輸出區 -->
+<div class="output-container">
+<h3>Terminal Output</h3>
+<pre id="output">準備就緒...</pre>
+</div>
+</div></div></div>
+<!-- 頂部工具列 -->
 
-    <!-- 頂部工具列 -->
-    <div class="header">
-        <select id="questionSelect" style="margin-right:12px"></select><button class="run-btn" onclick="submitAnswer()">提交本題</button><button id="run-btn" class="run-btn" onclick="runCode()">▶ 執行程式碼</button>
-    </div>
+<!-- 主要工作區 -->
 
-    <!-- 主要工作區 -->
-    <div class="main-container">
-        <!-- 左側題目窗口 -->
-        <aside class="problem-container">
-            <h3>題目 1：Hello World</h3>
-            <p><strong>題目說明</strong></p>
-            <p>請撰寫一個 C++ 程式，在螢幕上輸出以下文字：</p>
-            <pre>Hello World!</pre>
-            <p><strong>範例輸出</strong></p>
-            <pre>Hello World!</pre>
-            <p><strong>要求</strong></p>
-            <p>使用 <code>cout</code> 輸出文字，並以 <code>return 0;</code> 結束程式。</p>
-        </aside>
-
-        <!-- 放置 Monaco Editor 的容器 -->
-        <div id="editor-container"></div>
-
-        <!-- 終端機輸出區 -->
-        <div class="output-container">
-            <h3>Terminal Output</h3>
-            <pre id="output">準備就緒...</pre>
-        </div>
-    </div>
-
-    <!-- 引入 RequireJS 來載入 Monaco Editor -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
-    <script>
+<!-- 引入 RequireJS 來載入 Monaco Editor -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+<script>
         // 宣告全域變數來儲存編輯器實例
         let editor; const exam=ACG.exams().find(e=>e.id===new URLSearchParams(location.search).get("exam")); let qi=0; const drafts={};
 

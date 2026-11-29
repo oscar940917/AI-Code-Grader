@@ -1,145 +1,131 @@
 <!DOCTYPE html>
+
 <html lang="zh-TW">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Code Grader - 學生專區</title>
-    <!-- 引入 Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 Lucide Icons 圖標 -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-<script src="shared.js"></script></head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col"><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#a5b4fc" href="student_dashboard.html">學生專區</a><a style="color:#e2e8f0" href="student_dashboard.html#practice">程式練習</a><a style="color:#e2e8f0" href="student_dashboard.html#exam">線上考試</a><a style="color:#e2e8f0" href="student_results.html">成績查詢</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small><a style="color:#a5b4fc" href="question.html">題目檢視與程式上傳</a></nav>
-
-    <!-- 頂部導覽列 (Navbar) -->
-    <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md">
-        <div class="flex items-center space-x-3">
-            <span class="text-xl font-bold text-indigo-400">AI Code Grader</span>
-            <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2.5 py-1 rounded-full border border-indigo-500/30">學生專區</span>
-        </div>
-
-        <!-- 右上角使用者資訊與選單 -->
-        <div class="relative">
-            <button onclick="toggleDropdown()" class="flex items-center space-x-3 bg-slate-700/50 hover:bg-slate-700 px-3 py-1.5 rounded-full border border-slate-600 transition-all focus:outline-none">
-                <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-white"><span id="avatar">U</span></div>
-                <span class="text-sm font-medium"><span id="accountName">使用者</span></span>
-                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
-            </button>
-
-            <!-- 下拉選單 -->
-            <div id="userDropdown" class="hidden absolute right-0 mt-2 w-48 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl py-2 z-50">
-                
-                <a href="profile.html" class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white">
-                    <i data-lucide="settings" class="w-4 h-4"></i>
-                    <span>帳號設定</span>
-                </a>
-                <div class="border-t border-slate-700 my-1"></div>
-                <a href="Login Interface.html" onclick="ACG.logout();return false" class="flex items-center space-x-2 px-4 py-2 text-sm text-red-400 hover:bg-slate-700 hover:text-red-300">
-                    <i data-lucide="log-out" class="w-4 h-4"></i>
-                    <span>登出系統</span>
-                </a>
-            </div>
-        </div>
-    </header>
-
-    <!-- 主要內容區塊 -->
-    <div class="flex flex-1">
-        <!-- 側邊欄導覽 -->
-        <aside class="w-64 bg-slate-800/50 border-r border-slate-700 p-4 space-y-2 hidden md:block">
-            <button onclick="switchTab('materials')" id="btn-materials" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all bg-indigo-600 text-white shadow">
-                <i data-lucide="book-open" class="w-4 h-4"></i>
-                <span>課程講義 / PPT</span>
-            </button>
-            <button onclick="switchTab('practice')" id="btn-practice" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:bg-slate-800 hover:text-white">
-                <i data-lucide="code" class="w-4 h-4"></i>
-                <span>線上程式練習</span>
-            </button>
-            <button onclick="switchTab('exam')" id="btn-exam" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:bg-slate-800 hover:text-white">
-                <i data-lucide="file-text" class="w-4 h-4"></i>
-                <span>線上考試專區</span>
-            </button>
-        </aside>
-
-        <!-- 內容呈現區 -->
-        <main class="flex-1 p-8 overflow-y-auto">
-            
-            <!-- 1. 課程講義 / PPT 頁面 -->
-            <div id="tab-materials" class="space-y-6">
-                <div>
-                    <h2 class="text-2xl font-bold mb-1">課程講義與 PPT</h2>
-                    <p class="text-slate-400 text-sm">下載本學期 C++ 程式設計各週上課投影片與範例程式碼。</p>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <!-- 講義卡片範例 -->
-                    <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 hover:border-indigo-500 transition-all flex flex-col justify-between">
-                        <div>
-                            <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded">Week 01</span>
-                            <h3 class="font-semibold text-lg mt-3 mb-1">C++ 基礎語法與標準輸出入</h3>
-                            <p class="text-slate-400 text-sm mb-4">介紹 cout、cin、基本資料型態與編譯器環境設定。</p>
-                        </div>
-                        <div class="flex space-x-2 pt-3 border-t border-slate-700">
-                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
-                                <i data-lucide="download" class="w-3.5 h-3.5"></i><span>下載 PPT</span>
-                            </button>
-                            <button class="flex-1 bg-indigo-600 hover:bg-indigo-500 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
-                                <i data-lucide="eye" class="w-3.5 h-3.5"></i><span>線上預覽</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 hover:border-indigo-500 transition-all flex flex-col justify-between">
-                        <div>
-                            <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded">Week 02</span>
-                            <h3 class="font-semibold text-lg mt-3 mb-1">C++ 流程控制與迴圈</h3>
-                            <p class="text-slate-400 text-sm mb-4">深入學習 if-else、switch、for 與 while 迴圈應用。</p>
-                        </div>
-                        <div class="flex space-x-2 pt-3 border-t border-slate-700">
-                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
-                                <i data-lucide="download" class="w-3.5 h-3.5"></i><span>下載 PPT</span>
-                            </button>
-                            <button class="flex-1 bg-indigo-600 hover:bg-indigo-500 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
-                                <i data-lucide="eye" class="w-3.5 h-3.5"></i><span>線上預覽</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 2. 線上程式練習頁面 -->
-            <div id="tab-practice" class="hidden space-y-6">
-                <div>
-                    <h2 class="text-2xl font-bold mb-1">線上程式練習</h2>
-                    <p class="text-slate-400 text-sm">挑選 C++ 題目進行編寫，提交後系統將自動呼叫 AI 進行程式碼健檢與評分。</p>
-                </div>
-                <div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
-                    <div class="flex justify-between items-center mb-4">
-                        <div>
-                            <span class="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded">簡單</span>
-                            <h3 class="text-lg font-bold mt-1">P1. C++ 陣列最大值尋找</h3>
-                        </div>
-                        <span class="text-xs text-slate-400">狀態：<span class="text-green-400 font-semibold">已完成</span></span>
-                    </div>
-                    <p class="text-slate-300 text-sm mb-4">請寫一個 C++ 程式，接收一組整數陣列，並透過函式回傳其中的最大值。</p>
-                    <button onclick="location.href='index.html'" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all shadow-lg shadow-indigo-600/30">
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AI Code Grader - 學生專區</title>
+<!-- 引入 Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- 引入 Lucide Icons 圖標 -->
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="shared.js"></script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col" data-nav-role="student">
+<!-- 頂部導覽列 (Navbar) -->
+<header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md acg-top">
+<div class="flex items-center space-x-3"><a class="acg-brand" href="student_dashboard.html">AI Code Grader <span>（學生專區）</span></a></div>
+<!-- 右上角使用者資訊與選單 -->
+<div class="relative">
+<button class="flex items-center space-x-3 bg-slate-700/50 hover:bg-slate-700 px-3 py-1.5 rounded-full border border-slate-600 transition-all focus:outline-none" onclick="toggleDropdown()">
+<div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-white"><span id="avatar">U</span></div>
+<span class="text-sm font-medium"><span id="accountName">使用者</span></span>
+<i class="w-4 h-4 text-slate-400" data-lucide="chevron-down"></i>
+</button>
+<!-- 下拉選單 -->
+<div class="hidden absolute right-0 mt-2 w-48 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl py-2 z-50" id="userDropdown">
+<a class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white" href="profile.html">
+<i class="w-4 h-4" data-lucide="settings"></i>
+<span>帳號設定</span>
+</a>
+<div class="border-t border-slate-700 my-1"></div>
+<a class="flex items-center space-x-2 px-4 py-2 text-sm text-red-400 hover:bg-slate-700 hover:text-red-300" href="Login Interface.html" onclick="ACG.logout();return false">
+<i class="w-4 h-4" data-lucide="log-out"></i>
+<span>登出系統</span>
+</a>
+</div>
+</div>
+</header>
+<!-- 主要內容區塊 -->
+<div class="flex flex-1">
+<!-- 側邊欄導覽 -->
+<aside class="w-64 bg-slate-800/50 border-r border-slate-700 p-4 space-y-2 acg-side">
+<button class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all bg-indigo-600 text-white shadow" id="btn-materials" onclick="switchTab('materials')">
+<i class="w-4 h-4" data-lucide="book-open"></i>
+<span>課程講義 / PPT</span>
+</button>
+<button class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:bg-slate-800 hover:text-white" id="btn-practice" onclick="switchTab('practice')">
+<i class="w-4 h-4" data-lucide="code"></i>
+<span>線上程式練習</span>
+</button>
+<button class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:bg-slate-800 hover:text-white" id="btn-exam" onclick="switchTab('exam')">
+<i class="w-4 h-4" data-lucide="file-text"></i>
+<span>線上考試專區</span>
+</button>
+<a class="acg-link" href="question.html">題目檢視與程式上傳</a><a class="acg-link" href="student_results.html">成績展示</a></aside>
+<!-- 內容呈現區 -->
+<main class="flex-1 p-8 overflow-y-auto">
+<!-- 1. 課程講義 / PPT 頁面 -->
+<div class="space-y-6" id="tab-materials">
+<div>
+<h2 class="text-2xl font-bold mb-1">課程講義與 PPT</h2>
+<p class="text-slate-400 text-sm">下載本學期 C++ 程式設計各週上課投影片與範例程式碼。</p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+<!-- 講義卡片範例 -->
+<div class="bg-slate-800 border border-slate-700 rounded-xl p-5 hover:border-indigo-500 transition-all flex flex-col justify-between">
+<div>
+<span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded">Week 01</span>
+<h3 class="font-semibold text-lg mt-3 mb-1">C++ 基礎語法與標準輸出入</h3>
+<p class="text-slate-400 text-sm mb-4">介紹 cout、cin、基本資料型態與編譯器環境設定。</p>
+</div>
+<div class="flex space-x-2 pt-3 border-t border-slate-700">
+<button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
+<i class="w-3.5 h-3.5" data-lucide="download"></i><span>下載 PPT</span>
+</button>
+<button class="flex-1 bg-indigo-600 hover:bg-indigo-500 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
+<i class="w-3.5 h-3.5" data-lucide="eye"></i><span>線上預覽</span>
+</button>
+</div>
+</div>
+<div class="bg-slate-800 border border-slate-700 rounded-xl p-5 hover:border-indigo-500 transition-all flex flex-col justify-between">
+<div>
+<span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded">Week 02</span>
+<h3 class="font-semibold text-lg mt-3 mb-1">C++ 流程控制與迴圈</h3>
+<p class="text-slate-400 text-sm mb-4">深入學習 if-else、switch、for 與 while 迴圈應用。</p>
+</div>
+<div class="flex space-x-2 pt-3 border-t border-slate-700">
+<button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
+<i class="w-3.5 h-3.5" data-lucide="download"></i><span>下載 PPT</span>
+</button>
+<button class="flex-1 bg-indigo-600 hover:bg-indigo-500 py-1.5 rounded text-xs font-medium transition-all flex items-center justify-center space-x-1">
+<i class="w-3.5 h-3.5" data-lucide="eye"></i><span>線上預覽</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- 2. 線上程式練習頁面 -->
+<div class="hidden space-y-6" id="tab-practice">
+<div>
+<h2 class="text-2xl font-bold mb-1">線上程式練習</h2>
+<p class="text-slate-400 text-sm">挑選 C++ 題目進行編寫，提交後系統將自動呼叫 AI 進行程式碼健檢與評分。</p>
+</div>
+<div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
+<div class="flex justify-between items-center mb-4">
+<div>
+<span class="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded">簡單</span>
+<h3 class="text-lg font-bold mt-1">P1. C++ 陣列最大值尋找</h3>
+</div>
+<span class="text-xs text-slate-400">狀態：<span class="text-green-400 font-semibold">已完成</span></span>
+</div>
+<p class="text-slate-300 text-sm mb-4">請寫一個 C++ 程式，接收一組整數陣列，並透過函式回傳其中的最大值。</p>
+<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all shadow-lg shadow-indigo-600/30" onclick="location.href='index.html'">
                         進入作答
                     </button>
-                </div>
-            </div>
-
-            <!-- 3. 線上考試專區頁面 -->
-            <div id="tab-exam" class="hidden space-y-6">
-                <div>
-                    <h2 class="text-2xl font-bold mb-1">線上考試專區</h2>
-                    <p class="text-slate-400 text-sm">查看目前進行中或即將到期的 C++ 上機考試。</p>
-                </div>
-                <div id="liveExams"></div>
-            </div>
-
-        </main>
-    </div>
-
-    <!-- 介面互動 JavaScript -->
-    <script>
+</div>
+</div>
+<!-- 3. 線上考試專區頁面 -->
+<div class="hidden space-y-6" id="tab-exam">
+<div>
+<h2 class="text-2xl font-bold mb-1">線上考試專區</h2>
+<p class="text-slate-400 text-sm">查看目前進行中或即將到期的 C++ 上機考試。</p>
+</div>
+<div id="liveExams"></div>
+</div>
+</main>
+</div>
+<!-- 介面互動 JavaScript -->
+<script>
         // 初始化 Lucide 圖標
         lucide.createIcons();
 
