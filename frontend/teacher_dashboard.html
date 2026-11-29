@@ -9,7 +9,7 @@
     <!-- 引入 Lucide Icons 圖標 -->
     <script src="https://unpkg.com/lucide@latest"></script>
 <script src="shared.js"></script></head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col"><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#a5b4fc" href="teacher_dashboard.html">教師專區</a><a style="color:#e2e8f0" href="teacher_create_exam.html">教師出題</a><a style="color:#e2e8f0" href="teacher_exam_management.html">考試管理</a><a style="color:#e2e8f0" href="teacher_submissions.html">提交與批改</a><a style="color:#e2e8f0" href="teacher_analytics.html">成績分析</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small></nav>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col"><nav class="flex flex-wrap gap-3 p-3 bg-slate-800 text-slate-100" style="background:#1e293b;color:#e2e8f0;padding:12px;display:flex;gap:16px;flex-wrap:wrap"><a style="color:#a5b4fc" href="teacher_dashboard.html">教師專區</a><a style="color:#e2e8f0" href="teacher_create_exam.html">教師出題</a><a style="color:#e2e8f0" href="teacher_exam_management.html">考試管理</a><a style="color:#e2e8f0" href="teacher_submissions.html">提交與批改</a><a style="color:#e2e8f0" href="teacher_analytics.html">成績分析</a><a href="Login Interface.html" onclick="ACG.logout();return false">登出</a><small>本機展示</small><a style="color:#a5b4fc" href="question_create.html">新增題目</a><a style="color:#a5b4fc" href="question.html">檢視題目</a><a style="color:#a5b4fc" href="teacher_grade_management.html">成績管理</a><a style="color:#a5b4fc" href="teacher_grading.html">雙 AI 批改</a></nav>
 
     <!-- 頂部導覽列 (Navbar) -->
     <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center shadow-md">
@@ -21,22 +21,17 @@
         <!-- 右上角使用者資訊與選單 -->
         <div class="relative">
             <button onclick="toggleDropdown()" class="flex items-center space-x-3 bg-slate-700/50 hover:bg-slate-700 px-3 py-1.5 rounded-full border border-slate-600 transition-all focus:outline-none">
-                <div class="w-8 h-8 rounded-full bg-amber-600 flex items-center justify-center font-bold text-white">
-                    黃
-                </div>
-                <span class="text-sm font-medium">黃建宏 老師</span>
+                <div class="w-8 h-8 rounded-full bg-amber-600 flex items-center justify-center font-bold text-white"><span id="avatar">U</span></div>
+                <span class="text-sm font-medium"><span id="accountName">使用者</span></span>
                 <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
             </button>
 
             <!-- 下拉選單 -->
             <div id="userDropdown" class="hidden absolute right-0 mt-2 w-48 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl py-2 z-50">
-                <a href="#profile" onclick="switchTab('profile')" class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white">
-                    <i data-lucide="user" class="w-4 h-4"></i>
-                    <span>教師檔案</span>
-                </a>
-                <a href="#settings" onclick="switchTab('settings')" class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white">
+                
+                <a href="profile.html" class="flex items-center space-x-2 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white">
                     <i data-lucide="settings" class="w-4 h-4"></i>
-                    <span>系統設定</span>
+                    <span>帳號設定</span>
                 </a>
                 <div class="border-t border-slate-700 my-1"></div>
                 <a href="Login Interface.html" onclick="ACG.logout();return false" class="flex items-center space-x-2 px-4 py-2 text-sm text-red-400 hover:bg-slate-700 hover:text-red-300">
@@ -242,5 +237,5 @@
             document.getElementById('userDropdown').classList.add('hidden');
         }
     </script>
-</body>
+<script>const account=ACG.user();if(!account){location.replace('Login Interface.html')}else{const name=account.name||account.username||account.id;document.getElementById('accountName').textContent=name;document.getElementById('avatar').textContent=String(name).slice(0,1)}</script></body>
 </html>
