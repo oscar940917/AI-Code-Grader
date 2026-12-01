@@ -102,6 +102,46 @@ WHERE j.uuid = ?;
   },
   grades: {
     create_s: `INSERT INTO grades (user_id, question_id, score) VALUES ?;`,
+    create: `
+INSERT INTO grades (user_id, question_id, score)
+VALUES (?, ?, ?);
+`,
+    get_by_id: `
+SELECT
+  g.id,
+  g.user_id,
+  u.username,
+  g.question_id,
+  q.title AS question_title,
+  g.score,
+  g.created_at
+FROM grades g
+LEFT JOIN users u ON g.user_id = u.id
+LEFT JOIN questions q ON g.question_id = q.id
+WHERE g.id = ?;
+`,
+    get_all_base: `
+SELECT
+  g.id,
+  g.user_id,
+  u.username,
+  g.question_id,
+  q.title AS question_title,
+  g.score,
+  g.created_at
+FROM grades g
+LEFT JOIN users u ON g.user_id = u.id
+LEFT JOIN questions q ON g.question_id = q.id
+`,
+    update: `
+UPDATE grades
+SET user_id = ?, question_id = ?, score = ?
+WHERE id = ?;
+`,
+    delete: `
+DELETE FROM grades
+WHERE id = ?;
+`,
   },
 };
 
