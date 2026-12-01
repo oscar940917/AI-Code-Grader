@@ -78,8 +78,9 @@ export async function login(username, password) {
  */
 export async function create(username, password, email) {
   // verify the username whether avail
+  const normalizedUsername = username.toLowerCase();
   USERNAME_BLACKLIST_INCLUDES.forEach(banWorld => {
-    if (username.includes(banWorld))
+    if (normalizedUsername.includes(banWorld))
       throw new UserError(ErrorsCodes.User.IllegalUsername, 'illegal username', 400);
   });
 
@@ -87,17 +88,29 @@ export async function create(username, password, email) {
 
   // DB INSERT
   try {
-    const [rows] = await DB.query(DB.STMT.users.create, [username, password_hash, email]);
-    if (!rows.length) {
+    const [result] = await DB.query(DB.STMT.users.create, [username, password_hash, email]);
+    if (!result?.insertId) {
       // User Name conflict
       throw new UserError(ErrorsCodes.User.UsernameExists, 'Username Already Exists', 409);
     }
-    const user = rows[0];
+    // Fetch the newly created user with role info
     // return new User;
-    return new User(user);
+    return await getUser_by_id(result.insertId);
   } catch(e) {
-    if (e.code != ErrorsCodes.User.UsernameExists)
+    // Handle MySQL duplicate key constraint errors for unique username or email
+    if (e.code === 'ER_DUP_ENTRY') {
+      if (e.sqlMessage?.toLowerCase().includes('email')) {
+        throw new UserError(ErrorsCodes.User.EmailExists, 'Email Already Exists', 409);
+      }
+      throw new UserError(ErrorsCodes.User.UsernameExists, 'Username Already Exists', 409);
+    }
+    if (
+      e.code != ErrorsCodes.User.UsernameExists
+      &&
+      e.code != ErrorsCodes.User.EmailExists
+    ) {
       console.error(`[APP]❌/users:> `, e);
+    }
     throw e;
   }
 };
