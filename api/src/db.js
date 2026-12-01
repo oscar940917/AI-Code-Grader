@@ -86,6 +86,13 @@ LEFT JOIN job_types jt ON j.type = jt.id
 LEFT JOIN job_statuses jst ON j.status = jst.id
 WHERE j.uuid = ?;
 `,
+    get_status: `
+SELECT
+  jst.name as status
+FROM jobs j
+LEFT JOIN job_statuses jst ON j.status = jst.id
+WHERE j.uuid = ?;
+`,
     update_status: `
 UPDATE jobs j
 JOIN job_statuses s ON s.name = ?

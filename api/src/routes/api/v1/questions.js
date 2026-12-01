@@ -11,7 +11,7 @@ import Users from '../../../users.js';
 import { auth } from '../../../auth.js';
 import DB from '../../../db.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
-const QUESTIONS_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/questions');
+// const QUESTIONS_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/questions');
 
 const question_schema = z.object({
   title: z.string().min(1, {message: "title is required"}),
