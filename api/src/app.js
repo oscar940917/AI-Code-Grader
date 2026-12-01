@@ -1,4 +1,5 @@
-// app (HTTP service)
+
+ // app (HTTP service)
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import fs from 'fs';
@@ -11,8 +12,14 @@ import CONFIG from '../config.js';
 const app = express();
 app.use(express.json());
 app.use(cookieParser());
-// "/public"
+
+// 原本組員的 public 網頁
 app.use(express.static(path.join(CONFIG.PATH_ROOT, 'public')));
+
+// 新增：提供我們的 frontend 網頁
+app.use('/frontend', express.static(
+  path.resolve(CONFIG.PATH_ROOT, '../frontend')
+));
 
 /*  // multi site using
 app.use(cors({
@@ -51,7 +58,6 @@ async function registerRoutes(cPath, rPath = '') {
 
         // hang route
         app.use(routePath, module.default);
-
 
         // log
         console.log(`[APP]Route joined: \`${routePath}\``);
