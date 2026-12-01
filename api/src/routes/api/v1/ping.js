@@ -10,12 +10,12 @@ const router = express.Router();
 router.get('/', softAuth, (req, res) => {
   if (req.authed) {
     res.json({
-      message: 'test done(w/ auth)',
+      message: 'Pong! with authed',
       pong: 'pong'
     });
   } else {
     res.json({
-      message: 'done test (w/o auth)',
+      message: 'Pong! WITH OUT authed',
       pong: 'pong'
     });
   }
