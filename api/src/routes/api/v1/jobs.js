@@ -46,6 +46,7 @@ const jobHandlers = {
 async function job_create(req, res) {
   try {
     const data = body_jobs_schema.parse(req.body);
+    if(data.type === "GRADE_CODES" && req.user.role !== "admin") return res.status(403).json({message:"Forbidden"});
     // UUID
     const uuid = crypto.randomUUID();
     const handler_id = req.user.user_id;

@@ -40,6 +40,7 @@
                 我是老師
             </button>
 
+            <button type="button" id="taTab" onclick="switchRole('ta')" class="flex-1 py-2.5 rounded-lg text-sm text-slate-400">我是助教</button>
         </div>
 
         <!-- 登入表單 -->
@@ -115,25 +116,9 @@
 
             document.getElementById('status').textContent = '';
 
-            if (role === 'student') {
-
-                studentTab.className = activeClass;
-                teacherTab.className = inactiveClass;
-
-                accountLabel.textContent = "學生帳號";
-                usernameInput.placeholder = "請輸入學生帳號";
-                submitBtn.textContent = "學生登入";
-
-            } else {
-
-                teacherTab.className = activeClass;
-                studentTab.className = inactiveClass;
-
-                accountLabel.textContent = "教師帳號";
-                usernameInput.placeholder = "請輸入教師帳號";
-                submitBtn.textContent = "老師登入";
-
-            }
+            const labels={student:'學生',teacher:'教師',ta:'助教'};
+            for(const r of ['student','teacher','ta']) document.getElementById(r+'Tab').className=r===role?activeClass:inactiveClass;
+            accountLabel.textContent=labels[role]+'帳號';usernameInput.placeholder='請輸入'+labels[role]+'帳號';submitBtn.textContent=labels[role]+'登入';
         }
 
         // 正式資料庫登入
@@ -162,7 +147,7 @@
                     'POST',
                     {
                         username,
-                        password
+                        password, role: currentRole
                     }
                 );
 
@@ -175,6 +160,7 @@
 
                 if (d.user.role === 'admin') {
                     actualRole = 'teacher';
+                } else if (d.user.role === 'ta') { actualRole='ta';
                 } else if (d.user.role === 'member') {
                     actualRole = 'student';
                 } else {
@@ -196,7 +182,7 @@
                 );
 
                 // 依照資料庫身分跳轉
-                if (actualRole === 'teacher') {
+                if(actualRole==='ta'){location.href='ta_dashboard.html';} else if (actualRole === 'teacher') {
                     location.href = 'teacher_dashboard.html';
                 } else {
                     location.href = 'student_dashboard.html';
@@ -211,9 +197,7 @@
                 btn.disabled = false;
 
                 btn.textContent =
-                    currentRole === 'teacher'
-                        ? '老師登入'
-                        : '學生登入';
+                    ({teacher:'教師登入',student:'學生登入',ta:'助教登入'})[currentRole];
 
             }
         }

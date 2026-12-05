@@ -1,11 +1,11 @@
-
- // app (HTTP service)
+// app (HTTP service)
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
 
 import CONFIG from '../config.js';
+import {softAuth} from './auth.js';
 
 
 // app new, JSON
@@ -17,6 +17,22 @@ app.use(cookieParser());
 app.use(express.static(path.join(CONFIG.PATH_ROOT, 'public')));
 
 // 新增：提供我們的 frontend 網頁
+app.use('/frontend', (req, res, next) => {
+  let page;
+  try { page = decodeURIComponent(req.path).split('/').pop(); }
+  catch { return res.sendStatus(400); }
+  const publicPages = ['Login Interface.html', 'register.html', 'auth.html', 'home.html'];
+  if (!page.toLowerCase().endsWith('.html') || publicPages.includes(page)) return next();
+  softAuth(req, res, (err) => {
+    if (err) return next(err);
+    if (!req.authed || !req.user) return res.redirect('/frontend/Login%20Interface.html');
+    const r = req.user.role;
+    const teacher = page.startsWith('teacher_') || page === 'question_create.html';
+    const student = page.startsWith('student_') || ['index.html','exam.html','question.html'].includes(page);
+    if ((teacher && r !== 'admin') || (student && r !== 'member') || (page === 'ta_dashboard.html' && r !== 'ta') || (r === 'ta' && !['ta_dashboard.html','profile.html'].includes(page))) return res.status(403).send('Forbidden');
+    next();
+  });
+});
 app.use('/frontend', express.static(
   path.resolve(CONFIG.PATH_ROOT, '../frontend')
 ));
