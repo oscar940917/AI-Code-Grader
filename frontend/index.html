@@ -161,7 +161,7 @@
 @media(max-width:900px) { .resize-divider { display:none; } .sidebar-edge { cursor:default; } }
 </style></head>
 <body data-nav-role="student"><div class="acg-top" data-acg-header=""></div><div class="acg-layout"><aside id="studentSidebar" class="acg-side" data-acg-side=""></aside><div class="sidebar-edge" id="sidebarEdge"><button type="button" class="sidebar-toggle" id="sidebarToggle" aria-controls="studentSidebar" aria-expanded="true" aria-label="收合選單" title="收合選單">《</button></div><div class="acg-content acg-editor-content"><div class="header">
-<select id="questionSelect" style="margin-right:12px"></select><button class="run-btn" onclick="submitAnswer()">提交本題</button><button class="run-btn" id="run-btn" onclick="runCode()">▶ 執行程式碼</button>
+<span id="examClock" aria-live="polite"></span><span id="draftStatus"></span><button id="finishLocal" class="run-btn" hidden>完成考試（本機）</button><select id="questionSelect" style="margin-right:12px"></select><button class="run-btn" onclick="submitAnswer()">提交本題</button><button class="run-btn" id="run-btn" onclick="runCode()">▶ 執行程式碼</button>
 </div><div class="main-container">
 <!-- 左側題目窗口 -->
 <aside class="problem-container">
@@ -191,7 +191,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
 <script>
         // 宣告全域變數來儲存編輯器實例
-        let editor; const exam=ACG.exams().find(e=>e.id===new URLSearchParams(location.search).get("exam")); let qi=0; const drafts={};
+        let editor; const exam=ACG.exams().find(e=>e.id===new URLSearchParams(location.search).get("exam")); let qi=0; const drafts=ACG.user()&&exam?ACG.read("acg_draft:"+JSON.stringify([ACG.user().id,exam.id]),{}):{};
 
         // 設定 Monaco Editor 的 CDN 路徑
         require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.43.0/min/vs' }});
@@ -206,7 +206,7 @@
                 fontSize: 16,
                 minimap: { enabled: false } // 關閉右側的程式碼縮圖以節省空間
             });
-            if(exam) loadQuestion();
+            if(exam) { loadQuestion(); editor.onDidChangeModelContent(saveExamDraft); tickExam(); }
         });
 
         // 處理按下執行的邏輯
@@ -314,11 +314,12 @@
     }
 }
     </script>
-<script>const sel=document.getElementById('questionSelect');function loadQuestion(){let q=exam.questions[qi];document.querySelector('.problem-container').textContent='';for(let t of [q.title,q.description,'輸入：'+(q.input||'—'),'輸出：'+(q.output||'—'),'配分：'+q.points]){let p=document.createElement('p');p.textContent=t;document.querySelector('.problem-container').append(p)}editor.setValue(drafts[qi]??ACG.latest().find(s=>s.examId===exam.id&&s.student===ACG.user()?.id&&s.q===qi)?.code??'');}if(exam){exam.questions.forEach((q,i)=>sel.add(new Option(q.title,i)));sel.onchange=()=>{if(!editor)return;drafts[qi]=editor.getValue();qi=Number(sel.value);loadQuestion()};document.getElementById('run-btn').disabled=true;document.getElementById('run-btn').textContent='考試模式：執行待串接';}else sel.hidden=true;function submitAnswer(){let u=ACG.user();if(!exam||!editor||u?.role!=='student'||exam.status!=='published'||!(Date.now()>=Date.parse(exam.start)&&Date.now()<Date.parse(exam.end)))return alert('請登入學生帳號並選擇進行中的考試');let code=editor.getValue();if(!code.trim())return alert('請輸入答案');let a=ACG.subs();a.push({id:crypto.randomUUID(),examId:exam.id,q:qi,student:u.id,code,time:new Date().toISOString()});ACG.write('acg_submissions',a);document.getElementById('output').textContent='本題已提交（本機展示）';}</script><script>
+<script>const sel=document.getElementById('questionSelect');function loadQuestion(){let q=exam.questions[qi];document.querySelector('.problem-container').textContent='';for(let t of [q.title,q.description,'輸入：'+(q.input||'—'),'輸出：'+(q.output||'—'),'配分：'+q.points]){let p=document.createElement('p');p.textContent=t;document.querySelector('.problem-container').append(p)}editor.setValue(drafts[qi]??ACG.latest().find(s=>s.examId===exam.id&&s.student===ACG.user()?.id&&s.q===qi)?.code??'');}if(exam){exam.questions.forEach((q,i)=>sel.add(new Option(q.title,i)));sel.onchange=()=>{if(!editor)return;saveExamDraft();qi=Number(sel.value);loadQuestion()};document.getElementById('run-btn').disabled=true;document.getElementById('run-btn').textContent='考試模式：執行待串接';}else sel.hidden=true;function submitAnswer(){let u=ACG.user();if(ACG.read(finishKey(),false)||!exam||!editor||u?.role!=='student'||exam.status!=='published'||!(Date.now()>=Date.parse(exam.start)&&Date.now()<Date.parse(exam.end)))return alert('請登入學生帳號並選擇進行中的考試');let code=editor.getValue();if(!code.trim())return alert('請輸入答案');let a=ACG.subs();a.push({id:crypto.randomUUID(),examId:exam.id,q:qi,student:u.id,code,time:new Date().toISOString()});ACG.write('acg_submissions',a);document.getElementById('output').textContent='本題已提交（本機展示）'; refreshExamStatus();}</script><script>
 const sidebarToggle = document.getElementById('sidebarToggle');
 const studentSidebar = document.getElementById('studentSidebar');
 sidebarToggle.addEventListener('click', () => {
     studentSidebar.hidden = !studentSidebar.hidden;
+    sessionStorage.setItem('acg_student_collapsed',studentSidebar.hidden?'1':'0');
     sidebarToggle.setAttribute('aria-expanded', String(!studentSidebar.hidden));
     sidebarToggle.textContent = studentSidebar.hidden ? '》' : '《';
     const label = studentSidebar.hidden ? '展開選單' : '收合選單';
@@ -326,6 +327,8 @@ sidebarToggle.addEventListener('click', () => {
     sidebarToggle.title = label;
     document.getElementById('sidebarEdge').classList.toggle('is-collapsed', studentSidebar.hidden);
     requestAnimationFrame(() => { if (editor) editor.layout(); });
+if(sessionStorage.getItem('acg_student_collapsed')==='1'&&!studentSidebar.hidden)sidebarToggle.click();
+
 });
 </script><script>
 (() => {
@@ -360,5 +363,13 @@ sidebarToggle.addEventListener('click', () => {
  window.addEventListener('resize',fit);
  document.getElementById('sidebarToggle').addEventListener('click',()=>requestAnimationFrame(fit));
 })();
+</script><script>
+const draftKey=()=>"acg_draft:"+JSON.stringify([ACG.user()?.id,exam?.id]);
+const finishKey=()=>"acg_finished:"+JSON.stringify([ACG.user()?.id,exam?.id]);
+function saveExamDraft(){if(!exam||!editor||ACG.user()?.role!=='student')return;drafts[qi]=editor.getValue();try{ACG.write(draftKey(),drafts);document.getElementById('draftStatus').textContent='草稿已儲存（本機） '+new Date().toLocaleTimeString()}catch(e){document.getElementById('draftStatus').textContent='草稿儲存失敗'}}
+function submittedQuestions(){return new Set(ACG.latest().filter(s=>s.examId===exam.id&&s.student===ACG.user()?.id).map(s=>s.q))}
+function refreshExamStatus(){if(!exam)return;const done=submittedQuestions();Array.from(sel.options).forEach((o,i)=>o.textContent=(done.has(i)?'✓ ':'○ ')+exam.questions[i].title)}
+function tickExam(){if(!exam||!editor)return;const remaining=Math.max(0,Math.ceil((Date.parse(exam.end)-Date.now())/1000));const closed=ACG.read(finishKey(),false)||exam.status!=='published'||Date.now()<Date.parse(exam.start)||!remaining||ACG.user()?.role!=='student';document.getElementById('examClock').textContent='剩餘 '+Math.floor(remaining/3600)+':'+String(Math.floor(remaining/60)%60).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');editor.updateOptions({readOnly:!!closed});document.querySelector('[onclick="submitAnswer()"]').disabled=!!closed;document.getElementById('finishLocal').disabled=!!closed;}
+if(exam){refreshExamStatus();const b=document.getElementById('finishLocal');b.hidden=false;b.onclick=()=>{const missing=exam.questions.length-submittedQuestions().size;if(confirm('尚有 '+missing+' 題未提交。確認結束本機作答？')){saveExamDraft();ACG.write(finishKey(),true);tickExam()}};setInterval(tickExam,1000)}
 </script></body>
 </html>

@@ -30,11 +30,11 @@ const router = express.Router();
 
 
 async function user_getProfile(req, res) {
-  const id = Number.parseInt(req.params?.id ?? req.user?.id);
+  const id = Number.parseInt(req.params?.id ?? req.user?.user_id);
 
   // permissions check
   if (
-    (id != req.user?.id)
+    (id != req.user?.user_id)
     &&
     // who can see others | default: admin
     (req.user.role != Users.Roles.Admin)
@@ -46,7 +46,7 @@ async function user_getProfile(req, res) {
   }
 
   // get profile
-  const data = req.user;
+  const data = id === req.user.user_id ? req.user : await Users.getUser_by_id(id);
 
   return res.status(200).json(data);
 };
@@ -61,6 +61,7 @@ async function user_signup(req, res) {
   try {
     // Validate incoming registration fields
     const data = user_signup_schema.parse(req.body);
+    if(Buffer.byteLength(data.password+process.env.PASSWORD_PEPPER)>72) return res.status(400).json({message:"密碼超過 bcrypt 長度限制"});
 
     // Create the account with default member role
     const user = await Users.create(data.username, data.password, data.email);

@@ -17,6 +17,7 @@ const USERNAME_BLACKLIST_INCLUDES = Object.freeze([
 export const Roles = Object.freeze({
   Admin: "admin",
   Member: "member",
+  TA: "ta",
 });
 
 
