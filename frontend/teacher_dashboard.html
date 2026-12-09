@@ -80,7 +80,7 @@
 <p class="text-slate-400 text-sm mb-4">包含 4 道進階程式題，限時 120 分鐘。</p>
 <div class="flex space-x-2">
 <button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium" onclick="location.href='teacher_exam_management.html'">考試設定</button>
-<button class="flex-1 bg-amber-600 hover:bg-amber-500 py-1.5 rounded text-xs font-medium" onclick="location.href='teacher_submissions.html'">查看提交</button>
+<button class="flex-1 bg-amber-600 hover:bg-amber-500 py-1.5 rounded text-xs font-medium" onclick="location.href='teacher_expert_review.html'">查看待複核</button>
 </div>
 </div>
 </div>
@@ -111,7 +111,7 @@
 <td class="py-3"><span class="text-amber-400 font-semibold">85 / 100</span></td>
 <td class="py-3">36 / 40</td>
 <td class="py-3 text-right">
-<button class="text-indigo-400 hover:text-indigo-300 text-xs bg-indigo-500/10 px-3 py-1 rounded border border-indigo-500/20" onclick="location.href='teacher_submissions.html'">查看</button>
+<button class="text-indigo-400 hover:text-indigo-300 text-xs bg-indigo-500/10 px-3 py-1 rounded border border-indigo-500/20" onclick="location.href='teacher_expert_review.html'">查看</button>
 </td>
 </tr>
 </tbody>
@@ -145,3 +145,5 @@
     </script>
 <script>if(ACG.user()?.role!=='teacher')location.replace('Login Interface.html');else {const t=location.hash.slice(1);if(['materials','problems','grades'].includes(t))switchTab(t);window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['materials','problems','grades'].includes(t))switchTab(t)})}</script></body>
 </html>
+
+
