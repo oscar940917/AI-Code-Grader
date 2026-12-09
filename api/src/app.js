@@ -28,7 +28,7 @@ app.use('/frontend', (req, res, next) => {
     if (!req.authed || !req.user) return res.redirect('/frontend/Login%20Interface.html');
     const r = req.user.role;
     const teacher = page.startsWith('teacher_') || page === 'question_create.html';
-    const student = page.startsWith('student_') || ['index.html','exam.html','question.html'].includes(page);
+    const student = page.startsWith('student_') || ['index.html','exam.html','exam_entry.html'].includes(page);
     if ((teacher && r !== 'admin') || (student && r !== 'member') || (page === 'ta_dashboard.html' && r !== 'ta') || (r === 'ta' && !['ta_dashboard.html','profile.html'].includes(page))) return res.status(403).send('Forbidden');
     next();
   });
@@ -110,3 +110,5 @@ export default {
   app,
   begin
 };
+
+
