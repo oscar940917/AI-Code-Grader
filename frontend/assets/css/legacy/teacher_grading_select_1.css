@@ -1,0 +1,19 @@
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+td,th {
+    text-align: left;
+    padding: 12px;
+    border-bottom: 1px solid #334155;
+}
+.scroll {
+    overflow-x: auto;
+}
+button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+a {
+    color: #a5b4fc;
+}

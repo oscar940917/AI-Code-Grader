@@ -1,0 +1,10 @@
+const historyBox = document.createElement('details');
+historyBox.className = 'panel';
+const historyTitle = document.createElement('summary');
+historyTitle.textContent = '本機模擬成績修改紀錄';
+historyBox.append(historyTitle);
+const historyText = document.createElement('pre');
+historyText.style.whiteSpace = 'pre-wrap';
+historyBox.append(historyText);
+document.querySelector('main').append(historyBox);
+historyBox.addEventListener('toggle', () => { historyText.textContent = JSON.stringify(ACG.read('acg_demo_grade_history'), null, 2); });

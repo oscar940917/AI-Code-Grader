@@ -1,0 +1,97 @@
+main.exam-view {
+    max-width: none;
+    margin: 0;
+    padding: 24px;
+    overflow: auto;
+}
+.exam-view h1 {
+    font-size: 24px;
+    margin: 0 0 16px;
+}
+.exam-view h2 {
+    font-size: 18px;
+    margin: 0 0 14px;
+}
+.exam-view .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(140px,1fr));
+    gap: 10px;
+}
+.exam-view .metric {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 9px;
+    padding: 14px;
+}
+.metric strong {
+    display: block;
+    font-size: 26px;
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+}
+.exam-view .tools {
+    display: flex;
+    gap: 12px;
+    align-items: end;
+    flex-wrap: wrap;
+}
+.exam-view .tools>div {
+    flex: 1;
+    min-width: 140px;
+}
+.exam-view .track {
+    height: 12px;
+    background: #334155;
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 6px 0 15px;
+}
+.exam-view .track span {
+    display: block;
+    height: 100%;
+    background: #818cf8;
+    border-radius: 6px;
+}
+.exam-view .spread {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+.exam-view table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.exam-view td,.exam-view th {
+    text-align: left;
+    padding: 12px;
+    border-bottom: 1px solid #334155;
+}
+.exam-view .scroll {
+    overflow: auto;
+}
+.exam-view .muted {
+    color: #94a3b8;
+}
+.exam-view .pending {
+    color: #fbbf24;
+}
+.exam-view .good {
+    color: #4ade80;
+}
+.exam-view .metric small {
+    font-size: 13px;
+}
+html[data-acg-theme=light] .exam-view .metric {
+    background: #fff;
+    color: #1e293b;
+    border-color: #cbd5e1;
+}
+html[data-acg-theme=light] .exam-view .muted,html[data-acg-theme=light] .exam-view small {
+    color: #475569;
+}
+html[data-acg-theme=light] .exam-view .good {
+    color: #15803d;
+}
+html[data-acg-theme=light] .exam-view .pending {
+    color: #a16207;
+}
