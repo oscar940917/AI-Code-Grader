@@ -1,0 +1,50 @@
+#acg-theme-toggle {
+    font: 20px system-ui;
+    cursor: pointer;
+    border: 1px solid #64748b;
+    border-radius: 8px;
+    padding: 5px 12px;
+    background: #334155;
+    color: #fff;
+    margin-left: auto;
+}
+.acg-theme-floating {
+    position: fixed;
+    right: 16px;
+    top: 12px;
+    z-index: 1000;
+}
+html[data-acg-theme=light] {
+    color-scheme: light;
+}
+html[data-acg-theme=light] body {
+    background: #f1f5f9!important;
+    color: #172033!important;
+}
+html[data-acg-theme=light] :is(.acg-top,.acg-side,.acg-menu,.panel,section,form,[class*="bg-slate-900"],[class*="bg-slate-800"],[class*="bg-gray-900"],[class*="bg-gray-800"],[class*="bg-slate-950"],.acg-account-button) {
+    background: #fff!important;
+    color: #172033!important;
+    border-color: #cbd5e1!important;
+}
+html[data-acg-theme=light] :is([class*="bg-slate-700"],[class*="bg-gray-700"],thead) {
+    background: #e2e8f0!important;
+    color: #172033!important;
+}
+html[data-acg-theme=light] :is(.acg-link,[class*="text-slate-"],[class*="text-gray-"],p,small,label) {
+    color: #334155!important;
+}
+html[data-acg-theme=light] :is(.acg-brand,.acg-group,a:not(.btn)) {
+    color: #4338ca!important;
+}
+html[data-acg-theme=light] .acg-active {
+    background: #e0e7ff!important;
+    color: #312e81!important;
+}
+html[data-acg-theme=light] :is(input,textarea,select) {
+    background: #fff!important;
+    color: #172033!important;
+    border-color: #94a3b8!important;
+}
+html[data-acg-theme=light] .acg-teacher-shell .acg-collapsible-layout>.acg-side {
+    background: #fff!important;
+}
