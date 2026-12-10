@@ -1,147 +1,429 @@
-// 正式 API 尚未定義。與組員確認契約後才改成 false 並填入 URL。
-const DEMO = true;
-const API = { read: '', update: '' };
-const sample = { question_id: 1, title: '兩數相加', rules: [{ id: 'r1', name: '輸入處理', description: '正確讀取兩個整數。', max: 20 }, { id: 'r2', name: '程式邏輯', description: '正確計算兩數總和。', max: 40 }, { id: 'r3', name: '輸出格式', description: '正確輸出結果與換行。', max: 20 }, { id: 'r4', name: '程式品質', description: '程式結構清楚、可編譯。', max: 20 }], students: [{ id: 1, number: '41100001', name: '測試學生 A', scores: { r1: 20, r2: 35, r3: 15, r4: 20 } }, { id: 2, number: '41100002', name: '測試學生 B', scores: { r1: 15, r2: 30, r3: 20, r4: 15 } }, { id: 3, number: '41100003', name: '測試學生 C', scores: { r1: 20, r2: 40, r3: 20, r4: 20 } }] };
+// /teacher/grade/manage - real database CRUD connected to /api/v1/grades, /questions, /users/students
+if (ACG.user()?.role !== 'teacher') {
+    location.replace('/login');
+}
+
 const $ = id => document.getElementById(id);
-let data, baseline, draft, editing = new Set(), busy = false;
-const clone = x => JSON.parse(JSON.stringify(x));
-const el = (tag, text) => { const n = document.createElement(tag); if (text !== undefined)
-    n.textContent = text; return n; };
-function valid(v, r) { return String(v).trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= r.max; }
-function changed(s, r) { return !valid(draft[s.id][r.id], r) || Number(draft[s.id][r.id]) !== Number(baseline[s.id][r.id]); }
-function total(s) { return data.rules.every(r => valid(draft[s.id][r.id], r)) ? Math.round(data.rules.reduce((a, r) => a + Number(draft[s.id][r.id]), 0) * 100) / 100 : '—'; }
-function analyzeClass() { updateGPTState(); const grid = $('analysis-grid'); grid.replaceChildren(); const stats = data.rules.map((r, i) => { const values = data.students.filter(s => valid(draft[s.id][r.id], r)).map(s => Number(draft[s.id][r.id])); return { r, i, n: values.length, rate: values.length && r.max > 0 ? values.reduce((a, b) => a + b, 0) / (values.length * r.max) * 100 : null, low: r.max > 0 ? values.filter(v => v / r.max < .7).length : 0 }; }); const ranked = stats.filter(x => x.rate !== null).sort((a, b) => a.rate - b.rate); $('analysis-status').textContent = `全班 ${data.students.length} 人｜${updates().length ? '含尚未儲存的修改' : '已儲存分數'}｜低於 70% 優先加強，70–85% 未滿建議複習`; for (const x of stats) {
-    const card = el('div');
-    card.className = 'analysis-item' + (x.rate !== null && x.rate < 70 ? ' weak' : '');
-    card.append(el('small', `評分標準 ${x.i + 1} · ${x.r.name}`), el('strong', x.rate === null ? '無有效資料' : x.rate.toFixed(1) + '%'));
-    const track = el('div');
-    track.className = 'track';
-    const bar = el('span');
-    bar.style.width = (x.rate ?? 0) + '%';
-    track.append(bar);
-    card.append(track, el('p', x.r.description), el('p', `${x.n}/${data.students.length} 人有效｜${x.low} 人低於 70%`));
-    grid.append(card);
-} const weak = ranked.filter(x => x.rate < 85); $('analysis-summary').textContent = !ranked.length ? '尚無有效分數，無法判斷。' : `本題最低得分率：${ranked[0].r.name}（${ranked[0].rate.toFixed(1)}%）。\n` + (weak.length ? weak.map(x => `${x.rate < 70 ? '優先加強' : '建議複習'}：${x.r.name}。重新講解「${x.r.description}」，並安排相應練習。`).join('\n') : '各項平均得分率均達 85%，暫未發現明顯共同弱點。') + '\n此為分數統計推估，不能單憑分數確定學生不會的觀念。'; }
-function updates() { return data.students.flatMap(s => { const scores = data.rules.filter(r => changed(s, r)).map(r => ({ rule_id: r.id, score: Number(draft[s.id][r.id]) })); return scores.length ? [{ user_id: s.id, scores }] : []; }); }
-function refresh() { const u = updates(); const invalid = data.students.some(s => data.rules.some(r => !valid(draft[s.id][r.id], r))); $('changes').textContent = `${u.length} 位學生有變更，共 ${u.reduce((a, s) => a + s.scores.length, 0)} 個欄位`; $('save').disabled = busy || invalid || !u.length; $('reset').disabled = busy || !u.length; analyzeClass(); }
-function render() { const h = el('tr'); ['編號', '學號', '姓名'].forEach(t => h.append(el('th', t))); data.rules.forEach((r, i) => { const th = el('th'); const tip = el('span', `評分標準 ${i + 1}（${r.max} 分）`); tip.className = 'rubric-tip'; tip.tabIndex = 0; tip.title = r.name + '：' + r.description; tip.setAttribute('aria-label', tip.textContent + '：' + tip.title); th.append(tip); h.append(th); }); h.append(el('th', '總成績'), el('th', '操作')); $('head').replaceChildren(h); $('body').replaceChildren(); const query = $('search').value.trim().toLowerCase(); data.students.forEach((s, i) => { if (!`${s.number} ${s.name}`.toLowerCase().includes(query))
-    return; const tr = el('tr'); [i + 1, s.number, s.name].forEach(t => tr.append(el('td', t))); const sum = el('td', total(s)); sum.className = 'total'; data.rules.forEach(r => { const td = el('td'), inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.className = 'score'; inp.value = draft[s.id][r.id]; inp.readOnly = !editing.has(s.id) || busy; inp.setAttribute('aria-label', `${s.name} ${r.name}`); function style() { inp.classList.toggle('changed', changed(s, r)); inp.classList.toggle('invalid', !valid(inp.value, r)); inp.setAttribute('aria-invalid', String(!valid(inp.value, r))); } style(); inp.addEventListener('input', () => { draft[s.id][r.id] = inp.value; style(); sum.textContent = total(s); refresh(); }); td.append(inp); tr.append(td); }); const td = el('td'), b = el('button', editing.has(s.id) ? '完成編輯' : '編輯'); b.className = 'secondary'; b.disabled = busy; b.onclick = () => { if (editing.has(s.id)) {
-    if (data.rules.some(r => !valid(draft[s.id][r.id], r))) {
-        $('status').textContent = '請先修正超出範圍或空白的分數。';
+let grades = [];
+let questions = [];
+let students = [];
+const editingRows = new Map(); // grade.uuid -> { score, comment }
+const expandedCodes = new Set(); // grade.uuid currently expanded in accordion
+const submissionCache = new Map(); // grade.uuid -> { loading, has_submission, data, error }
+let busy = false;
+
+function setStatus(msg, isError = false) {
+    const el = $('status');
+    el.textContent = msg || '';
+    el.style.color = isError ? '#f87171' : '#34d399';
+}
+
+function el(tag, text, cls) {
+    const node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (cls) node.className = cls;
+    return node;
+}
+
+function formatTime(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    return Number.isNaN(d.getTime()) ? String(ts) : d.toLocaleString('zh-TW');
+}
+
+function getFilteredGrades() {
+    const q = $('search').value.trim().toLowerCase();
+    if (!q) return grades;
+    return grades.filter(g =>
+        [g.username, g.question_title, g.comment, g.uuid]
+            .join(' ')
+            .toLowerCase()
+            .includes(q)
+    );
+}
+
+// render summary cards from the currently loaded real DB grades
+function renderStats(list) {
+    const grid = $('analysis-grid');
+    grid.replaceChildren();
+
+    const scores = list.map(g => Number(g.score)).filter(Number.isFinite);
+    const totalCount = scores.length;
+    const avg = totalCount ? (scores.reduce((a, b) => a + b, 0) / totalCount).toFixed(2) : '—';
+    const maxScore = totalCount ? Math.max(...scores) : '—';
+    const minScore = totalCount ? Math.min(...scores) : '—';
+    const passCount = scores.filter(s => s >= 60).length;
+    const passRate = totalCount ? ((passCount / totalCount) * 100).toFixed(1) + '%' : '—';
+
+    const metrics = [
+        ['成績筆數', `${totalCount} 筆`],
+        ['平均分數', avg],
+        ['最高 / 最低', totalCount ? `${maxScore} / ${minScore}` : '—'],
+        ['及格率（≥ 60）', passRate],
+    ];
+
+    for (const [label, val] of metrics) {
+        const card = el('div', '', 'analysis-item');
+        card.append(el('small', label), el('strong', val));
+        grid.append(card);
+    }
+}
+
+function renderTable() {
+    const list = getFilteredGrades();
+    const tbody = $('body');
+    tbody.replaceChildren();
+    $('count').textContent = `顯示 ${list.length} / 共 ${grades.length} 筆成績`;
+    renderStats(list);
+
+    if (!list.length) {
+        const tr = el('tr');
+        const td = el('td', '目前沒有符合條件的成績紀錄');
+        td.colSpan = 7;
+        tr.append(td);
+        tbody.append(tr);
         return;
     }
-    editing.delete(s.id);
-}
-else
-    editing.add(s.id); render(); }; td.append(b); tr.append(sum, td); $('body').append(tr); }); $('count').textContent = `共 ${data.students.length} 位學生`; refresh(); }
-async function init() { try {
-    if (DEMO) {
-        data = clone(sample);
-        try {
-            const saved = JSON.parse(localStorage.getItem('acg_grade_management_demo_v1'));
-            if (saved?.question_id === data.question_id)
-                data = saved;
+
+    list.forEach((g, idx) => {
+        const tr = el('tr');
+        const isEditing = editingRows.has(g.uuid);
+        const isCodeOpen = expandedCodes.has(g.uuid);
+        const draft = editingRows.get(g.uuid) || { score: String(g.score), comment: g.comment || '' };
+
+        tr.append(el('td', idx + 1));
+
+        // username cell with compact circular code viewer toggle button
+        const userTd = el('td');
+        const userWrap = el('div', '', 'user-cell');
+        userWrap.append(el('span', g.username || g.user_uuid));
+
+        const codeBtn = document.createElement('button');
+        codeBtn.type = 'button';
+        codeBtn.className = 'code-toggle-btn' + (isCodeOpen ? ' is-open' : '');
+        codeBtn.textContent = '</>';
+        codeBtn.title = isCodeOpen ? '收合提交程式碼' : '檢視提交程式碼';
+        codeBtn.setAttribute('aria-label', `${g.username} 提交程式碼`);
+        codeBtn.setAttribute('aria-expanded', String(isCodeOpen));
+        codeBtn.onclick = () => toggleCodeAccordion(g.uuid);
+        userWrap.append(codeBtn);
+        userTd.append(userWrap);
+        tr.append(userTd);
+
+        tr.append(el('td', g.question_title || g.question_uuid));
+
+        // score cell
+        const scoreTd = el('td');
+        const scoreInput = document.createElement('input');
+        scoreInput.type = 'number';
+        scoreInput.min = '0';
+        scoreInput.step = '1';
+        scoreInput.className = 'score' + (isEditing ? ' changed' : '');
+        scoreInput.value = draft.score;
+        scoreInput.readOnly = !isEditing || busy;
+        scoreInput.setAttribute('aria-label', `${g.username} 分數`);
+        scoreInput.oninput = () => {
+            if (editingRows.has(g.uuid)) {
+                editingRows.get(g.uuid).score = scoreInput.value;
+            }
+        };
+        scoreTd.append(scoreInput);
+        tr.append(scoreTd);
+
+        // comment cell
+        const commentTd = el('td');
+        const commentInput = document.createElement('input');
+        commentInput.type = 'text';
+        commentInput.maxLength = 2000;
+        commentInput.className = 'comment-input' + (isEditing ? ' changed' : '');
+        commentInput.value = draft.comment;
+        commentInput.placeholder = isEditing ? '輸入評語...' : '—';
+        commentInput.readOnly = !isEditing || busy;
+        commentInput.setAttribute('aria-label', `${g.username} 評語`);
+        commentInput.oninput = () => {
+            if (editingRows.has(g.uuid)) {
+                editingRows.get(g.uuid).comment = commentInput.value;
+            }
+        };
+        commentTd.append(commentInput);
+        tr.append(commentTd);
+
+        tr.append(el('td', formatTime(g.updated_at || g.created_at)));
+
+        // actions cell (Edit / Save / Cancel + Delete)
+        const actionTd = el('td');
+        const group = el('div', '', 'action-group');
+
+        if (isEditing) {
+            const saveBtn = el('button', '儲存');
+            saveBtn.type = 'button';
+            saveBtn.disabled = busy;
+            saveBtn.onclick = () => saveGradeRow(g.uuid);
+
+            const cancelBtn = el('button', '取消', 'secondary');
+            cancelBtn.type = 'button';
+            cancelBtn.disabled = busy;
+            cancelBtn.onclick = () => {
+                editingRows.delete(g.uuid);
+                renderTable();
+            };
+            group.append(saveBtn, cancelBtn);
+        } else {
+            const editBtn = el('button', '編輯', 'secondary');
+            editBtn.type = 'button';
+            editBtn.disabled = busy;
+            editBtn.onclick = () => {
+                editingRows.set(g.uuid, { score: String(g.score), comment: g.comment || '' });
+                renderTable();
+            };
+
+            const delBtn = el('button', '刪除', 'danger');
+            delBtn.type = 'button';
+            delBtn.disabled = busy;
+            delBtn.onclick = () => deleteGradeRow(g);
+
+            group.append(editBtn, delBtn);
         }
-        catch { }
-    }
-    else {
-        if (!API.read || !API.update)
-            throw Error('尚未設定正式 API');
-        const res = await fetch(API.read, { credentials: 'include' });
-        if (!res.ok)
-            throw Error('讀取失敗 ' + res.status);
-        data = await res.json();
-    }
-    baseline = Object.fromEntries(data.students.map(s => [s.id, clone(s.scores)]));
-    draft = clone(baseline);
-    $('question').textContent = data.title;
-    $('mode').textContent = DEMO ? '模擬模式：送出只儲存於本機，不會呼叫伺服器。' : '正式 API 模式';
-    render();
+
+        actionTd.append(group);
+        tr.append(actionTd);
+        tbody.append(tr);
+
+        // inline expandable accordion row directly below this grade row
+        const accTr = el('tr', '', 'code-accordion-row');
+        const accTd = el('td');
+        accTd.colSpan = 7;
+        const accBox = el('div', '', 'code-accordion-box' + (isCodeOpen ? ' is-open' : ''));
+
+        if (isCodeOpen) {
+            const cached = submissionCache.get(g.uuid);
+            if (!cached || cached.loading) {
+                accBox.append(el('p', '正在載入提交程式碼...', 'code-empty'));
+            } else if (cached.error) {
+                accBox.append(el('p', '程式碼載入失敗：' + cached.error, 'code-empty'));
+            } else if (!cached.has_submission || !cached.data) {
+                accBox.append(el('p', '無程式提交紀錄', 'code-empty'));
+            } else {
+                const meta = el('div', '', 'code-accordion-meta');
+                meta.append(
+                    el('span', `語言：${cached.data.language || 'C/C++'} · 提交 UUID：${cached.data.submission_uuid}`),
+                    el('span', `提交時間：${formatTime(cached.data.created_at)}`)
+                );
+                const pre = el('pre', cached.data.code, 'code-viewer');
+                accBox.append(meta, pre);
+            }
+        }
+
+        accTd.append(accBox);
+        accTr.append(accTd);
+        tbody.append(accTr);
+    });
 }
-catch (e) {
-    $('status').textContent = e.message;
-    $('save').disabled = true;
-    $('reset').disabled = true;
-} }
-$('export').onclick = () => { if (!data)
-    return; if (updates().length) {
-    alert('請先儲存或取消修改再匯出');
-    return;
-} if (!window.XLSX) {
-    alert('Excel 元件載入失敗，請確認網路');
-    return;
-} const rows = [['編號', '學號', '姓名', ...data.rules.map((r, i) => '評分標準 ' + (i + 1)), '總成績'], ...data.students.map((s, i) => [i + 1, String(s.number), s.name, ...data.rules.map(r => Number(s.scores[r.id])), data.rules.reduce((a, r) => a + Number(s.scores[r.id]), 0)])]; const w = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet(rows), '學生成績'); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet([['評分標準', '名稱', '詳細條件', '滿分'], ...data.rules.map((r, i) => [i + 1, r.name, r.description, r.max])]), '評分規準'); XLSX.writeFile(w, '模擬學生成績.xlsx'); };
-$('search').oninput = () => { if (data)
-    render(); };
-$('reset').onclick = () => { if (busy || !confirm('取消所有尚未送出的修改？'))
-    return; draft = clone(baseline); editing.clear(); $('status').textContent = '已取消變更'; render(); };
-$('save').onclick = async () => { if (busy || !data || data.students.some(s => data.rules.some(r => !valid(draft[s.id][r.id], r))))
-    return; const payload = { question_id: data.question_id, changes: updates() }; if (!payload.changes.length || !confirm(`確認送出 ${payload.changes.length} 位學生的成績變更？`))
-    return; busy = true; render(); try {
-    if (DEMO) {
-        const next = clone(data);
-        next.students.forEach(s => s.scores = Object.fromEntries(data.rules.map(r => [r.id, Number(draft[s.id][r.id])])));
-        localStorage.setItem('acg_grade_management_demo_v1', JSON.stringify(next));
-        ACG.write('acg_demo_grade_history', [...ACG.read('acg_demo_grade_history'), { time: new Date().toISOString(), actor: ACG.user()?.id, changes: payload.changes.map(c => ({ ...c, scores: c.scores.map(x => ({ ...x, previous: baseline[c.user_id][x.rule_id] })) })) }].slice(-100));
-        data = next;
-        console.log('DEMO payload', payload);
-    }
-    else {
-        const res = await fetch(API.update, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        if (!res.ok)
-            throw Error('儲存失敗 ' + res.status);
-        const result = await res.json();
-        if (result.success !== true)
-            throw Error('伺服器未確認儲存成功');
-    }
-    baseline = clone(draft);
-    editing.clear();
-    $('status').textContent = DEMO ? '已儲存本機模擬成績，未發送網路請求。' : '伺服器已確認儲存成功。';
-}
-catch (e) {
-    $('status').textContent = e.message + '，修改內容已保留。';
-}
-finally {
-    busy = false;
-    render();
-} };
-window.addEventListener('beforeunload', e => { if (data && updates().length) {
-    e.preventDefault();
-    e.returnValue = '';
-} });
-let gptBusy = false, lastSignature = null;
-function gptPayload() { return { problem_title: data.title, student_count: data.students.length, statistics: data.rules.map(r => { const values = data.students.filter(s => valid(draft[s.id][r.id], r)).map(s => Number(draft[s.id][r.id])); return { name: r.name, description: r.description, max_score: r.max, valid_count: values.length, low_count: values.filter(v => v / r.max < .7).length, average_rate: values.length ? values.reduce((a, b) => a + b, 0) / (values.length * r.max) * 100 : null }; }) }; }
-function updateGPTState() { const ready = data && data.students.length && data.rules.length && data.rules.every(r => r.max > 0) && data.students.every(s => data.rules.every(r => valid(draft[s.id][r.id], r))); $('gpt-analysis').disabled = !ready || gptBusy || busy; if (lastSignature && JSON.stringify(gptPayload()) !== lastSignature) {
-    $('gpt-result').replaceChildren();
-    $('gpt-status').textContent = '分數已變更，請重新分析。';
-    lastSignature = null;
-} }
-$('gpt-analysis').onclick = async () => { if ($('gpt-analysis').disabled)
-    return; const payload = gptPayload(), signature = JSON.stringify(payload); gptBusy = true; updateGPTState(); $('gpt-result').replaceChildren(); $('gpt-status').textContent = 'GPT 分析中…'; try {
-    const res = await fetch('http://127.0.0.1:8000/api/grading/class-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: signature, signal: AbortSignal.timeout(65000) });
-    const result = await res.json();
-    if (!res.ok)
-        throw Error(typeof result.detail === 'string' ? result.detail : '分析失敗 HTTP ' + res.status);
-    if (JSON.stringify(gptPayload()) !== signature) {
-        $('gpt-status').textContent = '分析期間分數已變更，請重新分析。';
+
+// toggle inline code viewer accordion & fetch latest submitted code on demand
+async function toggleCodeAccordion(gradeUuid) {
+    if (expandedCodes.has(gradeUuid)) {
+        expandedCodes.delete(gradeUuid);
+        renderTable();
         return;
     }
-    for (const [key, label] of [['summary', '整體診斷'], ['weaknesses', '共同弱點與可能原因'], ['recommendations', '教學建議'], ['limitations', '分析限制']]) {
-        if (typeof result[key] !== 'string')
-            throw Error('回傳格式錯誤');
-        $('gpt-result').append(el('h4', label), el('p', result[key]));
+
+    expandedCodes.add(gradeUuid);
+    if (!submissionCache.has(gradeUuid)) {
+        submissionCache.set(gradeUuid, { loading: true });
+        renderTable();
+        try {
+            const res = await Portal.request('/grades/' + encodeURIComponent(gradeUuid) + '/submission');
+            submissionCache.set(gradeUuid, {
+                loading: false,
+                has_submission: !!res.has_submission,
+                data: res.data || null,
+                error: null,
+            });
+        } catch (err) {
+            submissionCache.set(gradeUuid, {
+                loading: false,
+                has_submission: false,
+                data: null,
+                error: err.message || '無法讀取程式碼',
+            });
+        }
     }
-    lastSignature = signature;
-    $('gpt-status').textContent = 'GPT 分析完成（測試成績）';
+    renderTable();
 }
-catch (e) {
-    $('gpt-result').replaceChildren();
-    $('gpt-status').textContent = '分析失敗：' + e.message;
+
+async function loadGrades() {
+    const questionUuid = $('filterQuestion').value;
+    const query = questionUuid ? '?question_uuid=' + encodeURIComponent(questionUuid) : '';
+    const res = await Portal.request('/grades' + query);
+    grades = res.data || [];
+    editingRows.clear();
+    expandedCodes.clear();
+    submissionCache.clear();
+    renderTable();
 }
-finally {
-    gptBusy = false;
-    updateGPTState();
-} };
-$('save').disabled = true;
-$('reset').disabled = true;
-init();
+
+async function loadOptionsAndGrades() {
+    busy = true;
+    setStatus('正在從資料庫載入成績與選項...');
+    try {
+        const [qRes, sRes] = await Promise.all([
+            Portal.request('/questions'),
+            Portal.request('/users/students'),
+        ]);
+        questions = qRes.data || [];
+        students = sRes.data || [];
+
+        const filterSelect = $('filterQuestion');
+        const prevFilter = filterSelect.value;
+        filterSelect.replaceChildren(new Option('全部題目', ''));
+        $('newQuestion').replaceChildren(new Option('請選擇題目', ''));
+        for (const q of questions) {
+            filterSelect.add(new Option(q.title, q.uuid));
+            $('newQuestion').add(new Option(q.title, q.uuid));
+        }
+        if (questions.some(q => q.uuid === prevFilter)) {
+            filterSelect.value = prevFilter;
+        }
+
+        $('newStudent').replaceChildren(new Option('請選擇學生', ''));
+        for (const s of students) {
+            $('newStudent').add(new Option(`${s.username} (${s.email})`, s.uuid));
+        }
+
+        await loadGrades();
+        setStatus('已同步最新資料庫成績（' + new Date().toLocaleTimeString('zh-TW') + '）');
+    } catch (e) {
+        setStatus('載入失敗：' + e.message, true);
+    } finally {
+        busy = false;
+        renderTable();
+    }
+}
+
+// Create (POST /api/v1/grades)
+$('createForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+
+    const user_uuid = $('newStudent').value;
+    const question_uuid = $('newQuestion').value;
+    const score = Number($('newScore').value);
+    const comment = $('newComment').value.trim();
+
+    if (!ACG.isUUID(user_uuid) || !ACG.isUUID(question_uuid)) {
+        return setStatus('請選擇有效的學生與題目', true);
+    }
+    if (!Number.isInteger(score) || score < 0) {
+        return setStatus('分數必須為大於或等於 0 的整數', true);
+    }
+
+    busy = true;
+    $('createBtn').disabled = true;
+    try {
+        await Portal.request('/grades', 'POST', {
+            user_uuid,
+            question_uuid,
+            score,
+            comment,
+        });
+        $('newScore').value = '';
+        $('newComment').value = '';
+        await loadGrades();
+        setStatus('成績新增成功');
+    } catch (err) {
+        setStatus('新增失敗：' + err.message, true);
+    } finally {
+        busy = false;
+        $('createBtn').disabled = false;
+        renderTable();
+    }
+};
+
+// Update (PATCH /api/v1/grades/:uuid)
+async function saveGradeRow(gradeUuid) {
+    const draft = editingRows.get(gradeUuid);
+    if (!draft || busy) return;
+
+    const score = Number(draft.score);
+    if (draft.score === '' || !Number.isInteger(score) || score < 0) {
+        return setStatus('分數必須為大於或等於 0 的整數', true);
+    }
+
+    busy = true;
+    renderTable();
+    try {
+        const res = await Portal.request('/grades/' + encodeURIComponent(gradeUuid), 'PATCH', {
+            score,
+            comment: draft.comment,
+        });
+        const idx = grades.findIndex(g => g.uuid === gradeUuid);
+        if (idx >= 0 && res.data) {
+            grades[idx] = res.data;
+        }
+        editingRows.delete(gradeUuid);
+        setStatus('成績與評語已更新');
+    } catch (err) {
+        setStatus('更新失敗：' + err.message, true);
+    } finally {
+        busy = false;
+        renderTable();
+    }
+}
+
+// Delete (DELETE /api/v1/grades/:uuid)
+async function deleteGradeRow(grade) {
+    if (busy) return;
+    if (!confirm(`確定要刪除 ${grade.username} 在「${grade.question_title}」的成績紀錄嗎？`)) {
+        return;
+    }
+
+    busy = true;
+    renderTable();
+    try {
+        await Portal.request('/grades/' + encodeURIComponent(grade.uuid), 'DELETE');
+        grades = grades.filter(g => g.uuid !== grade.uuid);
+        editingRows.delete(grade.uuid);
+        setStatus('已刪除該筆成績紀錄');
+    } catch (err) {
+        setStatus('刪除失敗：' + err.message, true);
+    } finally {
+        busy = false;
+        renderTable();
+    }
+}
+
+// Export currently visible DB grades to Excel
+$('export').onclick = () => {
+    const list = getFilteredGrades();
+    if (!list.length) return alert('目前沒有可匯出的成績');
+    if (!window.XLSX) return alert('Excel 元件載入失敗，請確認網路');
+
+    const rows = [
+        ['成績 UUID', '學生帳號', '題目名稱', '分數', '評語', '更新時間'],
+        ...list.map(g => [
+            g.uuid,
+            g.username,
+            g.question_title,
+            g.score,
+            g.comment || '',
+            formatTime(g.updated_at || g.created_at),
+        ]),
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '學生成績');
+    XLSX.writeFile(wb, '學生成績紀錄.xlsx');
+};
+
+$('filterQuestion').onchange = async () => {
+    try {
+        await loadGrades();
+        setStatus('已依題目篩選成績');
+    } catch (e) {
+        setStatus('篩選失敗：' + e.message, true);
+    }
+};
+$('search').oninput = renderTable;
+$('refresh').onclick = loadOptionsAndGrades;
+
+loadOptionsAndGrades();

@@ -128,6 +128,18 @@ export function cleanCPP(rawCPP) {
   }).trim();
 };
 
+// standard RFC 4122 UUID format check for API route params
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * isValidUUID
+ * @param {any} value candidate string
+ * @returns {boolean}
+ */
+export function isValidUUID(value) {
+  return typeof value === 'string' && UUID_REGEX.test(value);
+};
+
 export default {
   // Time | Date
   getT_YYYYMMDD_hhmmss_mls,
@@ -140,4 +152,5 @@ export default {
   getFilename,
   cleanSQL,
   cleanCPP,
+  isValidUUID,
 };

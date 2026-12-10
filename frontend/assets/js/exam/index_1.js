@@ -1,8 +1,8 @@
 // 宣告全域變數來儲存編輯器實例
 let editor;
-const exam = JSON.parse(sessionStorage.getItem("acg_live_exam") || "null")?.id === new URLSearchParams(location.search).get("exam") ? JSON.parse(sessionStorage.getItem("acg_live_exam")) : null;
+const exam = JSON.parse(sessionStorage.getItem("acg_live_exam") || "null")?.uuid === new URLSearchParams(location.search).get("exam") ? JSON.parse(sessionStorage.getItem("acg_live_exam")) : null;
 let qi = 0;
-const drafts = ACG.user() && exam ? ACG.read("acg_draft:" + JSON.stringify([ACG.user().id, exam.id]), {}) : {};
+const drafts = ACG.user() && exam ? ACG.read("acg_draft:" + JSON.stringify([ACG.user().uuid, exam.uuid]), {}) : {};
 // 設定 Monaco Editor 的 CDN 路徑
 require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.43.0/min/vs' } });
 // 載入編輯器核心並初始化

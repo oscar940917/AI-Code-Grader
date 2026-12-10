@@ -82,3 +82,102 @@ textarea.code {
     font: 15px monospace;
     min-height: 340px;
 }
+
+/* /questions full-width main view & on-demand picker drawer */
+.q-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+.q-header h1 {
+    margin: 0;
+}
+.q-meta {
+    font-size: 14px;
+    margin: 6px 0 14px;
+}
+.q-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.65);
+    z-index: 90;
+}
+.q-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(440px, 92vw);
+    background: #1e293b;
+    border-left: 1px solid #334155;
+    padding: 20px;
+    overflow-y: auto;
+    z-index: 100;
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+}
+.q-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.q-drawer-head h2 {
+    margin: 0;
+}
+.q-drawer-close {
+    background: #334155;
+    padding: 6px 12px;
+}
+.q-pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 14px 0;
+}
+.q-pick-item {
+    width: 100%;
+    text-align: left;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px;
+    color: #e2e8f0;
+    cursor: pointer;
+    margin: 0;
+}
+.q-pick-item:hover {
+    border-color: #6366f1;
+    background: #172554;
+}
+.q-pick-item.is-active {
+    border-color: #818cf8;
+    background: #1e1b4b;
+}
+.q-pick-item small {
+    display: block;
+    margin-top: 4px;
+}
+.q-drawer-divider {
+    border: 0;
+    border-top: 1px solid #334155;
+    margin: 18px 0;
+}
+[data-acg-theme="light"] .q-drawer {
+    background: #ffffff;
+    border-left-color: #cbd5e1;
+    color: #0f172a;
+}
+[data-acg-theme="light"] .q-pick-item {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+[data-acg-theme="light"] .q-pick-item:hover,
+[data-acg-theme="light"] .q-pick-item.is-active {
+    background: #eef2ff;
+    border-color: #4f46e5;
+}

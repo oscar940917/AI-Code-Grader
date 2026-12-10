@@ -1,1 +1,0 @@
-INSERT INTO roles (name) VALUES ('ta') ON DUPLICATE KEY UPDATE name=VALUES(name);

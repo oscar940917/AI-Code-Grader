@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>AI 評斷 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/css/teacher/teacher_ai_review_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="teacher">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <p class="text-blue-300 text-sm mb-1">雙 AI 逐條評分檢視與手動重評（錯誤隔離）</p>
+          <h1 class="text-3xl font-bold">AI 評斷</h1>
+        </div>
+        <div class="ai-header-actions">
+          <button type="button" id="refreshBtn" class="ai-btn-neutral">重新整理</button>
+          <button type="button" id="retryFailedBtn" class="ai-btn-warning">僅重試失敗項目</button>
+          <button type="button" id="batchGradeBtn" class="ai-btn-primary">批次 AI 評斷</button>
+        </div>
+      </div>
+
+      <!-- Filter toolbar -->
+      <section class="panel">
+        <div class="filter-grid">
+          <div>
+            <label for="examSelect">選擇測驗</label>
+            <select id="examSelect">
+              <option value="">載入測驗清單中...</option>
+            </select>
+          </div>
+          <div>
+            <label for="statusFilter">篩選狀態</label>
+            <select id="statusFilter">
+              <option value="">全部狀態</option>
+              <option value="confirmed">已確認</option>
+              <option value="review">待專家複核</option>
+              <option value="failed">評分失敗</option>
+              <option value="grading">評分中 / 排隊中</option>
+              <option value="draft">作答中</option>
+            </select>
+          </div>
+          <div>
+            <label for="studentFilter">搜尋學生</label>
+            <input id="studentFilter" placeholder="輸入學生帳號關鍵字"/>
+          </div>
+        </div>
+        <div id="examMetaBar" class="exam-meta-bar"></div>
+      </section>
+
+      <!-- KPI summary cards -->
+      <div id="kpiGrid" class="kpi-grid">
+        <div class="kpi-card"><span>總繳交數</span><strong id="kpiTotal">0</strong></div>
+        <div class="kpi-card"><span>已確認</span><strong id="kpiConfirmed" class="text-emerald-300">0</strong></div>
+        <div class="kpi-card"><span>待專家複核</span><strong id="kpiReview" class="text-amber-300">0</strong></div>
+        <div class="kpi-card"><span>評分失敗</span><strong id="kpiFailed" class="text-red-300">0</strong></div>
+      </div>
+
+      <!-- Live status message -->
+      <p id="statusMsg" class="status-banner" role="status" aria-live="polite"></p>
+
+      <!-- Attempts list -->
+      <section id="attemptsList" class="attempts-list"></section>
+    </main>
+  </div>
+  <script src="/assets/js/teacher/teacher_ai_review_1.js"></script>
+</body>
+</html>

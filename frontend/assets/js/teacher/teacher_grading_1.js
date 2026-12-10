@@ -149,7 +149,7 @@ async function mockGemini() { if (!selectedQuestion)
     return alert('尚未載入提交'); gemini = null; resetFinal(); const box = document.getElementById('geminiResults'); box.textContent = 'Gemini 評分中...'; document.getElementById('geminiTotal').textContent = '--'; try {
     const rules = validRules();
     const key = JSON.stringify(rules);
-    const { data } = await Portal.request('/submissions/' + selectedSubmission.id + '/gemini', 'POST', {});
+    const { data } = await Portal.request('/submissions/' + encodeURIComponent(selectedSubmission.uuid) + '/gemini', 'POST', {});
     if (key !== JSON.stringify(readRules()))
         throw Error('規準已變更');
     if (!Array.isArray(data.breakdown) || data.breakdown.length !== rules.length)

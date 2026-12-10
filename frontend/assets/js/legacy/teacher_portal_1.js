@@ -1,1 +1,1 @@
-location.replace('teacher_dashboard.html');
+location.replace('/teacher/dashboard');

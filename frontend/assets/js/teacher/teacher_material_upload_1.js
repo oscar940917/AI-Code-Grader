@@ -1,5 +1,5 @@
 (() => { if (ACG.user()?.role !== 'teacher') {
-    location.replace('Login Interface.html');
+    location.replace('/login');
     return;
 } const $ = id => document.getElementById(id); let files = [], busy = false; function draw() { $('queue').replaceChildren(); for (const f of files) {
     const li = document.createElement('li');
@@ -22,4 +22,4 @@
         messages.push(f.name + '：' + e.message);
     }
 } files = failed; busy = false; $('files').disabled = false; $('files').value = ''; draw(); $('status').textContent = messages.join('\n'); if (!failed.length)
-    location.href = 'teacher_dashboard.html#materials'; }; })();
+    location.href = '/teacher/dashboard#materials'; }; })();

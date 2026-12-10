@@ -6,7 +6,7 @@ import { z } from "zod";
 // import jwt from 'jsonwebtoken';
 
 import CONFIG from "../../../../config.js";
-import { getT_YYYYMMDD_hhmmss_mls } from "../../../utils.js";
+import { getT_YYYYMMDD_hhmmss_mls, isValidUUID } from "../../../utils.js";
 import Users from "../../../users.js";
 import { auth } from "../../../auth.js";
 import { grade_codes } from "../../../grade_codes.js";
@@ -17,14 +17,14 @@ const body_jobs_schema = z.discriminatedUnion("type", [
   // Compile The Code
   z.object({
     type: z.literal("COMPILE_CODE"),
-    question_id: z.number(),
+    question_uuid: z.string().uuid("question_uuid must be a valid UUID"),
   }),
   // Grade codes
   z.object({
     type: z.literal("GRADE_CODES"),
-    question_id: z.number(),
+    question_uuid: z.string().uuid("question_uuid must be a valid UUID"),
   }),
-]); // id, handler_id/user_id, status, created_at, updated_at
+]); // uuid, handler_uuid, status, created_at, updated_at
 
 // WARNING: this will disappear once program down
 // const fk_db = {};
@@ -46,20 +46,39 @@ const jobHandlers = {
 async function job_create(req, res) {
   try {
     const data = body_jobs_schema.parse(req.body);
-    if(data.type === "GRADE_CODES" && req.user.role !== "admin") return res.status(403).json({message:"Forbidden"});
+    // only admin can trigger batch AI grading jobs
+    if (data.type === "GRADE_CODES" && req.user.role !== Users.Roles.Admin) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden",
+      });
+    }
+
+    // translate external question_uuid into internal question_id before creating the job
+    const [qRows] = await DB.query(DB.STMT.questions.resolve_id_by_uuid, [
+      data.question_uuid,
+    ]);
+    if (!qRows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Question not found",
+      });
+    }
+    const questionId = qRows[0].id;
+
     // UUID
     const uuid = crypto.randomUUID();
-    const handler_id = req.user.user_id;
+    const handler_id = req.user._id;
 
-    const [result] = await DB.query(DB.STMT.jobs.create, [
+    await DB.query(DB.STMT.jobs.create, [
       uuid,
       handler_id,
       data.type,
     ]);
 
-    // call handler
+    // call handler with internal questionId
     const handler = jobHandlers[data.type];
-    await handler(uuid, data.question_id);
+    await handler(uuid, questionId);
 
     res.status(202).location(`/api/v1/jobs/${uuid}`).json({
       uuid,
@@ -70,19 +89,29 @@ async function job_create(req, res) {
       return res.status(400).json({
         success: false,
         error: "Invalid request payload",
-        details: e.errors,
+        details: e.issues ?? e.errors,
       });
     }
     console.error(`[APP]❌/api/v1/jobs:>`, e);
     res.status(500).end();
   }
 }
+
 async function job_get(req, res) {
   try {
     const uuid = req.params?.uuid;
-    const [res] = await DB.query(DB.STMT.jobs.get_status([uuid]));
-    if (!res.length) res.status(404).end();
-    return res.status(200).json({ status: res.status });
+    if (!isValidUUID(uuid)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid job UUID",
+      });
+    }
+    // fix shadowed res variable and pass params properly
+    const [rows] = await DB.query(DB.STMT.jobs.get_status, [uuid]);
+    if (!rows.length) {
+      return res.status(404).end();
+    }
+    return res.status(200).json({ status: rows[0].status });
   } catch (e) {
     console.error(`[APP]❌/api/v1/jobs:>`, e);
     res.status(500).end();

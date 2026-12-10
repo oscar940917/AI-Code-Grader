@@ -9,7 +9,7 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- 引入 Lucide Icons 圖標 -->
 <script src="https://unpkg.com/lucide@latest"></script>
-<script src="shared.js"></script><script src="portal.js"></script><script defer src="teacher_material_table.js"></script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head>
+<script src="/assets/js/common/shared.js"></script><script src="/assets/js/common/portal.js"></script><script defer src="/assets/js/common/teacher_material_table.js"></script><link href="/assets/css/common/navigation.css" rel="stylesheet"/><script defer="" src="/assets/js/common/navigation.js"></script></head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col" data-nav-role="teacher">
 <!-- 頂部導覽列 (Navbar) -->
 <header class="acg-top" data-acg-header></header>
@@ -26,7 +26,7 @@
 <h2 class="text-2xl font-bold mb-1">課程講義與 PPT 管理</h2>
 <p class="text-slate-400 text-sm">上傳或管理學生端可見的上課投影片與範例。</p>
 </div>
-<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all flex items-center space-x-2 shadow-lg shadow-indigo-600/30" onclick="location.href='teacher_material_upload.html'">
+<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all flex items-center space-x-2 shadow-lg shadow-indigo-600/30" onclick="location.href='/teacher/material_upload'">
 <i class="w-4 h-4" data-lucide="upload"></i>
 <span>上傳新講義</span>
 </button>
@@ -53,7 +53,7 @@
 <h2 class="text-2xl font-bold mb-1">出題與上機考管理</h2>
 <p class="text-slate-400 text-sm">建立程式練習題、設定測資 (Test Cases) 或發布考試。</p>
 </div>
-<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all flex items-center space-x-2 shadow-lg shadow-indigo-600/30" onclick="location.href='teacher_create_exam.html'">
+<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all flex items-center space-x-2 shadow-lg shadow-indigo-600/30" onclick="location.href='/teacher/exam/create'">
 <i class="w-4 h-4" data-lucide="plus"></i>
 <span>建立新題目</span>
 </button>
@@ -79,8 +79,8 @@
 <h3 class="font-bold text-lg mb-1">C++ 期中上機測驗</h3>
 <p class="text-slate-400 text-sm mb-4">包含 4 道進階程式題，限時 120 分鐘。</p>
 <div class="flex space-x-2">
-<button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium" onclick="location.href='teacher_exam_management.html'">考試設定</button>
-<button class="flex-1 bg-amber-600 hover:bg-amber-500 py-1.5 rounded text-xs font-medium" onclick="location.href='teacher_expert_review.html'">查看待複核</button>
+<button class="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded text-xs font-medium" onclick="location.href='/teacher/exam/management'">考試設定</button>
+<button class="flex-1 bg-amber-600 hover:bg-amber-500 py-1.5 rounded text-xs font-medium" onclick="location.href='/teacher/expert/review'">查看待複核</button>
 </div>
 </div>
 </div>
@@ -111,7 +111,7 @@
 <td class="py-3"><span class="text-amber-400 font-semibold">85 / 100</span></td>
 <td class="py-3">36 / 40</td>
 <td class="py-3 text-right">
-<button class="text-indigo-400 hover:text-indigo-300 text-xs bg-indigo-500/10 px-3 py-1 rounded border border-indigo-500/20" onclick="location.href='teacher_expert_review.html'">查看</button>
+<button class="text-indigo-400 hover:text-indigo-300 text-xs bg-indigo-500/10 px-3 py-1 rounded border border-indigo-500/20" onclick="location.href='/teacher/expert/review'">查看</button>
 </td>
 </tr>
 </tbody>
@@ -121,6 +121,6 @@
 </main>
 </div>
 <!-- 互動 JavaScript -->
-<script src="/frontend/assets/js/teacher/teacher_dashboard_1.js"></script>
-<script src="/frontend/assets/js/teacher/teacher_dashboard_2.js"></script></body>
+<script src="/assets/js/teacher/teacher_dashboard_1.js"></script>
+<script src="/assets/js/teacher/teacher_dashboard_2.js"></script></body>
 </html>

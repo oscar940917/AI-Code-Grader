@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>我的繳交紀錄 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/css/student/student_submissions_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="student">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <p class="text-indigo-300 text-sm mb-1">個人作答歷程 · 僅顯示您本人的程式碼繳交紀錄</p>
+          <h1 class="text-3xl font-bold">我的繳交紀錄</h1>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a class="btn secondary" href="/student/grades">檢視我的成績</a>
+          <button type="button" id="refreshBtn" class="secondary">重新整理</button>
+        </div>
+      </div>
+
+      <section class="panel mb-5">
+        <div class="flex flex-wrap items-center gap-3">
+          <input id="searchInput" class="flex-1 min-w-[220px]" placeholder="搜尋題目標題、測驗名稱或語言..."/>
+          <span id="subCount" class="text-sm text-slate-400"></span>
+        </div>
+      </section>
+
+      <section id="submissionsList" class="submissions-list"></section>
+    </main>
+  </div>
+  <script src="/assets/js/student/student_submissions_1.js"></script>
+</body>
+</html>

@@ -53,7 +53,7 @@ p,small {
     flex-wrap: wrap;
     justify-content: space-between;
 }
-button,input {
+button,input,select {
     font: inherit;
     color: inherit;
     border: 1px solid #475569;
@@ -65,17 +65,125 @@ button {
     cursor: pointer;
     background: #2563eb;
     border-color: transparent;
+    color: #fff;
 }
 button.secondary {
     background: #334155;
+}
+button.danger {
+    background: #dc2626;
 }
 button:disabled {
     opacity: .45;
     cursor: not-allowed;
 }
 input.score {
-    width: 78px;
+    width: 82px;
     text-align: center;
+}
+input.comment-input {
+    width: 240px;
+}
+.create-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    align-items: end;
+}
+.create-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    color: #cbd5e1;
+}
+.action-group {
+    display: flex;
+    gap: 6px;
+}
+.user-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.code-toggle-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 700;
+    background: #1e293b;
+    color: #93c5fd;
+    border: 1px solid #475569;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    flex-shrink: 0;
+}
+.code-toggle-btn:hover {
+    background: #1d4ed8;
+    border-color: #60a5fa;
+    color: #ffffff;
+}
+.code-toggle-btn.is-open {
+    background: #4f46e5;
+    border-color: #818cf8;
+    color: #ffffff;
+    transform: scale(1.06);
+}
+.code-accordion-row td {
+    padding: 0;
+    background: #0b1220;
+    white-space: normal;
+}
+.code-accordion-box {
+    overflow: hidden;
+    max-height: 0;
+    opacity: 0;
+    padding: 0 16px;
+    transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.2s ease;
+}
+.code-accordion-box.is-open {
+    max-height: 440px;
+    opacity: 1;
+    padding: 14px 16px;
+}
+.code-accordion-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-bottom: 8px;
+}
+.code-viewer {
+    margin: 0;
+    padding: 14px;
+    background: #020617;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    color: #e2e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre;
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 360px;
+}
+.code-empty {
+    margin: 0;
+    padding: 14px;
+    background: #0f172a;
+    border: 1px dashed #334155;
+    border-radius: 10px;
+    color: #94a3b8;
+    font-size: 14px;
 }
 input[readonly] {
     border-color: transparent;
