@@ -1,22 +1,3 @@
-let currentRole = 'student';
-// 切換學生與老師介面
-function switchRole(role) {
-    currentRole = role;
-    const studentTab = document.getElementById('studentTab');
-    const teacherTab = document.getElementById('teacherTab');
-    const accountLabel = document.getElementById('accountLabel');
-    const usernameInput = document.getElementById('username');
-    const submitBtn = document.getElementById('submitBtn');
-    const activeClass = "flex-1 py-2.5 rounded-lg text-sm font-medium transition-all bg-indigo-600 text-white shadow";
-    const inactiveClass = "flex-1 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-white";
-    document.getElementById('status').textContent = '';
-    const labels = { student: '學生', teacher: '教師', ta: '助教' };
-    for (const r of ['student', 'teacher', 'ta'])
-        document.getElementById(r + 'Tab').className = r === role ? activeClass : inactiveClass;
-    accountLabel.textContent = labels[role] + '帳號';
-    usernameInput.placeholder = '請輸入' + labels[role] + '帳號';
-    submitBtn.textContent = labels[role] + '登入';
-}
 // 正式資料庫登入
 async function handleLogin(event) {
     event.preventDefault();
@@ -31,7 +12,7 @@ async function handleLogin(event) {
         // 呼叫 Node.js 登入 API
         const d = await Portal.request('/tokens', 'POST', {
             username,
-            password, role: currentRole
+            password
         });
         if (!d.user) {
             throw new Error('登入回傳缺少使用者資料');
@@ -53,7 +34,8 @@ async function handleLogin(event) {
         const u = {
             ...d.user,
             id: d.user.username,
-            role: actualRole
+            role: actualRole,
+            account_role: d.user.account_role
         };
         // 儲存前端登入資訊
         sessionStorage.setItem('acg_mode', 'live');
@@ -74,7 +56,6 @@ async function handleLogin(event) {
     }
     finally {
         btn.disabled = false;
-        btn.textContent =
-            ({ teacher: '教師登入', student: '學生登入', ta: '助教登入' })[currentRole];
+        btn.textContent = '登入';
     }
 }
