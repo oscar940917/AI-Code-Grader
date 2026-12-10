@@ -3,6 +3,14 @@ import jwt from 'jsonwebtoken';
 
 import Users, {Roles} from './users.js';
 
+// Database role is authoritative; only a TA may use student mode.
+function activeUser(user, claims) {
+  const accountRole = user.role;
+  const role = accountRole === Roles.TA && claims.active_role === Roles.Member
+    ? Roles.Member : accountRole;
+  return { ...user, role, account_role: accountRole };
+}
+
 /**
  * auth | JWT verify | for Router
  * @param {ExpressRequest}      req   - Request
@@ -18,7 +26,8 @@ export async function auth(req, res, next) {
     const decode = jwt.verify(token, process.env.JWT_SECRET);
 
     const user = await Users.getUser_by_id(decode.user_id);
-    req.user = user;
+    req.user = activeUser(user, decode);
+    req.tokenExpiresAt = decode.exp;
 
     next();
   } catch(e) {
@@ -59,7 +68,8 @@ export async function softAuth(req, res, next) {
       return next();
     }
 
-    req.user = user;
+    req.user = activeUser(user, decode);
+    req.tokenExpiresAt = decode.exp;
     req.authed = true;
     next();
   } catch(e) {

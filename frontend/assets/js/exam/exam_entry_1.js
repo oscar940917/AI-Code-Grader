@@ -1,0 +1,3 @@
+const id = new URLSearchParams(location.search).get('exam');
+Portal.request('/exams/' + encodeURIComponent(id)).then(r => { if (r.status !== 'draft')
+    return location.replace('exam_statistics.html?exam=' + encodeURIComponent(id)); sessionStorage.setItem('acg_live_exam', JSON.stringify(r.data)); const u = ACG.user(); const key = 'acg_draft:' + JSON.stringify([u.id, id]); ACG.write(key, { ...r.answers, ...ACG.read(key, {}) }); ACG.write('acg_finished:' + JSON.stringify([u.id, id]), false); location.replace('index.html?exam=' + encodeURIComponent(id)); }).catch(e => document.getElementById('msg').textContent = e.message);

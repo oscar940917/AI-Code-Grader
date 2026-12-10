@@ -1,0 +1,55 @@
+body {
+    background: #0b1220;
+    color: #e2e8f0;
+    font: 15px system-ui;
+}
+main {
+    padding: 24px;
+    min-width: 0;
+}
+section {
+    background: #172235;
+    padding: 18px;
+    margin: 12px 0;
+    border-radius: 12px;
+}
+button,input,textarea,a {
+    font: inherit;
+}
+button,input,textarea {
+    background: #1e293b;
+    color: white;
+    border: 1px solid #64748b;
+    border-radius: 6px;
+    padding: 9px;
+    margin: 4px;
+}
+button {
+    cursor: pointer;
+}
+main a {
+    color: #a5b4fc;
+    margin: 8px;
+}
+#drop {
+    border: 2px dashed #64748b;
+}
+#viewer {
+    width: 100%;
+    height: 70vh;
+    border: 1px solid #64748b;
+}
+dialog {
+    background: #172235;
+    color: white;
+    border: 1px solid #64748b;
+    border-radius: 12px;
+}
+label {
+    display: block;
+    margin: 8px;
+}
+p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

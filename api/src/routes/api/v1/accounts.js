@@ -1,0 +1,17 @@
+import express from 'express';
+import bcrypt from 'bcrypt';
+import DB from '../../../db.js';
+import Users from '../../../users.js';
+import {auth,checkRole} from '../../../auth.js';
+const router=express.Router();
+const wrap=fn=>async(req,res,next)=>{try{await fn(req,res)}catch(e){if(e.code==='ER_DUP_ENTRY')return res.status(409).json({message:'帳號或 Email 已存在'});next(e)}};
+const bad=(res,message)=>res.status(400).json({message});
+const validEmail=e=>typeof e==='string'&&e.length<=128&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const validPassword=p=>typeof p==='string'&&p.length>=8&&Buffer.byteLength(p+process.env.PASSWORD_PEPPER)<=72;
+router.use(auth);
+router.get('/me',(req,res)=>res.json({data:req.user}));
+router.patch('/me',wrap(async(req,res)=>{const {email}=req.body;if(!validEmail(email))return bad(res,'Email 格式錯誤');await DB.query('UPDATE users SET email=? WHERE id=?',[email,req.user.user_id]);res.json({success:true})}));
+router.post('/password',wrap(async(req,res)=>{const {current_password,new_password}=req.body;if(typeof current_password!=='string'||current_password.length>128||!validPassword(new_password))return bad(res,'密碼至少 8 字元，且不得超過 bcrypt 長度限制');try{await Users.login(req.user.username,current_password)}catch{return res.status(403).json({message:'目前密碼不正確'})}const hash=await bcrypt.hash(new_password+process.env.PASSWORD_PEPPER,10);await DB.query('UPDATE users SET password_hash=? WHERE id=?',[hash,req.user.user_id]);res.clearCookie('token');res.json({success:true})}));
+router.get('/staff',checkRole('admin'),wrap(async(req,res)=>{const [rows]=await DB.query("SELECT u.id,u.username,u.email,r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name IN ('admin','ta') ORDER BY u.id");res.json({data:rows})}));
+router.post('/staff',checkRole('admin'),wrap(async(req,res)=>{const {username,password,email,role}=req.body;if(!['admin','ta'].includes(role)||typeof username!=='string'||!/^[a-zA-Z0-9._-]{3,32}$/.test(username)||!validEmail(email)||!validPassword(password))return bad(res,'請檢查帳號、Email、密碼及身分');const hash=await bcrypt.hash(password+process.env.PASSWORD_PEPPER,10);const [r]=await DB.query('INSERT INTO users(username,password_hash,email,role_id) SELECT ?,?,?,id FROM roles WHERE name=?',[username,hash,email,role]);if(!r.affectedRows)return bad(res,'請先執行角色 migration');res.status(201).json({success:true})}));
+export default router;

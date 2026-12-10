@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>C++ 線上編譯器 (純 HTML 版)</title>
+<link rel="stylesheet" href="/frontend/assets/css/exam/exam_1.css">
+<script src="shared.js"></script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head>
+<body data-nav-role="student"><div class="acg-top" data-acg-header=""></div><div class="acg-layout"><aside class="acg-side" data-acg-side=""></aside><div class="acg-content acg-editor-content"><div class="header">
+<select id="questionSelect" style="margin-right:12px"></select><button class="run-btn" onclick="submitAnswer()">提交本題</button><button class="run-btn" id="run-btn" onclick="runCode()">▶ 執行程式碼</button>
+</div><div class="main-container">
+<!-- 左側題目窗口 -->
+<aside class="problem-container">
+<h3>題目 1：Hello World</h3>
+<p><strong>題目說明</strong></p>
+<p>請撰寫一個 C++ 程式，在螢幕上輸出以下文字：</p>
+<pre>Hello World!</pre>
+<p><strong>範例輸出</strong></p>
+<pre>Hello World!</pre>
+<p><strong>要求</strong></p>
+<p>使用 <code>cout</code> 輸出文字，並以 <code>return 0;</code> 結束程式。</p>
+</aside>
+<!-- 放置 Monaco Editor 的容器 -->
+<div id="editor-container"></div>
+<!-- 終端機輸出區 -->
+<div class="output-container">
+<h3>Terminal Output</h3>
+<pre id="output">準備就緒...</pre>
+</div>
+</div></div></div>
+<!-- 頂部工具列 -->
+
+<!-- 主要工作區 -->
+
+<!-- 引入 RequireJS 來載入 Monaco Editor -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+<script src="/frontend/assets/js/exam/exam_1.js"></script>
+<script src="/frontend/assets/js/exam/exam_2.js"></script></body>
+</html>

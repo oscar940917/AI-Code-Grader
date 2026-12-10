@@ -16,3 +16,7 @@ npm audit fix
 
 
 npm install mysql2
+
+npm install -D concurrently
+npm install -D cross-env
+

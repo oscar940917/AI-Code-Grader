@@ -16,10 +16,7 @@ import DB from '../../../db.js';
 const question_schema = z.object({
   title: z.string().min(1, {message: "title is required"}),
   description: z.string(),
-  grades: z.object({
-    total: z.number().int().positive(),
-    rules: z.array(z.string().min(1)).min(1, { message: "At least one grading rule is required" }),
-  })
+  grades: z.object({total:z.number().int().nonnegative(),rules:z.array(z.string()),chapter:z.string().max(100).optional(),difficulty:z.string().max(30).optional(),keywords:z.string().max(500).optional()})
   // grades: z.object({
     // score: z.number().min(0, {message: "score must be positive"}),
     // conditions: z.any()
@@ -117,6 +114,7 @@ async function questions_delete(req, res) { };
 router.use(auth);
 // create
 router.post('/', questions_create);
+router.get('/',async(req,res)=>{try{const [data]=await DB.query('SELECT id,title,description,grades FROM questions ORDER BY id DESC');res.json({data})}catch(e){res.status(500).json({message:'題庫載入失敗'})}});
 // /:id
 router.route('/:id')
   .get(questions_get)       // get
@@ -127,3 +125,4 @@ router.route('/:id')
 
 
 export default router;
+

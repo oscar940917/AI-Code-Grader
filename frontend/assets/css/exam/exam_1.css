@@ -1,0 +1,123 @@
+body, html {
+    margin: 0;
+    padding: 0;
+    height: 100vh;
+    font-family: sans-serif;
+    display: flex;
+    flex-direction: column;
+}
+/* 頂部工具列 */
+.header {
+    background-color: #282c34;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+}
+.run-btn {
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+    border-radius: 4px;
+}
+.run-btn:disabled {
+    background-color: #666;
+    cursor: not-allowed;
+}
+/* 主要版面：題目、編輯器、輸出三欄 */
+.main-container {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+/* 左側題目窗口 */
+.problem-container {
+    width: 260px;
+    flex: 0 0 260px;
+    box-sizing: border-box;
+    padding: 20px;
+    overflow-y: auto;
+    background: #f4f6f8;
+    color: #222;
+    border-right: 1px solid #c9cdd2;
+}
+.problem-container h3 {
+    margin: 0 0 14px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #4CAF50;
+}
+.problem-container p {
+    line-height: 1.7;
+    white-space: pre-line;
+}
+.problem-container pre {
+    padding: 12px;
+    background: #e5e9ed;
+    border-radius: 5px;
+    white-space: pre-wrap;
+    font-family: monospace;
+}
+/* 中間編輯器 */
+#editor-container {
+    flex: 1;
+    min-width: 0;
+    border-right: 2px solid #333;
+}
+/* 右側輸出區 */
+.output-container {
+    flex: 1;
+    min-width: 0;
+    background-color: #1e1e1e;
+    color: #00ff00;
+    padding: 20px;
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+.output-container h3 {
+    color: #fff;
+    margin-top: 0;
+    border-bottom: 1px solid #555;
+    padding-bottom: 10px;
+}
+#output {
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 0;
+    font-family: monospace;
+    font-size: 14px;
+}
+@media (max-width: 900px) {
+    .problem-container {
+        width: 210px;
+        flex-basis: 210px;
+        padding: 14px;
+    }
+    .output-container {
+        padding: 14px;
+    }
+}
+@media (max-width: 650px) {
+    .main-container {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+    .problem-container {
+        width: 100%;
+        flex: 0 0 auto;
+        max-height: 180px;
+        border-right: 0;
+        border-bottom: 1px solid #c9cdd2;
+    }
+    #editor-container {
+        flex: 0 0 45vh;
+        min-height: 260px;
+        border-right: 0;
+        border-bottom: 2px solid #333;
+    }
+    .output-container {
+        flex: 0 0 220px;
+    }
+}

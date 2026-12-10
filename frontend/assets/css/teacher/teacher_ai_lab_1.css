@@ -1,0 +1,42 @@
+body {
+    background: #0b1220;
+    color: #e2e8f0;
+    font: 15px system-ui;
+}
+main {
+    padding: 24px;
+}
+section {
+    background: #172235;
+    padding: 20px;
+    margin: 16px 0;
+    border-radius: 12px;
+}
+button,input,select {
+    font: inherit;
+    padding: 9px;
+    border-radius: 6px;
+    border: 1px solid #64748b;
+    background: #1e293b;
+    color: white;
+    margin: 4px;
+}
+button {
+    cursor: pointer;
+    background: #4338ca;
+}
+button:disabled {
+    opacity: .5;
+}
+pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+td,th {
+    padding: 8px;
+    border-bottom: 1px solid #475569;
+    text-align: left;
+}
+table {
+    width: 100%;
+}
