@@ -33,7 +33,11 @@
             <div class="acg-content acg-editor-content">
                 <div class="header">
                     <span id="examClock" aria-live="polite"></span><span id="draftStatus"></span>
-                    <button id="finishLocal" class="run-btn" hidden>正式繳卷</button>
+                    <span id="finishAlertWrap" class="finish-alert-wrap" hidden>
+                        <button id="finishLocal" class="run-btn finish-alert-btn" hidden>
+                            <span class="finish-btn-label">正式繳卷</span>
+                        </button>
+                    </span>
                     <select id="questionSelect" style="margin-right: 12px"></select>
                     <button class="run-btn" onclick="submitAnswer()">儲存本題作答</button>
                     <button class="run-btn" id="run-btn" onclick="runCode()"> ▶ 執行程式碼</button>
