@@ -1,4 +1,4 @@
-// /teacher/exam/create - build/edit draft exams from question bank with per-question AI grading rules
+// /teacher/exam/create - build/edit draft exams with per-question hybrid (ai / auto_test) grading rules
 if (ACG.user()?.role !== 'teacher') {
     location.replace('/login');
 }
@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 
 let examUuid = new URLSearchParams(location.search).get('uuid');
 let bankQuestions = []; // full question bank from GET /api/v1/questions
-// ordered list: [{ question_uuid, points, grading_rules: [{ rule, points }] }]
+// ordered list: [{ question_uuid, points, grading_rules: [{ type, rule, points, stdin?, expected_output? }] }]
 let selectedItems = [];
 
 function parseGrades(raw) {
@@ -22,11 +22,12 @@ function getBankQuestion(uuid) {
     return bankQuestions.find(q => q.uuid === uuid) || null;
 }
 
-// extract default grading rules from a bank question's grades.rubrics or grades.rules (if any)
+// extract default AI grading rules from a bank question's grades.rubrics or grades.rules (if any)
 function extractInitialRulesFromBank(bankQ) {
     const grades = bankQ?.grades || {};
     if (Array.isArray(grades.rubrics) && grades.rubrics.length) {
         return grades.rubrics.map(r => ({
+            type: 'ai',
             rule: String(r?.name ?? r?.rule ?? '').trim(),
             points: Math.max(0, Number(r?.score ?? r?.points) || 0),
         }));
@@ -36,9 +37,9 @@ function extractInitialRulesFromBank(bankQ) {
         for (const ruleText of grades.rules) {
             const m = String(ruleText).match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
             if (m) {
-                parsed.push({ rule: m[1].trim(), points: Number(m[2]) });
+                parsed.push({ type: 'ai', rule: m[1].trim(), points: Number(m[2]) });
             } else if (String(ruleText).trim()) {
-                parsed.push({ rule: String(ruleText).trim(), points: 0 });
+                parsed.push({ type: 'ai', rule: String(ruleText).trim(), points: 0 });
             }
         }
         return parsed;
@@ -66,7 +67,7 @@ function updateTotal() {
     $('selectedCount').textContent = `共 ${selectedItems.length} 題`;
 }
 
-// update a single question card's rule-sum badge without re-rendering inputs (keeps focus smooth)
+// update a single question card's rule-sum badge without re-rendering inputs
 function refreshRuleSumBadge(badgeEl, item) {
     const rules = item.grading_rules || [];
     const targetPts = Number(item.points) || 0;
@@ -76,14 +77,18 @@ function refreshRuleSumBadge(badgeEl, item) {
         return;
     }
     const sum = rules.reduce((acc, r) => acc + (Number(r.points) || 0), 0);
+    const aiCount = rules.filter(r => (r.type || 'ai') === 'ai').length;
+    const autoCount = rules.length - aiCount;
+    const modeTag = autoCount && !aiCount ? ' · 純自動測資' : '';
+
     if (sum === targetPts) {
         badgeEl.className = 'q-rules-sum is-match';
-        badgeEl.textContent = `已配置規則總分：${sum} / ${targetPts} 分（一致）`;
+        badgeEl.textContent = `已配置：${sum} / ${targetPts} 分（一致${modeTag}）`;
     } else {
         const diff = targetPts - sum;
         const diffLabel = diff > 0 ? `尚餘 ${diff} 分` : `超額 ${Math.abs(diff)} 分`;
         badgeEl.className = 'q-rules-sum is-mismatch';
-        badgeEl.textContent = `已配置規則總分：${sum} / ${targetPts} 分（${diffLabel}）`;
+        badgeEl.textContent = `已配置：${sum} / ${targetPts} 分（${diffLabel}${modeTag}）`;
     }
 }
 
@@ -118,13 +123,17 @@ function removeSelected(index) {
     renderSelectedList();
 }
 
-function addRuleToItem(itemIndex) {
+function addRuleToItem(itemIndex, ruleType = 'ai') {
     const item = selectedItems[itemIndex];
     if (!item) return;
     item.grading_rules = item.grading_rules || [];
     const used = item.grading_rules.reduce((sum, r) => sum + (Number(r.points) || 0), 0);
     const remaining = Math.max(0, (Number(item.points) || 0) - used);
-    item.grading_rules.push({ rule: '', points: remaining });
+    item.grading_rules.push(
+        ruleType === 'auto_test'
+            ? { type: 'auto_test', rule: `自動測資 #${item.grading_rules.length + 1}`, points: remaining, stdin: '', expected_output: '' }
+            : { type: 'ai', rule: '', points: remaining }
+    );
     renderSelectedList();
 }
 
@@ -184,13 +193,15 @@ function renderBankList() {
         const ruleCount = Array.isArray(q.grades?.rubrics) && q.grades.rubrics.length
             ? q.grades.rubrics.length
             : (Array.isArray(q.grades?.rules) ? q.grades.rules.length : 0);
+        const testCount = Array.isArray(q.grades?.tests) ? q.grades.tests.length : 0;
         const metaEl = document.createElement('div');
         metaEl.className = 'text-xs text-slate-400 mt-1';
         metaEl.textContent = [
             q.grades?.chapter || '未分類',
             q.grades?.difficulty || '未設定難度',
             `預設配分 ${Number(q.grades?.total) || 100} 分`,
-            `題庫規準 ${ruleCount} 項`,
+            `規準 ${ruleCount} 項`,
+            `測資 ${testCount} 筆`,
         ].join(' · ');
 
         info.append(titleEl, metaEl);
@@ -215,6 +226,7 @@ function renderSelectedList() {
     selectedItems.forEach((item, index) => {
         item.grading_rules = Array.isArray(item.grading_rules) ? item.grading_rules : [];
         const q = getBankQuestion(item.question_uuid);
+        const bankTests = Array.isArray(q?.grades?.tests) ? q.grades.tests : [];
 
         const card = document.createElement('div');
         card.className = 'selected-card';
@@ -286,7 +298,7 @@ function renderSelectedList() {
             card.append(desc);
         }
 
-        // Per-question AI grading rules editor
+        // Per-question hybrid AI / Auto-Test grading rules editor
         const rulesBox = document.createElement('div');
         rulesBox.className = 'q-rules-box';
 
@@ -295,7 +307,7 @@ function renderSelectedList() {
 
         const rulesTitle = document.createElement('span');
         rulesTitle.className = 'q-rules-title';
-        rulesTitle.textContent = 'AI 評分規則設定';
+        rulesTitle.textContent = '評分規則設定（AI 評斷 / 自動測資）';
 
         refreshRuleSumBadge(sumBadge, item);
         rulesHead.append(rulesTitle, sumBadge);
@@ -305,13 +317,36 @@ function renderSelectedList() {
         rulesList.className = 'q-rules-list';
 
         item.grading_rules.forEach((ruleObj, rIdx) => {
+            const ruleType = ruleObj.type === 'auto_test' ? 'auto_test' : 'ai';
+            ruleObj.type = ruleType;
+
+            const rCard = document.createElement('div');
+            rCard.className = 'q-rule-card';
+
             const row = document.createElement('div');
             row.className = 'q-rule-row';
+
+            const typeSelect = document.createElement('select');
+            typeSelect.setAttribute('aria-label', '規則類型');
+            typeSelect.add(new Option('AI 評斷', 'ai'));
+            typeSelect.add(new Option('自動測資', 'auto_test'));
+            typeSelect.value = ruleType;
+            typeSelect.onchange = () => {
+                ruleObj.type = typeSelect.value;
+                if (ruleObj.type === 'auto_test') {
+                    ruleObj.stdin = ruleObj.stdin ?? '';
+                    ruleObj.expected_output = ruleObj.expected_output ?? '';
+                    if (!ruleObj.rule) ruleObj.rule = `自動測資 #${rIdx + 1}`;
+                }
+                renderSelectedList();
+            };
 
             const textInput = document.createElement('input');
             textInput.type = 'text';
             textInput.className = 'rule-text-input';
-            textInput.placeholder = `規則 ${rIdx + 1}：例如正確讀取輸入並處理邊界條件`;
+            textInput.placeholder = ruleType === 'auto_test'
+                ? `測資名稱（例如：基本測資 #${rIdx + 1}）`
+                : `規則 ${rIdx + 1}：例如正確讀取輸入並處理邊界條件`;
             textInput.value = ruleObj.rule ?? '';
             textInput.oninput = () => {
                 ruleObj.rule = textInput.value;
@@ -342,8 +377,62 @@ function renderSelectedList() {
             delBtn.textContent = '刪除';
             delBtn.onclick = () => removeRuleFromItem(index, rIdx);
 
-            row.append(textInput, ptsWrap, delBtn);
-            rulesList.append(row);
+            row.append(typeSelect, textInput, ptsWrap, delBtn);
+            rCard.append(row);
+
+            // when auto_test is selected, render stdin / expected_output editor + optional bank test import
+            if (ruleType === 'auto_test') {
+                const ioGrid = document.createElement('div');
+                ioGrid.className = 'q-autotest-io';
+
+                if (bankTests.length) {
+                    const importBar = document.createElement('div');
+                    importBar.className = 'q-bank-test-bar';
+                    const importLbl = document.createElement('span');
+                    importLbl.className = 'text-xs text-slate-400';
+                    importLbl.textContent = '帶入題庫測資：';
+                    const importSel = document.createElement('select');
+                    importSel.add(new Option('— 選擇題庫測資帶入 —', ''));
+                    bankTests.forEach((t, ti) => {
+                        const tag = t.hidden ? '隱藏' : '範例';
+                        const preview = String(t.output || '').replace(/\s+/g, ' ').slice(0, 18);
+                        importSel.add(new Option(`測資 #${ti + 1}（${tag} · 輸出: ${preview}）`, String(ti)));
+                    });
+                    importSel.onchange = () => {
+                        if (importSel.value === '') return;
+                        const picked = bankTests[Number(importSel.value)];
+                        if (!picked) return;
+                        ruleObj.stdin = String(picked.input ?? '');
+                        ruleObj.expected_output = String(picked.output ?? '');
+                        renderSelectedList();
+                    };
+                    importBar.append(importLbl, importSel);
+                    ioGrid.append(importBar);
+                }
+
+                const inWrap = document.createElement('div');
+                const inLbl = document.createElement('label');
+                inLbl.textContent = '測試輸入（stdin）';
+                const inTa = document.createElement('textarea');
+                inTa.placeholder = '例如：3 5';
+                inTa.value = ruleObj.stdin ?? '';
+                inTa.oninput = () => { ruleObj.stdin = inTa.value; };
+                inWrap.append(inLbl, inTa);
+
+                const outWrap = document.createElement('div');
+                const outLbl = document.createElement('label');
+                outLbl.textContent = '預期輸出（expected_output）';
+                const outTa = document.createElement('textarea');
+                outTa.placeholder = '例如：8';
+                outTa.value = ruleObj.expected_output ?? '';
+                outTa.oninput = () => { ruleObj.expected_output = outTa.value; };
+                outWrap.append(outLbl, outTa);
+
+                ioGrid.append(inWrap, outWrap);
+                rCard.append(ioGrid);
+            }
+
+            rulesList.append(rCard);
         });
 
         rulesBox.append(rulesList);
@@ -351,17 +440,28 @@ function renderSelectedList() {
         const rulesFooter = document.createElement('div');
         rulesFooter.className = 'q-rules-footer';
 
-        const addBtn = document.createElement('button');
-        addBtn.type = 'button';
-        addBtn.className = 'secondary q-add-rule-btn';
-        addBtn.textContent = '＋ 新增評分規則';
-        addBtn.onclick = () => addRuleToItem(index);
+        const addBtns = document.createElement('div');
+        addBtns.className = 'flex flex-wrap gap-2';
+
+        const addAiBtn = document.createElement('button');
+        addAiBtn.type = 'button';
+        addAiBtn.className = 'secondary q-add-rule-btn';
+        addAiBtn.textContent = '＋ 新增 AI 評斷規則';
+        addAiBtn.onclick = () => addRuleToItem(index, 'ai');
+
+        const addAutoBtn = document.createElement('button');
+        addAutoBtn.type = 'button';
+        addAutoBtn.className = 'secondary q-add-rule-btn';
+        addAutoBtn.textContent = '＋ 新增自動測資規則';
+        addAutoBtn.onclick = () => addRuleToItem(index, 'auto_test');
+
+        addBtns.append(addAiBtn, addAutoBtn);
 
         const tip = document.createElement('span');
         tip.className = 'text-xs text-slate-400';
-        tip.textContent = 'AI 將依此逐條評分並輸出各項理由';
+        tip.textContent = '若全為自動測資，批改時將完全不呼叫 AI 模型';
 
-        rulesFooter.append(addBtn, tip);
+        rulesFooter.append(addBtns, tip);
         rulesBox.append(rulesFooter);
 
         card.append(rulesBox);
@@ -376,7 +476,6 @@ async function store(pub) {
         ? window.ExamSchedule.getIsoRange()
         : { startDate: null, endDate: null, startIso: '', endIso: '', isOrderValid: true };
 
-    // block both draft and publish when end <= start so zero/negative duration exams can never be saved
     if (range.startDate && range.endDate && !range.isOrderValid) {
         window.ExamSchedule?.focusInvalid();
         $('msg').style.color = '#fca5a5';
@@ -407,10 +506,19 @@ async function store(pub) {
             question_uuid: item.question_uuid,
             order_index: idx,
             points: Number(item.points),
-            grading_rules: (item.grading_rules || []).map(r => ({
-                rule: String(r.rule ?? '').trim(),
-                points: Number(r.points) || 0,
-            })),
+            grading_rules: (item.grading_rules || []).map(r => {
+                const type = r.type === 'auto_test' ? 'auto_test' : 'ai';
+                const base = {
+                    type,
+                    rule: String(r.rule ?? '').trim(),
+                    points: Number(r.points) || 0,
+                };
+                if (type === 'auto_test') {
+                    base.stdin = String(r.stdin ?? '');
+                    base.expected_output = String(r.expected_output ?? '');
+                }
+                return base;
+            }),
         })),
     };
 
@@ -421,7 +529,6 @@ async function store(pub) {
         return $('msg').textContent = '每題配分必須為正整數';
     }
 
-    // check negative rule points on both draft and publish
     for (let i = 0; i < payload.questions.length; i++) {
         const q = payload.questions[i];
         if (q.grading_rules.some(r => !Number.isFinite(r.points) || r.points < 0)) {
@@ -429,7 +536,6 @@ async function store(pub) {
         }
     }
 
-    // strict checks only when publishing (draft stays flexible so teachers can save partial work)
     if (pub) {
         if (!payload.start || !payload.end || Date.parse(payload.end) <= Date.parse(payload.start) || !payload.questions.length) {
             return $('msg').textContent = '發布考試前請確認開始／結束時間，並至少從題庫勾選一題';
@@ -437,15 +543,20 @@ async function store(pub) {
         for (let i = 0; i < payload.questions.length; i++) {
             const q = payload.questions[i];
             if (q.grading_rules.length > 0) {
-                if (q.grading_rules.some(r => !r.rule)) {
-                    return $('msg').textContent = `第 ${i + 1} 題有空白的 AI 評分規則，請填寫內容或刪除該條規則`;
-                }
-                if (q.grading_rules.some(r => !Number.isSafeInteger(r.points))) {
-                    return $('msg').textContent = `第 ${i + 1} 題的規則配分必須為整數`;
+                for (const r of q.grading_rules) {
+                    if (r.type === 'ai' && !r.rule) {
+                        return $('msg').textContent = `第 ${i + 1} 題有空白的 AI 評斷規則，請填寫內容或刪除`;
+                    }
+                    if (r.type === 'auto_test' && !String(r.expected_output || '').trim()) {
+                        return $('msg').textContent = `第 ${i + 1} 題的自動測資規則必須填寫預期輸出`;
+                    }
+                    if (!Number.isSafeInteger(r.points)) {
+                        return $('msg').textContent = `第 ${i + 1} 題的規則配分必須為整數`;
+                    }
                 }
                 const sum = q.grading_rules.reduce((acc, r) => acc + r.points, 0);
                 if (sum !== q.points) {
-                    return $('msg').textContent = `第 ${i + 1} 題的 AI 評分規則總分（${sum} 分）必須等於該題配分（${q.points} 分）`;
+                    return $('msg').textContent = `第 ${i + 1} 題的評分規則總分（${sum} 分）必須等於該題配分（${q.points} 分）`;
                 }
             }
         }
@@ -488,7 +599,6 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
             const eRes = await Portal.request('/exams/' + encodeURIComponent(examUuid));
             const old = eRes.data;
 
-            // published exams are reviewed in the dedicated /teacher/ai/review page
             if (old.status === 'published') {
                 return location.replace('/teacher/ai/review?exam=' + encodeURIComponent(examUuid));
             }
@@ -515,8 +625,15 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
                     points: Number(q.points) > 0 ? Number(q.points) : 100,
                     grading_rules: Array.isArray(q.grading_rules)
                         ? q.grading_rules.map(r => ({
+                            type: r.type === 'auto_test' ? 'auto_test' : 'ai',
                             rule: String(r.rule ?? ''),
                             points: Number(r.points) || 0,
+                            ...(r.type === 'auto_test'
+                                ? {
+                                    stdin: String(r.stdin ?? r.input ?? ''),
+                                    expected_output: String(r.expected_output ?? r.output ?? ''),
+                                }
+                                : {}),
                         }))
                         : [],
                 }));

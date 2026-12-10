@@ -47,37 +47,49 @@
         </div>
       </div>
 
-      <div class="preview-card" aria-label="雙 AI 評分預覽">
+      <div id="demoStage" class="preview-card demo-stage" aria-label="雙 AI 自動評測互動展示">
+        <!-- Virtual mouse cursor with high-contrast stroke + shadow for both dark & light themes -->
+        <div id="virtualCursor" class="virtual-cursor" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
+            <path d="M5 3.5L22.5 13.8L14.3 15.8L10.2 23.5L5 3.5Z" fill="#ffffff" stroke="#0f172a" stroke-width="2.1" stroke-linejoin="round"/>
+          </svg>
+          <span class="cursor-ripple"></span>
+        </div>
+
         <div class="preview-topbar">
           <span class="preview-dots">
             <i style="background:#f87171"></i>
             <i style="background:#fbbf24"></i>
             <i style="background:#34d399"></i>
           </span>
-          <span>dual_ai_grader.cpp · 雙模型交叉檢核</span>
+          <span id="demoStageStatus" class="demo-stage-status">solution.cpp · 準備中...</span>
         </div>
-        <pre class="preview-code">#include &lt;iostream&gt;
-using namespace std;
 
-int main() {
-    int a, b;
-    if (cin &gt;&gt; a &gt;&gt; b) {
-        cout &lt;&lt; a + b &lt;&lt; '\n';
-    }
-    return 0;
-}</pre>
-        <div class="preview-results">
-          <div class="score-pill">
-            <small>GPT-4o-mini</small>
-            <strong>96 / 100</strong>
+        <div id="demoCodeBox" class="demo-code-box" aria-live="off">
+          <pre class="preview-code"><code id="demoCodeText"></code><span id="demoCaret" class="demo-caret"></span></pre>
+          <span id="demoPlaceholder" class="demo-placeholder">// 等待輸入 C++ 程式碼...</span>
+        </div>
+
+        <div class="demo-action-bar">
+          <span id="demoActionHint" class="demo-action-hint">沙盒 + 雙 AI 評測管線待命</span>
+          <button type="button" id="demoRunBtn" class="demo-run-btn" tabindex="-1">
+            <span>▶</span>
+            <span id="demoRunBtnText">執行測試 / AI 評測</span>
+          </button>
+        </div>
+
+        <div id="demoResults" class="preview-results">
+          <div id="demoStepCompile" class="score-pill demo-step">
+            <small>步驟 1 · Docker 沙盒</small>
+            <strong id="demoCompileVal">等待執行</strong>
           </div>
-          <div class="score-pill">
-            <small>Gemini Flash</small>
-            <strong>94 / 100</strong>
+          <div id="demoStepTests" class="score-pill demo-step">
+            <small>步驟 2 · 自動測資</small>
+            <strong id="demoTestsVal">等待執行</strong>
           </div>
-          <div class="score-pill ok">
-            <small>差異 2 分 ≤ 門檻</small>
-            <strong>自動確認</strong>
+          <div id="demoStepAI" class="score-pill demo-step">
+            <small>步驟 3 · 雙 AI 交叉評分</small>
+            <strong id="demoAiVal">等待執行</strong>
           </div>
         </div>
       </div>

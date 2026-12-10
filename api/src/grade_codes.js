@@ -6,7 +6,7 @@ import { callAI_grade } from "./callAI.js";
 
 import DB from "./db.js";
 import CONFIG from "../config.js";
-import { writeGradingErrorLog } from "./errorLog.js";
+import { writeAICallLog } from "./errorLog.js";
 
 /**
  * Grade Codes
@@ -105,16 +105,30 @@ export async function grade_codes(uuid, question_id) {
         )}\n`,
       );
       let rawResponseText = null;
+      const aiStart = Date.now();
       try {
-        const res = await callAI_grade(question.uuid, question, code, { skipErrorLog: true });
+        const res = await callAI_grade(question.uuid, question, code, { skipCallLog: true });
         rawResponseText = res?.text ?? null;
         const ai_result = JSON.parse(rawResponseText);
+        await writeAICallLog({
+          status: "SUCCESS",
+          durationMs: Date.now() - aiStart,
+          source: "grade_codes",
+          model: "Gemini",
+          questionUuid: question.uuid,
+          requestPayload: { question, code },
+          studentCode: code,
+          aiRawResponse: rawResponseText,
+        });
       } catch (aiErr) {
-        await writeGradingErrorLog({
+        await writeAICallLog({
+          status: "FAILED",
+          durationMs: Date.now() - aiStart,
           source: "grade_codes",
           errorType: rawResponseText !== null ? "AI_PARSE_ERROR" : (aiErr?.errorType || "GEMINI_API_ERROR"),
           model: "Gemini",
           questionUuid: question.uuid,
+          requestPayload: { question, code },
           error: aiErr,
           studentCode: code,
           aiRawResponse: rawResponseText,

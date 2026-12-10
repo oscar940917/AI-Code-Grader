@@ -1,0 +1,346 @@
+// /teacher/questions/edit - Edit existing bank questions (title, description, sample/hidden tests, rubrics)
+if (ACG.user()?.role !== 'teacher') {
+    location.replace('/login');
+}
+
+const $ = id => document.getElementById(id);
+
+let allQuestions = [];
+let selectedUuid = new URLSearchParams(location.search).get('uuid') || '';
+let editTests = []; // [{ input, output, hidden }]
+let editRubrics = []; // [{ name, score }]
+
+function parseGrades(raw) {
+    if (!raw) return {};
+    if (typeof raw === 'string') {
+        try { return JSON.parse(raw); } catch { return {}; }
+    }
+    return raw;
+}
+
+function extractRubrics(grades) {
+    if (Array.isArray(grades?.rubrics) && grades.rubrics.length) {
+        return grades.rubrics.map(r => ({
+            name: String(r?.name ?? ''),
+            score: Math.max(0, Number(r?.score) || 0),
+        }));
+    }
+    if (Array.isArray(grades?.rules) && grades.rules.length) {
+        return grades.rules.map(txt => {
+            const m = String(txt).match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
+            return m
+                ? { name: m[1].trim(), score: Number(m[2]) }
+                : { name: String(txt).trim(), score: 0 };
+        });
+    }
+    return [];
+}
+
+function setStatus(msg, isError = false) {
+    const el = $('statusMsg');
+    el.textContent = msg || '';
+    el.style.color = isError ? '#fca5a5' : '#6ee7b7';
+}
+
+function updateRubricTotal() {
+    const total = editRubrics.reduce((sum, r) => sum + Math.max(0, Number(r.score) || 0), 0);
+    $('rubricTotalBadge').textContent = `預設總分：${total} 分`;
+}
+
+function renderTests() {
+    const list = $('testsList');
+    list.replaceChildren();
+
+    if (!editTests.length) {
+        const p = document.createElement('p');
+        p.className = 'text-sm text-slate-400';
+        p.textContent = '目前尚無測資，點擊右上「＋ 新增測資」即可建立範例或隱藏測資。';
+        list.append(p);
+        return;
+    }
+
+    editTests.forEach((tc, idx) => {
+        const card = document.createElement('div');
+        card.className = 'test-card';
+
+        const head = document.createElement('div');
+        head.className = 'test-card-head';
+
+        const title = document.createElement('strong');
+        title.className = 'text-sm text-indigo-300';
+        title.textContent = `測資 #${idx + 1}`;
+
+        const right = document.createElement('div');
+        right.className = 'flex items-center gap-3';
+
+        const hiddenLabel = document.createElement('label');
+        hiddenLabel.className = 'hidden-toggle';
+        const hiddenCb = document.createElement('input');
+        hiddenCb.type = 'checkbox';
+        hiddenCb.checked = Boolean(tc.hidden);
+        hiddenCb.onchange = () => { tc.hidden = hiddenCb.checked; };
+        const hiddenTxt = document.createElement('span');
+        hiddenTxt.textContent = '設為隱藏測資';
+        hiddenLabel.append(hiddenCb, hiddenTxt);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = '刪除';
+        delBtn.onclick = () => {
+            editTests.splice(idx, 1);
+            renderTests();
+        };
+
+        right.append(hiddenLabel, delBtn);
+        head.append(title, right);
+
+        const grid = document.createElement('div');
+        grid.className = 'io-grid';
+
+        const inWrap = document.createElement('div');
+        const inLbl = document.createElement('label');
+        inLbl.style.marginTop = '0';
+        inLbl.textContent = '測試輸入（stdin）';
+        const inTa = document.createElement('textarea');
+        inTa.rows = 3;
+        inTa.className = 'mono-input';
+        inTa.placeholder = '例如：3 5';
+        inTa.value = tc.input ?? '';
+        inTa.oninput = () => { tc.input = inTa.value; };
+        inWrap.append(inLbl, inTa);
+
+        const outWrap = document.createElement('div');
+        const outLbl = document.createElement('label');
+        outLbl.style.marginTop = '0';
+        outLbl.textContent = '預期輸出（expected output）';
+        const outTa = document.createElement('textarea');
+        outTa.rows = 3;
+        outTa.className = 'mono-input';
+        outTa.placeholder = '例如：8';
+        outTa.value = tc.output ?? '';
+        outTa.oninput = () => { tc.output = outTa.value; };
+        outWrap.append(outLbl, outTa);
+
+        grid.append(inWrap, outWrap);
+        card.append(head, grid);
+        list.append(card);
+    });
+}
+
+function renderRubrics() {
+    updateRubricTotal();
+    const list = $('rubricsList');
+    list.replaceChildren();
+
+    if (!editRubrics.length) {
+        const p = document.createElement('p');
+        p.className = 'text-sm text-slate-400';
+        p.textContent = '尚未設定預設評分規準，點擊右上「＋ 新增規準」加入。';
+        list.append(p);
+        return;
+    }
+
+    editRubrics.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.className = 'rubric-row';
+
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.className = 'rubric-name';
+        nameInput.placeholder = `規準 ${idx + 1}：例如正確處理輸入與輸出格式`;
+        nameInput.value = r.name ?? '';
+        nameInput.oninput = () => { r.name = nameInput.value; };
+
+        const scoreWrap = document.createElement('div');
+        scoreWrap.className = 'rubric-score-wrap';
+        const scoreInput = document.createElement('input');
+        scoreInput.type = 'number';
+        scoreInput.min = '0';
+        scoreInput.step = '1';
+        scoreInput.value = String(r.score ?? 0);
+        scoreInput.oninput = () => {
+            r.score = Math.max(0, Number(scoreInput.value) || 0);
+            updateRubricTotal();
+        };
+        const unit = document.createElement('span');
+        unit.className = 'text-xs text-slate-400';
+        unit.textContent = '分';
+        scoreWrap.append(scoreInput, unit);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = '刪除';
+        delBtn.onclick = () => {
+            editRubrics.splice(idx, 1);
+            renderRubrics();
+        };
+
+        row.append(nameInput, scoreWrap, delBtn);
+        list.append(row);
+    });
+}
+
+function renderQuestionDropdown() {
+    const keyword = $('questionFilter').value.trim().toLowerCase();
+    const filtered = allQuestions.filter(q => {
+        if (!keyword) return true;
+        const g = q.grades || {};
+        return [q.title, g.chapter, g.difficulty, g.keywords]
+            .join(' ')
+            .toLowerCase()
+            .includes(keyword);
+    });
+
+    const select = $('questionSelect');
+    select.replaceChildren();
+    select.add(new Option(filtered.length ? '— 請選擇題目 —' : '沒有符合的題目', ''));
+    for (const q of filtered) {
+        const ch = q.grades?.chapter ? `[${q.grades.chapter}] ` : '';
+        select.add(new Option(`${ch}${q.title}`, q.uuid));
+    }
+    if (selectedUuid && filtered.some(q => q.uuid === selectedUuid)) {
+        select.value = selectedUuid;
+    }
+    $('listStatus').textContent = `顯示 ${filtered.length} / 題庫共 ${allQuestions.length} 題`;
+}
+
+async function loadQuestionDetail(uuid) {
+    if (!uuid) {
+        $('editForm').classList.add('hidden');
+        return;
+    }
+    selectedUuid = uuid;
+    const url = new URL(location.href);
+    url.searchParams.set('uuid', uuid);
+    history.replaceState(null, '', url.pathname + url.search);
+
+    setStatus('載入題目詳情中...');
+    try {
+        const res = await Portal.request('/questions/' + encodeURIComponent(uuid));
+        const q = res.data;
+        const g = parseGrades(q.grades);
+
+        $('title').value = q.title ?? '';
+        $('desc').value = q.description ?? '';
+        $('chapter').value = g.chapter ?? '';
+        $('difficulty').value = g.difficulty ?? '';
+        $('keywords').value = g.keywords ?? '';
+        $('sampleInput').value = g.input ?? '';
+        $('sampleOutput').value = g.output ?? '';
+
+        editTests = Array.isArray(g.tests)
+            ? g.tests.map(t => ({
+                input: String(t?.input ?? ''),
+                output: String(t?.output ?? ''),
+                hidden: Boolean(t?.hidden),
+            }))
+            : [];
+        editRubrics = extractRubrics(g);
+
+        renderTests();
+        renderRubrics();
+        $('previewQuestionLink').href = '/questions?uuid=' + encodeURIComponent(uuid);
+        $('editForm').classList.remove('hidden');
+        setStatus('');
+    } catch (err) {
+        setStatus(`載入題目失敗：${err.message}`, true);
+    }
+}
+
+$('questionFilter').addEventListener('input', renderQuestionDropdown);
+$('questionSelect').addEventListener('change', () => loadQuestionDetail($('questionSelect').value));
+$('addTestBtn').addEventListener('click', () => {
+    editTests.push({ input: '', output: '', hidden: false });
+    renderTests();
+});
+$('addRubricBtn').addEventListener('click', () => {
+    editRubrics.push({ name: '', score: 0 });
+    renderRubrics();
+});
+
+$('editForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!selectedUuid) return;
+
+    const title = $('title').value.trim();
+    const description = $('desc').value;
+    if (!title) {
+        return setStatus('題目標題不可為空', true);
+    }
+
+    // auto-filter completely blank test rows & blank rubrics before sending PUT
+    const cleanedTests = editTests
+        .map(t => ({
+            input: String(t.input ?? ''),
+            output: String(t.output ?? ''),
+            hidden: Boolean(t.hidden),
+        }))
+        .filter(t => t.input.trim() !== '' || t.output.trim() !== '');
+
+    const cleanedRubrics = editRubrics
+        .map(r => ({
+            name: String(r.name ?? '').trim(),
+            score: Math.max(0, Math.round(Number(r.score) || 0)),
+        }))
+        .filter(r => r.name !== '');
+
+    const total = cleanedRubrics.reduce((sum, r) => sum + r.score, 0);
+    const rules = cleanedRubrics.map(r => `${r.name}：${r.score} 分`);
+
+    const payload = {
+        title,
+        description,
+        grades: {
+            total,
+            rules,
+            rubrics: cleanedRubrics,
+            input: $('sampleInput').value,
+            output: $('sampleOutput').value,
+            tests: cleanedTests,
+            chapter: $('chapter').value.trim(),
+            difficulty: $('difficulty').value,
+            keywords: $('keywords').value.trim(),
+        },
+    };
+
+    $('saveBtn').disabled = true;
+    setStatus('正在更新題目...');
+    try {
+        const res = await Portal.request('/questions/' + encodeURIComponent(selectedUuid), 'PUT', payload);
+        const updated = { ...res.data, grades: parseGrades(res.data.grades) };
+        const idx = allQuestions.findIndex(item => item.uuid === selectedUuid);
+        if (idx >= 0) allQuestions[idx] = updated;
+
+        // refresh form state with filtered tests/rubrics so UI matches saved DB state
+        editTests = cleanedTests;
+        editRubrics = cleanedRubrics;
+        renderTests();
+        renderRubrics();
+        renderQuestionDropdown();
+        setStatus(`題目「${updated.title}」已成功更新（已同步 ${cleanedTests.length} 筆有效測資與 ${cleanedRubrics.length} 條規準）。`);
+    } catch (err) {
+        setStatus(`更新失敗：${err.message}`, true);
+    } finally {
+        $('saveBtn').disabled = false;
+    }
+});
+
+// initial bootstrap
+(async () => {
+    try {
+        const res = await Portal.request('/questions');
+        allQuestions = (res.data || []).map(q => ({ ...q, grades: parseGrades(q.grades) }));
+        renderQuestionDropdown();
+        if (selectedUuid && allQuestions.some(q => q.uuid === selectedUuid)) {
+            await loadQuestionDetail(selectedUuid);
+        } else if (allQuestions.length) {
+            selectedUuid = allQuestions[0].uuid;
+            $('questionSelect').value = selectedUuid;
+            await loadQuestionDetail(selectedUuid);
+        }
+    } catch (err) {
+        $('listStatus').textContent = `題庫載入失敗：${err.message}`;
+    }
+})();

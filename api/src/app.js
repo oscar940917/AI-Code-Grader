@@ -53,6 +53,7 @@ const PAGE_ROUTES = Object.freeze({
   '/teacher/material_upload': { file: 'pages/teacher/teacher_material_upload.html', roles: ADMIN_ONLY },
   '/teacher/questions': { file: 'pages/teacher/teacher_practice.html', roles: ADMIN_ONLY },
   '/teacher/questions/create': { file: 'pages/teacher/question_create.html', roles: ADMIN_ONLY },
+  '/teacher/questions/edit': { file: 'pages/teacher/question_edit.html', roles: ADMIN_ONLY },
   '/teacher/submissions': { file: 'pages/teacher/teacher_submissions.html', roles: ADMIN_ONLY },
   '/teacher/portal': { file: 'pages/legacy/teacher_portal.html', roles: ADMIN_ONLY },
   '/teacher/materials': { file: 'pages/legacy/teacher_materials.html', roles: ADMIN_ONLY },
@@ -61,7 +62,8 @@ const PAGE_ROUTES = Object.freeze({
   // student pages (/student/* & /student/exam/*)
   '/student/dashboard': { file: 'pages/student/student_dashboard.html', roles: MEMBER_ONLY },
   '/student/materials': { file: 'pages/student/student_materials.html', roles: MEMBER_ONLY },
-  '/student/results': { file: 'pages/student/student_results.html', roles: MEMBER_ONLY },
+  '/student/submissions': { file: 'pages/student/student_submissions.html', roles: MEMBER_ONLY },
+  '/student/grades': { file: 'pages/student/student_grades.html', roles: MEMBER_ONLY },
   '/student/exam': { file: 'pages/exam/index.html', roles: MEMBER_ONLY },
   '/student/exam/entry': { file: 'pages/exam/exam_entry.html', roles: MEMBER_ONLY },
   '/student/exam/practice': { file: 'pages/exam/exam.html', roles: MEMBER_ONLY },

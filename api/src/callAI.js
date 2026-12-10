@@ -4,7 +4,7 @@ import { GoogleGenAI } from '@google/genai';
 
 import CONFIG from '../config.js';
 import { getT_YYYYMMDD_hhmm } from './utils.js';
-import { writeGradingErrorLog } from './errorLog.js';
+import { writeAICallLog } from './errorLog.js';
 
 const DEFAULT_AI_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS) || 60000);
 
@@ -38,6 +38,7 @@ export async function callAI(systemInstruction, contents, options = {}) {
   const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_AI_TIMEOUT_MS;
   const model = options.model || process.env.GEMINI_MODEL || 'gemini-3.6-flash'; // || 'gemini-3.1-flash-lite'
   const controller = new AbortController();
+  const startedAt = Date.now();
   let timer = null;
   let response = null;
 
@@ -77,8 +78,28 @@ export async function callAI(systemInstruction, contents, options = {}) {
     });
 
     response = await Promise.race([aiPromise, timeoutPromise]);
-    console.log("[AI][Gemini] Response gotten.");
+    const durationMs = Date.now() - startedAt;
+    console.log(`[AI][Gemini] Response gotten (${durationMs}ms).`);
+
+    // write full SUCCESS log to <repo>/.logs/ (ai-success-...log) unless caller writes its own enriched log
+    if (!options.skipErrorLog && !options.skipCallLog) {
+      const ctx = options.logContext || {};
+      await writeAICallLog({
+        status: 'SUCCESS',
+        durationMs,
+        source: ctx.source || 'callAI',
+        model: `Gemini (${model})`,
+        examUuid: ctx.examUuid ?? null,
+        questionUuid: ctx.questionUuid ?? null,
+        userUuid: ctx.userUuid ?? null,
+        prompt: systemInstruction,
+        requestPayload: contents,
+        studentCode: ctx.studentCode ?? null,
+        aiRawResponse: response?.text ?? '',
+      });
+    }
   } catch (err) {
+    const durationMs = Date.now() - startedAt;
     const isTimeout = (
       err?.code === 'AI_TIMEOUT_ERROR'
       || err?.name === 'AbortError'
@@ -94,20 +115,24 @@ export async function callAI(systemInstruction, contents, options = {}) {
       err.errorType = errorType;
     }
 
-    console.error(`[AI][Gemini] failed (${errorType}):`, err?.message || err);
+    console.error(`[AI][Gemini] failed (${errorType}, ${durationMs}ms):`, err?.message || err);
 
-    if (!options.skipErrorLog) {
+    if (!options.skipErrorLog && !options.skipCallLog) {
       const ctx = options.logContext || {};
       const fallbackCode = typeof contents === 'string'
         ? contents
         : JSON.stringify(contents, null, 2);
-      await writeGradingErrorLog({
+      await writeAICallLog({
+        status: 'FAILED',
+        durationMs,
         source: ctx.source || 'callAI',
         errorType,
         model: `Gemini (${model})`,
         examUuid: ctx.examUuid ?? null,
         questionUuid: ctx.questionUuid ?? null,
         userUuid: ctx.userUuid ?? null,
+        prompt: systemInstruction,
+        requestPayload: contents,
         error: err,
         studentCode: ctx.studentCode ?? fallbackCode,
         aiRawResponse: response?.text ?? ctx.aiRawResponse ?? null,

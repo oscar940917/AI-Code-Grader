@@ -195,13 +195,48 @@
         </section>
       </div>
 
-      <div class="flex flex-wrap gap-3">
-        <button type="button" id="saveDraftBtn" class="secondary" onclick="store(false)">儲存草稿</button>
-        <button type="button" id="publishBtn" onclick="store(true)">發布考試</button>
+      <div class="exam-submit-bar">
+        <button type="button" id="saveDraftBtn" class="btn-save-draft" onclick="store(false)">儲存草稿</button>
+        <button type="button" id="publishBtn" class="btn-publish-exam" onclick="store(true)">發布考試</button>
       </div>
       <p class="mt-4" id="msg" role="status"></p>
     </main>
   </div>
+
+  <!-- Analog 24h Clock + synchronized HH:mm text input modal -->
+  <div id="clockModal" class="clock-modal hidden" role="dialog" aria-modal="true" aria-labelledby="clockModalTitle">
+    <div class="clock-dialog">
+      <div class="clock-header">
+        <div>
+          <h3 id="clockModalTitle">選擇時間（24 小時制）</h3>
+          <p class="text-xs text-slate-400">可點擊圓盤時／分，或直接在右側文字框輸入 <code>HH:mm</code></p>
+        </div>
+        <button type="button" id="clockCloseBtn" class="secondary clock-close-btn" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="clock-controls-row">
+        <div class="clock-mode-tabs" role="tablist">
+          <button type="button" id="clockModeHourBtn" class="clock-tab is-active" role="tab">選取「時」</button>
+          <button type="button" id="clockModeMinBtn" class="clock-tab" role="tab">選取「分」</button>
+        </div>
+        <div class="clock-text-wrap">
+          <label for="clockTextInput">直接輸入 (HH:mm)</label>
+          <input id="clockTextInput" type="text" inputmode="numeric" maxlength="5" placeholder="14:30" autocomplete="off"/>
+        </div>
+      </div>
+      <p id="clockInputErr" class="clock-input-err" role="alert"></p>
+
+      <div class="clock-dial-wrap">
+        <svg id="clockDialSvg" viewBox="0 0 260 260" class="clock-svg" aria-label="24 小時制圓盤時鐘"></svg>
+      </div>
+
+      <div class="clock-footer">
+        <button type="button" id="clockNowBtn" class="secondary">設為現在時間</button>
+        <button type="button" id="clockApplyBtn">確定</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/zh-tw.js"></script>
   <script src="/assets/js/teacher/teacher_create_exam_2.js"></script>

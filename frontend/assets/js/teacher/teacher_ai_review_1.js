@@ -144,7 +144,13 @@ function buildModelCard(modelName, modelData, errorMessage, questionPoints) {
             const tr = document.createElement('tr');
 
             const tdRule = document.createElement('td');
-            tdRule.textContent = item.rule || `規則 ${(item.rule_index ?? 0) + 1}`;
+            const pill = document.createElement('span');
+            const isAuto = item.type === 'auto_test';
+            pill.className = `rule-type-pill ${isAuto ? 'is-auto' : 'is-ai'}`;
+            pill.textContent = isAuto ? '自動測資' : 'AI 評斷';
+            const ruleTxt = document.createElement('span');
+            ruleTxt.textContent = item.rule || `規則 ${(item.rule_index ?? 0) + 1}`;
+            tdRule.append(pill, ruleTxt);
 
             const tdScore = document.createElement('td');
             tdScore.className = 'breakdown-score-cell';
@@ -365,11 +371,26 @@ function renderAttempts() {
         regradeBtn.type = 'button';
         regradeBtn.disabled = isBusy;
         regradeBtn.textContent = isBusy
-            ? 'AI 評斷中...'
-            : (attempt.status === 'failed' ? '單筆重試' : (attempt.result ? '重新評斷' : '手動評斷'));
-        regradeBtn.onclick = () => runSingleRegrade(attempt.user_uuid);
+            ? '評斷中...'
+            : (attempt.status === 'failed' ? '精準單筆重試（僅重跑失敗項）' : (attempt.result ? '檢查／局部重評' : '手動評斷'));
+        regradeBtn.onclick = () => runSingleRegrade(attempt.user_uuid, { forceAll: false });
 
         actions.append(toggleBtn, regradeBtn);
+
+        // provide explicit opt-in force-regrade button for already finished attempts
+        if (attempt.result && attempt.status !== 'failed') {
+            const forceBtn = document.createElement('button');
+            forceBtn.type = 'button';
+            forceBtn.className = 'secondary';
+            forceBtn.disabled = isBusy;
+            forceBtn.textContent = '強制全部重評';
+            forceBtn.onclick = () => {
+                if (confirm(`確定要清除既有分數並強制重評 ${attempt.username || '此學生'} 的所有題目與模型嗎？`)) {
+                    runSingleRegrade(attempt.user_uuid, { forceAll: true });
+                }
+            };
+            actions.append(forceBtn);
+        }
         header.append(left, actions);
         card.append(header);
 
@@ -381,8 +402,8 @@ function renderAttempts() {
     }
 }
 
-// run isolated single-student AI grading and immediately update that row (preserving partial results on 502)
-async function runSingleRegrade(userUuid, { silentStatus = false } = {}) {
+// run isolated single-student precision partial regrade (reuses succeeded models/questions unless forceAll=true)
+async function runSingleRegrade(userUuid, { silentStatus = false, forceAll = false } = {}) {
     if (!selectedExamUuid || !userUuid || gradingUsers.has(userUuid)) {
         return { ok: false, skipped: true };
     }
@@ -397,6 +418,7 @@ async function runSingleRegrade(userUuid, { silentStatus = false } = {}) {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ force_all: Boolean(forceAll) }),
             }
         );
 
@@ -417,12 +439,13 @@ async function runSingleRegrade(userUuid, { silentStatus = false } = {}) {
         }
 
         const ok = res.ok && payload?.success !== false;
+        const rerunInfo = payload?.rerun_message ? `（${payload.rerun_message}）` : '';
         if (!silentStatus) {
             setStatus(ok
-                ? `已完成 ${payload?.data?.username || ''} 的 AI 評斷。`
-                : `評斷異常（已保留可用結果與錯誤記錄）：${payload?.message || 'HTTP ' + res.status}`);
+                ? `已完成 ${payload?.data?.username || ''} 評斷${rerunInfo}`
+                : `評斷異常${rerunInfo}：${payload?.message || 'HTTP ' + res.status}`);
         }
-        return { ok, message: payload?.message || '' };
+        return { ok, message: payload?.message || '', rerunMessage: payload?.rerun_message || '' };
     } catch (err) {
         if (!silentStatus) {
             setStatus(`單筆評斷請求失敗：${err.message}`);
