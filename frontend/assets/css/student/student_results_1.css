@@ -1,0 +1,90 @@
+body {
+    background: #0b1220;
+    color: #e2e8f0;
+    font-family: system-ui,sans-serif;
+}
+.panel {
+    background: #172235;
+    border: 1px solid #334155;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 18px;
+}
+button.action,select {
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 9px 14px;
+    color: inherit;
+}
+button.action:hover {
+    background: #3730a3;
+}
+button:focus-visible,select:focus-visible {
+    outline: 2px solid #818cf8;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+th,td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid #334155;
+}
+td:not(:first-child),th:not(:first-child) {
+    text-align: right;
+}
+.code {
+    background: #020617;
+    border-radius: 10px;
+    padding: 12px;
+    overflow: auto;
+    max-height: 480px;
+    font: 14px/1.7 monospace;
+}
+.line {
+    display: flex;
+    white-space: pre;
+    min-width: max-content;
+}
+.line span:first-child {
+    color: #64748b;
+    width: 3em;
+    text-align: right;
+    margin-right: 1em;
+    flex-shrink: 0;
+}
+.line.mark {
+    background: #713f12;
+    color: #fef3c7;
+}
+.rule {
+    color: #c7d2fe;
+    text-align: left;
+}
+.rule.active {
+    background: #3730a3;
+    border-radius: 5px;
+}
+.muted {
+    color: #94a3b8;
+}
+.score {
+    color: #4ade80;
+    font-size: 3rem;
+    font-weight: 700;
+}
+.bar {
+    height: 8px;
+    background: #334155;
+    border-radius: 10px;
+    overflow: hidden;
+}
+.bar div {
+    height: 100%;
+    background: #4ade80;
+}
+.hidden {
+    display: none!important;
+}

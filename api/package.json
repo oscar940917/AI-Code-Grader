@@ -4,7 +4,10 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev:node": "node index.js",
+    "dev:python": "cross-env PYTHONUNBUFFERED=1 PYTHONUTF8=1 cmd /c \"cd ..\\backend && .venv\\Scripts\\python.exe -m uvicorn app:app --reload --port 8000\"",
+    "dev": "concurrently -n \"NODE,PY\" -c \"green,blue\" \"npm:dev:node\" \"npm:dev:python\""
   },
   "keywords": [],
   "author": "",
@@ -19,5 +22,9 @@
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.6",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0"
   }
 }

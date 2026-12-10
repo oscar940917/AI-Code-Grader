@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AI Code Grader - 學生專區</title>
+<!-- 引入 Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- 引入 Lucide Icons 圖標 -->
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="shared.js"></script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col" data-nav-role="student">
+<!-- 頂部導覽列 (Navbar) -->
+<header class="acg-top" data-acg-header></header>
+<!-- 主要內容區塊 -->
+<div class="acg-layout">
+<!-- 側邊欄導覽 -->
+<aside class="acg-side" data-acg-side></aside>
+<!-- 內容呈現區 -->
+<main class="flex-1 p-8 overflow-y-auto">
+<!-- 1. 課程講義 / PPT 頁面 -->
+<!-- 2. 線上程式練習頁面 -->
+<div class="space-y-6" id="tab-practice">
+<div>
+<h2 class="text-2xl font-bold mb-1">線上程式練習</h2>
+<p class="text-slate-400 text-sm">挑選 C++ 題目進行編寫，提交後系統將自動呼叫 AI 進行程式碼健檢與評分。</p>
+</div>
+<div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
+<div class="flex justify-between items-center mb-4">
+<div>
+<span class="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded">簡單</span>
+<h3 class="text-lg font-bold mt-1">P1. C++ 陣列最大值尋找</h3>
+</div>
+<span class="text-xs text-slate-400">狀態：<span class="text-green-400 font-semibold">已完成</span></span>
+</div>
+<p class="text-slate-300 text-sm mb-4">請寫一個 C++ 程式，接收一組整數陣列，並透過函式回傳其中的最大值。</p>
+<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all shadow-lg shadow-indigo-600/30" onclick="location.href='index.html'">
+                        進入作答
+                    </button>
+</div>
+</div>
+<!-- 3. 線上考試專區頁面 -->
+<div class="hidden space-y-6" id="tab-exam">
+<div>
+<h2 class="text-2xl font-bold mb-1">線上考試專區</h2>
+<p class="text-slate-400 text-sm">查看目前進行中或即將到期的 C++ 上機考試。</p>
+</div>
+<div id="liveExams"></div>
+</div>
+</main>
+</div>
+<!-- 介面互動 JavaScript -->
+<script src="/frontend/assets/js/student/student_dashboard_1.js"></script>
+<script src="/frontend/assets/js/student/student_dashboard_2.js"></script><script src="/frontend/assets/js/student/student_dashboard_3.js"></script></body>
+</html>
