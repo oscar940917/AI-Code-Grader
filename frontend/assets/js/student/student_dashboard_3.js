@@ -1,2 +1,3 @@
-if (!ACG.user())
-    location.replace("Login Interface.html");
+if (!ACG.user()) {
+    location.replace('/login');
+}

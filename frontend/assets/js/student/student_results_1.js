@@ -2,12 +2,12 @@ const $ = id => document.getElementById(id), E = ACG.esc, user = ACG.user();
 const sample = { exam: 'C++ 第一次小考（範例）', title: '兩數相加', final: 95, max: 100, feedback: '整體程式邏輯正確，建議改善變數命名。', code: '#include <iostream>\nusing namespace std;\n\nint main() {\n    int a, b;\n    cin >> a >> b;\n    cout << a + b;\n    return 0;\n}', showAI: true, rules: [{ name: '正確讀取兩個整數', max: 20, score: 20, gpt: 20, gemini: 20, reason: '正確讀取整數。', lines: [5, 6] }, { name: '正確計算兩數總和', max: 40, score: 40, gpt: 40, gemini: 40, reason: '正確使用加法。', lines: [7] }, { name: '正確輸出計算結果', max: 20, score: 20, gpt: 20, gemini: 15, reason: '輸出符合要求。', lines: [7] }, { name: '程式碼可讀性', max: 20, score: 15, gpt: 18, gemini: 16, reason: '變數命名可以更明確。', lines: [5, 6, 7] }] };
 let records = [], preview = false, current = null, selected = -1, showAI = false;
 function load() { if (!user || user.role !== 'student') {
-    location.replace('Login Interface.html');
+    location.replace('/login');
     return;
 } if (sessionStorage.getItem('acg_mode') === 'live') {
     $('notice').textContent = '正式成績查詢 API 尚未完成，目前沒有可查詢的正式成績。可使用下方範例預覽介面。';
     return;
-} records = ACG.latest().filter(s => s.student === user.id && s.final != null).map(s => { const ex = ACG.exams().find(e => e.id === s.examId), q = ex?.questions?.[s.q]; return { exam: ex?.title || '未命名考試', title: q?.title || '未命名題目', final: s.final, max: q?.points, feedback: s.feedback, code: s.code, rules: [], showAI: false }; }); $('notice').textContent = '本機展示資料，非正式公布成績。'; pick(); }
+} records = ACG.latest().filter(s => s.student === user.uuid && s.final != null).map(s => { const ex = ACG.exams().find(e => e.uuid === s.examUuid), q = ex?.questions?.[s.q]; return { exam: ex?.title || '未命名考試', title: q?.title || '未命名題目', final: s.final, max: q?.points, feedback: s.feedback, code: s.code, rules: [], showAI: false }; }); $('notice').textContent = '本機展示資料，非正式公布成績。'; pick(); }
 function pick() { const data = preview ? [sample] : records; $('picker').classList.toggle('hidden', !data.length); $('result').classList.toggle('hidden', !data.length); if (!data.length)
     return; $('exam').replaceChildren(...[...new Set(data.map(r => r.exam))].map(x => new Option(x, x))); questions(); }
 function questions() { const data = (preview ? [sample] : records).filter(r => r.exam === $('exam').value); $('question').replaceChildren(...data.map((r, i) => new Option(r.title, i))); $('question').onchange = () => display(data[Number($('question').value)]); display(data[0]); }

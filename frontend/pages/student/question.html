@@ -1,2 +1,88 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>題目檢視與程式提交 | AI Code Grader</title><link href="portal.css" rel="stylesheet"/><script src="shared.js"></script><script src="portal.js"></script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head><body data-nav-role="auto"><div class="acg-top" data-acg-header=""></div><div class="acg-layout"><aside class="acg-side" data-acg-side=""></aside><div class="acg-content"><main><h1>題目檢視與程式提交</h1><section><label>章節</label><select id="chapter"><option value="">全部</option></select><label>難度</label><select id="difficulty"><option value="">全部</option><option>簡單</option><option>中等</option><option>困難</option></select><label>關鍵字</label><input id="keyword"/><label>題目</label><select id="pick"><option value="">請選擇</option></select></section><form id="lookup"><label>題目 ID</label><input id="qid" min="1" required="" type="number"/><button>載入題目</button></form><section><h2 id="title">尚未載入</h2><pre id="description"></pre><pre id="rubrics"></pre></section><form id="submit"><label>語言</label><select id="lang"><option value="c/c++">C/C++</option></select><label>上傳程式檔（或直接編輯）</label><input accept=".cpp,.cc,.c,.h,.txt" id="file" type="file"/><label>程式碼</label><textarea class="code" id="code" required="" spellcheck="false"></textarea><button disabled="" id="send">提交程式碼</button></form><p id="status" role="status"></p></main></div></div><script src="/frontend/assets/js/student/question_1.js"></script><script src="/frontend/assets/js/student/question_2.js"></script><script src="/frontend/assets/js/student/question_3.js"></script></body></html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>題目檢視與程式提交 | AI Code Grader</title>
+  <link href="/assets/css/common/portal.css" rel="stylesheet"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="auto">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <div class="acg-content">
+      <main>
+        <div class="q-header">
+          <h1>題目檢視與程式提交</h1>
+          <button type="button" id="openPickerBtn">選擇其他題目</button>
+        </div>
+
+        <section id="questionCard">
+          <h2 id="title">請選擇題目</h2>
+          <p id="questionMeta" class="q-meta"></p>
+          <pre id="description"></pre>
+          <div id="rubricsWrap" hidden>
+            <h3>評分規準</h3>
+            <pre id="rubrics"></pre>
+          </div>
+        </section>
+
+        <form id="submit">
+          <label for="lang">語言</label>
+          <select id="lang">
+            <option value="c/c++">C/C++</option>
+          </select>
+          <label for="file">上傳程式檔（或直接編輯）</label>
+          <input accept=".cpp,.cc,.c,.h,.txt" id="file" type="file"/>
+          <label for="code">程式碼</label>
+          <textarea class="code" id="code" required="" spellcheck="false"></textarea>
+          <button disabled="" id="send">提交程式碼</button>
+        </form>
+
+        <p id="status" role="status"></p>
+      </main>
+    </div>
+  </div>
+
+  <!-- on-demand question picker drawer (hidden by default when a valid uuid is loaded) -->
+  <div id="pickerBackdrop" class="q-drawer-backdrop" hidden></div>
+  <aside id="pickerDrawer" class="q-drawer" aria-label="題目選擇器" hidden>
+    <div class="q-drawer-head">
+      <h2>選擇題目</h2>
+      <button type="button" id="closePickerBtn" class="q-drawer-close">✕ 關閉</button>
+    </div>
+
+    <div>
+      <label for="chapter">章節</label>
+      <select id="chapter"><option value="">全部</option></select>
+      <label for="difficulty">難度</label>
+      <select id="difficulty">
+        <option value="">全部</option>
+        <option>簡單</option>
+        <option>中等</option>
+        <option>困難</option>
+      </select>
+      <label for="keyword">關鍵字</label>
+      <input id="keyword" placeholder="搜尋題目名稱、敘述或關鍵字"/>
+    </div>
+
+    <div id="pickList" class="q-pick-list"></div>
+
+    <hr class="q-drawer-divider"/>
+
+    <form id="lookup">
+      <label for="qid">直接以題目 UUID 載入</label>
+      <input id="qid" required="" type="text" placeholder="請輸入題目 UUID"/>
+      <button type="submit">載入題目</button>
+    </form>
+  </aside>
+
+  <script src="/assets/js/student/question_1.js"></script>
+  <script src="/assets/js/student/question_2.js"></script>
+  <script src="/assets/js/student/question_3.js"></script>
+</body>
+</html>

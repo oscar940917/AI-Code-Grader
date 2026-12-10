@@ -1,6 +1,6 @@
 // 宣告全域變數來儲存編輯器實例
 let editor;
-const exam = ACG.exams().find(e => e.id === new URLSearchParams(location.search).get("exam"));
+const exam = ACG.exams().find(e => e.uuid === new URLSearchParams(location.search).get("exam"));
 let qi = 0;
 const drafts = {};
 // 設定 Monaco Editor 的 CDN 路徑
