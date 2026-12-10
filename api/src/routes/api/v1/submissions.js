@@ -13,7 +13,7 @@ import Users from '../../../users.js';
 import { auth, checkRole } from '../../../auth.js';
 import DB from '../../../db.js';
 import { callAI_grade } from '../../../callAI.js';
-import { writeGradingErrorLog } from '../../../errorLog.js';
+import { writeAICallLog } from '../../../errorLog.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 
 const SBM_PATH = CONFIG.PATH_SBM;
@@ -159,13 +159,67 @@ async function submission_get(req, res) {
   }
 };
 
-// list all submissions with username and question title (admin only, external UUIDs only)
+// read submission code file safely (returns empty string if file is missing)
+async function readCodeFileSafe(fileUuid) {
+  if (!fileUuid) return '';
+  try {
+    return await fs.readFile(path.join(SBM_PATH, `${fileUuid}.cpp`), 'utf-8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return '';
+    throw err;
+  }
+}
+
+// list submissions with strict role split:
+// - admin sees all submissions (supports optional ?user_uuid=&question_uuid=&keyword= filters)
+// - member (student) strictly sees ONLY their own submissions
 async function submissions_list(req, res, next) {
   try {
-    const [rows] = await DB.query(DB.STMT.submissions.get_all);
+    const isAdmin = req.user?.role === Users.Roles.Admin;
+    const isMember = req.user?.role === Users.Roles.Member;
+    if (!isAdmin && !isMember) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only students or teachers can view submissions',
+      });
+    }
+
+    const [rows] = isAdmin
+      ? await DB.query(DB.STMT.submissions.get_all)
+      : await DB.query(DB.STMT.submissions.get_by_user, [req.user._id]);
+
+    const filterUserUuid = isAdmin && typeof req.query?.user_uuid === 'string' ? req.query.user_uuid.trim() : '';
+    const filterQuestionUuid = typeof req.query?.question_uuid === 'string' ? req.query.question_uuid.trim() : '';
+    const filterKeyword = typeof req.query?.keyword === 'string' ? req.query.keyword.trim().toLowerCase() : '';
+
+    const filteredRows = rows.filter((row) => {
+      if (filterUserUuid && row.user_uuid !== filterUserUuid) return false;
+      if (filterQuestionUuid && row.question_uuid !== filterQuestionUuid) return false;
+      if (filterKeyword) {
+        const hay = `${row.username || ''} ${row.question_title || ''} ${row.exam_title || ''}`.toLowerCase();
+        if (!hay.includes(filterKeyword)) return false;
+      }
+      return true;
+    });
+
+    // attach code & never expose internal file_path
+    const data = await Promise.all(
+      filteredRows.map(async (row) => ({
+        uuid: row.uuid,
+        user_uuid: row.user_uuid,
+        username: row.username,
+        question_uuid: row.question_uuid,
+        question_title: row.question_title,
+        exam_title: row.exam_title || null,
+        language: row.language,
+        created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+        code: await readCodeFileSafe(row.file_path),
+      }))
+    );
+
     return res.status(200).json({
       success: true,
-      data: rows,
+      data,
     });
   } catch (e) {
     return next(e);
@@ -217,10 +271,22 @@ async function submission_gradeGemini(req, res, next) {
     const code = await fs.readFile(filePath, 'utf-8');
 
     let rawResponse = null;
+    const aiStart = Date.now();
     try {
-      const result = await callAI_grade(question.uuid, question, code, { skipErrorLog: true });
+      const result = await callAI_grade(question.uuid, question, code, { skipCallLog: true });
       rawResponse = result?.text ?? null;
       const parsed = JSON.parse(rawResponse);
+      await writeAICallLog({
+        status: 'SUCCESS',
+        durationMs: Date.now() - aiStart,
+        source: 'submissions.gradeGemini',
+        model: 'Gemini',
+        questionUuid: question.uuid,
+        userUuid: submission.user_uuid,
+        requestPayload: { question, code },
+        studentCode: code,
+        aiRawResponse: rawResponse,
+      });
       return res.status(200).json({
         success: true,
         data: parsed,
@@ -229,12 +295,15 @@ async function submission_gradeGemini(req, res, next) {
       const errorType = rawResponse !== null
         ? 'AI_PARSE_ERROR'
         : (aiErr?.errorType || 'GEMINI_API_ERROR');
-      await writeGradingErrorLog({
+      await writeAICallLog({
+        status: 'FAILED',
+        durationMs: Date.now() - aiStart,
         source: 'submissions.gradeGemini',
         errorType,
         model: 'Gemini',
         questionUuid: question.uuid,
         userUuid: submission.user_uuid,
+        requestPayload: { question, code },
         error: aiErr,
         studentCode: code,
         aiRawResponse: rawResponse,
@@ -256,10 +325,10 @@ async function submission_delete(req, res) { };
 
 // auth
 router.use(auth);
-// create & list
+// create & role-scoped list (student gets own submissions, admin gets all)
 router.route('/')
   .post(submissions_create)
-  .get(checkRole(Users.Roles.Admin), submissions_list);
+  .get(submissions_list);
 // gemini grading endpoint for a submission
 router.post('/:uuid/gemini', checkRole(Users.Roles.Admin), submission_gradeGemini);
 

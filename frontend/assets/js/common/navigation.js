@@ -8,10 +8,11 @@
     const links = role === 'teacher'
         ? [
             ['/teacher/dashboard#materials', '講義與教材管理'],
-            ['', '練習題專區'],
+            ['', '題目專區'],
             ['/teacher/questions/create', '新增題目'],
+            ['/teacher/questions/edit', '更新題目'],
             ['/teacher/questions', '題庫查詢'],
-            ['', '出題與考試管理'],
+            ['', '考試管理'],
             ['/teacher/exam/create', '建立考試'],
             ['/teacher/exam/management', '考試管理'],
             ['', '學生成績與紀錄'],
@@ -32,7 +33,8 @@
                 ['/student/dashboard#practice', '線上程式練習'],
                 ['/student/dashboard#exam', '線上考試專區'],
                 ['/questions', '題目檢視與程式上傳'],
-                ['/student/results', '成績展示']
+                ['/student/submissions', '我的繳交紀錄'],
+                ['/student/grades', '我的成績']
             ];
 
     const make = (tag, text, cls) => {

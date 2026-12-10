@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>我的成績 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/css/student/student_grades_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="student">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <p class="text-indigo-300 text-sm mb-1">正式成績查詢 · 串接即時資料庫成績與評語</p>
+          <h1 class="text-3xl font-bold">我的成績</h1>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a class="btn secondary" href="/student/submissions">我的繳交紀錄</a>
+          <button type="button" id="refreshBtn" class="secondary">重新整理</button>
+        </div>
+      </div>
+
+      <!-- Summary KPI cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card"><span>正式測驗紀錄</span><strong id="kpiExams">0</strong></div>
+        <div class="kpi-card"><span>題庫成績筆數</span><strong id="kpiGrades">0</strong></div>
+        <div class="kpi-card"><span>題庫平均分數</span><strong id="kpiAvg" class="text-indigo-300">—</strong></div>
+        <div class="kpi-card"><span>及格率（≥ 60 分）</span><strong id="kpiPassRate" class="text-emerald-300">—</strong></div>
+      </div>
+
+      <p id="statusMsg" class="text-sm text-blue-300 mb-4" role="status"></p>
+
+      <!-- Section 1: Exam Grades -->
+      <section class="panel mb-6">
+        <div class="section-head">
+          <h2>成績</h2>
+          <span id="examGradesCount" class="text-xs text-slate-400"></span>
+        </div>
+        <div id="examGradesList" class="records-list"></div>
+      </section>
+
+      <!-- Section 2: Question Bank / Assignment Grades -->
+      <section class="panel">
+        <div class="section-head">
+          <h2>題庫與作業成績</h2>
+          <div class="flex items-center gap-3">
+            <input id="gradeSearch" class="search-input" placeholder="搜尋題目名稱或評語..."/>
+            <span id="questionGradesCount" class="text-xs text-slate-400 whitespace-nowrap"></span>
+          </div>
+        </div>
+        <div id="questionGradesList" class="records-list"></div>
+      </section>
+    </main>
+  </div>
+  <script src="/assets/js/student/student_grades_1.js"></script>
+</body>
+</html>

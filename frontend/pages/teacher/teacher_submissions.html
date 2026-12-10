@@ -1,2 +1,50 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>提交與批改 | AI Code Grader</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="/assets/css/teacher/teacher_submissions_1.css"><script src="/assets/js/common/shared.js"></script><script src="/assets/js/common/portal.js"></script><link href="/assets/css/common/navigation.css" rel="stylesheet"/><script defer="" src="/assets/js/common/navigation.js"></script></head><body data-nav-role="teacher"><div class="acg-top" data-acg-header=""></div><div class="md:flex acg-layout"><aside class="acg-side" data-acg-side=""></aside><main class="flex-1 min-w-0 p-5 md:p-9"><h1 class="text-3xl font-bold mb-6">提交與批改</h1><p class="text-blue-300 mb-4">正式資料庫提交紀錄</p><section class="panel" id="live"></section></main></div><script src="/assets/js/teacher/teacher_submissions_1.js"></script></body></html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>提交與批改 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/css/teacher/teacher_submissions_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="teacher">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <p class="text-blue-300 text-sm mb-1">全班程式碼繳交檢視與批改（教師權限）</p>
+          <h1 class="text-3xl font-bold">提交與批改</h1>
+        </div>
+        <button type="button" id="refreshBtn" class="secondary">重新整理</button>
+      </div>
+
+      <section class="panel mb-5">
+        <div class="grid md:grid-cols-3 gap-3">
+          <div>
+            <label for="filterStudent" class="block text-xs text-slate-400 mb-1">依學生篩選</label>
+            <select id="filterStudent"><option value="">全部學生</option></select>
+          </div>
+          <div>
+            <label for="filterQuestion" class="block text-xs text-slate-400 mb-1">依題目篩選</label>
+            <select id="filterQuestion"><option value="">全部題目</option></select>
+          </div>
+          <div>
+            <label for="filterKeyword" class="block text-xs text-slate-400 mb-1">關鍵字搜尋</label>
+            <input id="filterKeyword" placeholder="搜尋學生帳號、題目或測驗名稱"/>
+          </div>
+        </div>
+        <p id="subStats" class="text-xs text-slate-400 mt-3"></p>
+      </section>
+
+      <section class="panel" id="live"></section>
+    </main>
+  </div>
+  <script src="/assets/js/teacher/teacher_submissions_1.js"></script>
+</body>
+</html>

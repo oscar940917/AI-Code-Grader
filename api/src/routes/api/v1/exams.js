@@ -13,7 +13,7 @@ import { auth, checkRole } from '../../../auth.js';
 import { callAI_grade } from '../../../callAI.js';
 import { exeSB_cpp } from '../../../exeSB.js';
 import { isValidUUID } from '../../../utils.js';
-import { writeGradingErrorLog } from '../../../errorLog.js';
+import { writeAICallLog, writeGradingErrorLog } from '../../../errorLog.js';
 
 const SBM_PATH = CONFIG.PATH_SBM;
 const MAX_QUESTIONS = 50;
@@ -161,7 +161,8 @@ function extractRubricsFromGrades(grades = {}, fallbackPoints = 0) {
 }
 
 // normalize per-question grading_rules stored in exam_questions.grading_rules
-function normalizeGradingRules(raw) {
+// supports hybrid rules: type = 'ai' (default) or 'auto_test' (with stdin & expected_output)
+export function normalizeGradingRules(raw) {
   let list = raw;
   if (typeof list === 'string') {
     try {
@@ -171,30 +172,51 @@ function normalizeGradingRules(raw) {
     }
   }
   if (!Array.isArray(list)) return [];
-  return list.slice(0, MAX_RULES_PER_QUESTION).map((item) => ({
-    rule: String(item?.rule ?? item?.name ?? '').trim().slice(0, 500),
-    points: Number.isFinite(Number(item?.points ?? item?.score))
-      ? Math.max(0, Number(item?.points ?? item?.score))
-      : 0,
-  }));
+  return list.slice(0, MAX_RULES_PER_QUESTION).map((item, idx) => {
+    const type = item?.type === 'auto_test' ? 'auto_test' : 'ai';
+    const base = {
+      type,
+      rule: String(item?.rule ?? item?.name ?? '').trim().slice(0, 500),
+      points: Number.isFinite(Number(item?.points ?? item?.score))
+        ? Math.max(0, Number(item?.points ?? item?.score))
+        : 0,
+    };
+    if (type === 'auto_test') {
+      base.stdin = String(item?.stdin ?? item?.input ?? '').slice(0, 10000);
+      base.expected_output = String(item?.expected_output ?? item?.output ?? '').slice(0, 10000);
+      if (!base.rule) base.rule = `自動測資 #${idx + 1}`;
+    }
+    return base;
+  });
 }
 
-// build effective ordered grading rules for AI evaluation (custom exam rules take priority over bank defaults)
-function getEffectiveGradingRules(question) {
+// build effective ordered grading rules for hybrid evaluation (custom exam rules take priority over bank defaults)
+export function getEffectiveGradingRules(question) {
   if (Array.isArray(question.grading_rules) && question.grading_rules.length) {
-    return question.grading_rules.map((r) => ({
-      rule: String(r.rule || '').trim() || '評分項目',
-      points: Math.max(0, Number(r.points) || 0),
-    }));
+    return question.grading_rules.map((r, idx) => {
+      const type = r.type === 'auto_test' ? 'auto_test' : 'ai';
+      return {
+        type,
+        rule: String(r.rule || '').trim() || (type === 'auto_test' ? `自動測資 #${idx + 1}` : '評分項目'),
+        points: Math.max(0, Number(r.points) || 0),
+        ...(type === 'auto_test'
+          ? {
+              stdin: String(r.stdin ?? r.input ?? ''),
+              expected_output: String(r.expected_output ?? r.output ?? ''),
+            }
+          : {}),
+      };
+    });
   }
   if (Array.isArray(question.rubrics) && question.rubrics.length) {
     return question.rubrics.map((r) => ({
+      type: 'ai',
       rule: String(r.name || '').trim() || '評分項目',
       points: Math.max(0, Number(r.score) || 0),
     }));
   }
   const fallbackPts = Math.max(0, Number(question.points) || 0);
-  return [{ rule: '程式正確性與完整度', points: fallbackPts }];
+  return [{ type: 'ai', rule: '程式正確性與完整度', points: fallbackPts }];
 }
 
 // turn a joined exam_questions + questions row into internal model (with non-enumerable _id)
@@ -427,14 +449,21 @@ function validateExamPayload(payload) {
         if (!r || typeof r !== 'object' || Array.isArray(r)) {
           throw createHttpError(`第 ${i + 1} 題的 AI 評分規則項目格式錯誤`, 400);
         }
+        if (r.type !== undefined && !['ai', 'auto_test'].includes(r.type)) {
+          throw createHttpError(`第 ${i + 1} 題的評分規則類型無效（僅支援 ai 或 auto_test）`, 400);
+        }
+        const rType = r.type === 'auto_test' ? 'auto_test' : 'ai';
         const rPts = Number(r.points);
         if (!Number.isFinite(rPts) || rPts < 0) {
           throw createHttpError(`第 ${i + 1} 題的規則配分不可為負數`, 400);
         }
         // strict non-empty rule text & integer points check on publish (draft stays flexible)
         if (payload.status === 'published') {
-          if (typeof r.rule !== 'string' || !r.rule.trim()) {
+          if (rType === 'ai' && (typeof r.rule !== 'string' || !r.rule.trim())) {
             throw createHttpError(`第 ${i + 1} 題包含空白的 AI 評分規則，發布前請填寫完整或刪除`, 400);
+          }
+          if (rType === 'auto_test' && !String(r.expected_output ?? r.output ?? '').trim()) {
+            throw createHttpError(`第 ${i + 1} 題的自動測資規則必須填寫預期輸出`, 400);
           }
           if (!Number.isSafeInteger(rPts)) {
             throw createHttpError(`第 ${i + 1} 題的規則配分必須為整數`, 400);
@@ -813,9 +842,54 @@ async function exams_finish(req, res) {
   }
 }
 
+// sanitize exam_attempts.result for students so internal dual-AI fields (gpt/gemini/diff/errors) never leak
+export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
+  const maxScore = (examData?.questions || []).reduce((sum, q) => sum + Number(q.points || 0), 0);
+  if (attemptStatus !== 'confirmed' || !rawResult || typeof rawResult !== 'object') {
+    return null;
+  }
+
+  const rawItems = Array.isArray(rawResult.items) ? rawResult.items : [];
+  const questions = Array.isArray(examData?.questions) ? examData.questions : [];
+  const count = Math.max(questions.length, rawItems.length);
+  const items = [];
+
+  for (let i = 0; i < count; i++) {
+    const q = questions[i];
+    const rawItem = rawItems[i] || null;
+    let questionScore = null;
+    const gptTotal = rawItem?.gpt?.total;
+    const geminiTotal = rawItem?.gemini?.total;
+
+    if (Number.isFinite(Number(gptTotal)) && Number.isFinite(Number(geminiTotal))) {
+      questionScore = Math.round(((Number(gptTotal) + Number(geminiTotal)) / 2) * 10) / 10;
+    } else if (Number.isFinite(Number(gptTotal))) {
+      questionScore = Number(gptTotal);
+    } else if (Number.isFinite(Number(geminiTotal))) {
+      questionScore = Number(geminiTotal);
+    }
+
+    const feedback = String(rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
+    items.push({
+      question_index: i,
+      question_uuid: q?.uuid || null,
+      title: q?.title || `第 ${i + 1} 題`,
+      max_points: Number(q?.points) || 0,
+      score: questionScore,
+      feedback,
+    });
+  }
+
+  return {
+    max: Number.isFinite(Number(rawResult.max)) ? Number(rawResult.max) : maxScore,
+    items,
+  };
+}
+
 /**
  * Get exam attempt results (GET /api/v1/exams/:uuid/results)
  * Returns external UUIDs only (uuid, exam_uuid, user_uuid).
+ * Students receive sanitized summary results without internal dual-AI structures.
  * @param {ExpressRequest} req
  * @param {ExpressResponse} res
  * @returns {Promise<void>}
@@ -849,19 +923,24 @@ async function exams_results(req, res) {
       answersByUser = new Map([[req.user._id, studentAnswers]]);
     }
 
-    // strictly strip internal exam_id / user_id before returning
-    const data = attemptRows.map((attempt) => ({
-      uuid: attempt.uuid,
-      exam_uuid: attempt.exam_uuid,
-      user_uuid: attempt.user_uuid,
-      username: attempt.username,
-      status: attempt.status,
-      result: parseJsonField(attempt.result),
-      score: attempt.score,
-      created_at: attempt.created_at,
-      updated_at: attempt.updated_at,
-      answers: answersByUser.get(attempt.user_id) ?? {},
-    }));
+    // strictly strip internal exam_id / user_id; also sanitize result payload for student role
+    const data = attemptRows.map((attempt) => {
+      const parsedResult = parseJsonField(attempt.result);
+      return {
+        uuid: attempt.uuid,
+        exam_uuid: attempt.exam_uuid,
+        user_uuid: attempt.user_uuid,
+        username: attempt.username,
+        status: attempt.status,
+        result: isAdmin
+          ? parsedResult
+          : sanitizeResultForStudent(parsedResult, examData, attempt.status),
+        score: isAdmin || attempt.status === 'confirmed' ? attempt.score : null,
+        created_at: attempt.created_at,
+        updated_at: attempt.updated_at,
+        answers: answersByUser.get(attempt.user_id) ?? {},
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -918,6 +997,7 @@ async function exams_review(req, res) {
 function buildZeroResult(effectiveRules, feedback) {
   const breakdown = effectiveRules.map((r, idx) => ({
     rule_index: idx,
+    type: r.type || 'ai',
     rule: r.rule,
     max_score: Math.max(0, Number(r.points) || 0),
     earned_score: 0,
@@ -932,7 +1012,7 @@ function buildZeroResult(effectiveRules, feedback) {
   };
 }
 
-// normalize & clamp raw JSON returned by GPT or Gemini against effective per-question grading rules
+// normalize & clamp raw JSON returned by GPT or Gemini against effective AI rules
 // strictly clamps each rule's earned_score to [0, max_score] and recomputes total_score on backend
 export function normalizeAiGradingResult(raw, effectiveRules) {
   const ruleCount = effectiveRules.length;
@@ -965,7 +1045,8 @@ export function normalizeAiGradingResult(raw, effectiveRules) {
     const reason = String(entry?.reason ?? '').trim();
 
     breakdown.push({
-      rule_index: i,
+      rule_index: ruleDef.origIndex !== undefined ? ruleDef.origIndex : i,
+      type: ruleDef.type || 'ai',
       rule: ruleDef.rule,
       max_score: maxScore,
       earned_score: clampedEarned,
@@ -990,9 +1071,61 @@ export function normalizeAiGradingResult(raw, effectiveRules) {
   };
 }
 
-// run isolated C++ sandbox compile & test and return a clean summary for grading policy
-async function runQuestionSandbox(question, code) {
-  const testCases = Array.isArray(question.tests) ? question.tests : [];
+// merge auto_test breakdown items and AI breakdown items back into original rule order
+function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult, aiFeedbackOverride = '') {
+  const aiMap = new Map();
+  if (aiResult && Array.isArray(aiResult.breakdown)) {
+    for (const item of aiResult.breakdown) {
+      aiMap.set(item.rule_index, item);
+    }
+  }
+
+  const merged = effectiveRules.map((r, idx) => {
+    if (r.type === 'auto_test') {
+      return autoBreakdownMap.get(idx) || {
+        rule_index: idx,
+        type: 'auto_test',
+        rule: r.rule,
+        max_score: Math.max(0, Number(r.points) || 0),
+        earned_score: 0,
+        passed: false,
+        reason: '自動測資未通過',
+      };
+    }
+    return aiMap.get(idx) || {
+      rule_index: idx,
+      type: 'ai',
+      rule: r.rule,
+      max_score: Math.max(0, Number(r.points) || 0),
+      earned_score: 0,
+      reason: aiFeedbackOverride || '無 AI 評分結果',
+    };
+  });
+
+  const scores = merged.map((b) => b.earned_score);
+  const totalScore = Math.round(scores.reduce((sum, v) => sum + v, 0) * 100) / 100;
+  const feedbackParts = [];
+  const autoLines = merged
+    .filter((b) => b.type === 'auto_test')
+    .map((b) => `[自動測資] ${b.rule}（${b.earned_score}/${b.max_score} 分）：${b.reason}`);
+  if (autoLines.length) feedbackParts.push(autoLines.join('\n'));
+  if (aiFeedbackOverride) feedbackParts.push(aiFeedbackOverride);
+  else if (aiResult?.feedback) feedbackParts.push(aiResult.feedback);
+
+  return {
+    breakdown: merged,
+    scores,
+    total: totalScore,
+    total_score: totalScore,
+    feedback: feedbackParts.join('\n\n') || '已完成評分',
+  };
+}
+
+// run isolated C++ sandbox compile & test and return summary + per-case raw results
+async function runQuestionSandbox(question, code, overrideTestCases = null) {
+  const testCases = Array.isArray(overrideTestCases)
+    ? overrideTestCases
+    : (Array.isArray(question.tests) ? question.tests : []);
   try {
     const sb = await exeSB_cpp(testCases, code);
     if (sb.status === 'COMPILATION_ERROR') {
@@ -1003,6 +1136,7 @@ async function runQuestionSandbox(question, code) {
         total: testCases.length,
         stderr: sb.message || 'Compile failed',
         failed_cases: [],
+        case_results: [],
       };
     }
     if (sb.status === 'UNAVAILABLE') {
@@ -1014,6 +1148,7 @@ async function runQuestionSandbox(question, code) {
         stderr: '',
         note: sb.message || 'Docker sandbox unavailable',
         failed_cases: [],
+        case_results: [],
       };
     }
 
@@ -1040,6 +1175,7 @@ async function runQuestionSandbox(question, code) {
       total: results.length,
       stderr: '',
       failed_cases: failedCases,
+      case_results: results,
     };
   } catch (sbErr) {
     return {
@@ -1050,8 +1186,75 @@ async function runQuestionSandbox(question, code) {
       stderr: '',
       note: sbErr?.message || 'Sandbox execution error',
       failed_cases: [],
+      case_results: [],
     };
   }
+}
+
+// build auto_test breakdown map (origIndex -> breakdown entry) from sandbox case results
+function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
+  const map = new Map();
+  for (let idx = 0; idx < autoTestRules.length; idx++) {
+    const ruleDef = autoTestRules[idx];
+    const maxScore = Math.max(0, Number(ruleDef.points) || 0);
+
+    if (sandboxSummary.status === 'COMPILATION_ERROR') {
+      map.set(ruleDef.origIndex, {
+        rule_index: ruleDef.origIndex,
+        type: 'auto_test',
+        rule: ruleDef.rule,
+        max_score: maxScore,
+        earned_score: 0,
+        passed: false,
+        reason: `編譯失敗：${sandboxSummary.stderr || 'Compile failed'}`,
+      });
+      continue;
+    }
+
+    if (sandboxSummary.status === 'UNAVAILABLE') {
+      map.set(ruleDef.origIndex, {
+        rule_index: ruleDef.origIndex,
+        type: 'auto_test',
+        rule: ruleDef.rule,
+        max_score: maxScore,
+        earned_score: 0,
+        passed: false,
+        reason: `沙盒未啟動，無法執行自動測資（${sandboxSummary.note || 'Docker unavailable'}）`,
+      });
+      continue;
+    }
+
+    const caseRes = sandboxSummary.case_results?.[idx];
+    const passed = Boolean(caseRes?.passed);
+    let reason = '測資比對通過';
+    if (!passed) {
+      reason = caseRes?.error
+        ? `執行錯誤：${caseRes.error}`
+        : `輸出不符（預期：${JSON.stringify(ruleDef.expected_output)}，實際：${JSON.stringify(caseRes?.userOutput ?? '')}）`;
+    }
+    map.set(ruleDef.origIndex, {
+      rule_index: ruleDef.origIndex,
+      type: 'auto_test',
+      rule: ruleDef.rule,
+      max_score: maxScore,
+      earned_score: passed ? maxScore : 0,
+      passed,
+      reason,
+    });
+  }
+  return map;
+}
+
+// extract previously computed auto_test breakdown entries from an existing item (for surgical partial regrade)
+function extractPrevAutoTestMap(prevItem) {
+  const map = new Map();
+  const sampleBreakdown = prevItem?.gpt?.breakdown || prevItem?.gemini?.breakdown || [];
+  for (const entry of sampleBreakdown) {
+    if (entry?.type === 'auto_test' && Number.isInteger(entry.rule_index)) {
+      map.set(entry.rule_index, entry);
+    }
+  }
+  return map;
 }
 
 // apply partial score cap on a fulfilled AI model result when compile/test failed but partial credit is enabled
@@ -1076,11 +1279,53 @@ function applyPartialScoreCap(modelResult, scoreCap, capPercent, reasonLabel) {
   };
 }
 
-// grade one exam question with sandbox check + FastAPI GPT + callAI_grade (Gemini) using Promise.allSettled
-// if one model fails, we keep the other model's score AND log full context into <repo>/.logs/
-async function gradeQuestionDualAI(question, code, logCtx = {}) {
+// grade one exam question with hybrid auto_test + Dual-AI (GPT + Gemini) and precision partial regrade reuse
+// logs EVERY AI call (both SUCCESS and FAILED) into <repo>/.logs/ with timing & redacted secrets
+export async function gradeQuestionDualAI(question, code, logCtx = {}) {
   const aiConfig = normalizeAiGradingConfig(logCtx.aiConfig);
   const effectiveRules = getEffectiveGradingRules(question);
+  const prevItem = logCtx.prevItem || null;
+  const forceAll = Boolean(logCtx.forceAll);
+
+  const autoTestRules = [];
+  const aiRules = [];
+  effectiveRules.forEach((r, origIndex) => {
+    if (r.type === 'auto_test') {
+      autoTestRules.push({ ...r, origIndex });
+    } else {
+      aiRules.push({ ...r, origIndex });
+    }
+  });
+
+  // precision partial regrade: check what already succeeded in prevItem so we NEVER re-call succeeded models/tests
+  const prevHasAutoTest = Boolean(
+    prevItem
+    && prevItem.auto_test_done === true
+    && prevItem.sandbox?.status !== 'UNAVAILABLE'
+  );
+  const canReuseAutoTest = !forceAll && (autoTestRules.length === 0 || prevHasAutoTest);
+  const canReuseGpt = !forceAll && prevItem && prevItem.gpt !== null && !prevItem.errors?.gpt;
+  const canReuseGemini = !forceAll && prevItem && prevItem.gemini !== null && !prevItem.errors?.gemini;
+
+  // if everything needed for this question is already valid & succeeded, reuse verbatim with ZERO calls!
+  if (
+    !forceAll
+    && prevItem
+    && canReuseAutoTest
+    && (aiRules.length === 0
+      ? (prevItem.gpt !== null && prevItem.gemini !== null)
+      : (canReuseGpt && canReuseGemini))
+  ) {
+    return {
+      ...prevItem,
+      _rerunInfo: {
+        skipped: true,
+        rerun_models: [],
+        reused_models: aiRules.length === 0 ? ['自動測資'] : ['GPT', 'Gemini'],
+        rerun_auto_test: false,
+      },
+    };
+  }
 
   if (!code.trim()) {
     const zeroResult = buildZeroResult(effectiveRules, '未作答');
@@ -1092,17 +1337,63 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
         status: 'EMPTY',
         compiled: null,
         passed: 0,
-        total: Array.isArray(question.tests) ? question.tests.length : 0,
+        total: autoTestRules.length || (Array.isArray(question.tests) ? question.tests.length : 0),
         stderr: '',
         failed_cases: [],
       },
       partial_cap_applied: false,
       score_cap: null,
+      auto_test_done: true,
+      ai_skipped: true,
+      _rerunInfo: {
+        skipped: false,
+        rerun_models: [],
+        reused_models: [],
+        rerun_auto_test: false,
+      },
     };
   }
 
-  // run compile + test sandbox first so we can honor teacher partial credit settings
-  const sandboxSummary = await runQuestionSandbox(question, code);
+  // run sandbox if auto_test needs execution OR if we don't have a reusable sandbox result yet
+  let sandboxSummary;
+  let autoBreakdownMap;
+  let rerunAutoTest = false;
+
+  if (!forceAll && prevItem?.sandbox && prevHasAutoTest) {
+    sandboxSummary = prevItem.sandbox;
+    autoBreakdownMap = extractPrevAutoTestMap(prevItem);
+  } else {
+    rerunAutoTest = true;
+    const casesToRun = autoTestRules.length > 0
+      ? autoTestRules.map((r) => ({ input: r.stdin || '', output: r.expected_output || '' }))
+      : null;
+    const rawSandbox = await runQuestionSandbox(question, code, casesToRun);
+    autoBreakdownMap = buildAutoTestBreakdownMap(autoTestRules, rawSandbox);
+    // strip bulky case_results before saving into DB JSON
+    const { case_results: _discardCases, ...cleanSandbox } = rawSandbox;
+    sandboxSummary = cleanSandbox;
+  }
+
+  // pure auto_test question: NEVER call GPT or Gemini to save API calls & cost!
+  if (aiRules.length === 0) {
+    const autoOnlyResult = mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, null, '');
+    return {
+      gpt: autoOnlyResult,
+      gemini: autoOnlyResult,
+      errors: {},
+      sandbox: sandboxSummary,
+      partial_cap_applied: false,
+      score_cap: null,
+      auto_test_done: sandboxSummary.status !== 'UNAVAILABLE',
+      ai_skipped: true,
+      _rerunInfo: {
+        skipped: false,
+        rerun_models: [],
+        reused_models: [],
+        rerun_auto_test: rerunAutoTest,
+      },
+    };
+  }
 
   // if partial credit is disabled for compile errors, award explicit 0 score with clear reason (not failed)
   if (sandboxSummary.status === 'COMPILATION_ERROR' && !aiConfig.allow_partial_on_compile_error) {
@@ -1116,13 +1407,23 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
       partial_cap_applied: false,
       partial_cap_reason: 'compile_error_no_partial',
       score_cap: 0,
+      auto_test_done: true,
+      ai_skipped: true,
+      _rerunInfo: {
+        skipped: false,
+        rerun_models: [],
+        reused_models: [],
+        rerun_auto_test: rerunAutoTest,
+      },
     };
   }
 
-  // if partial credit is disabled for test failures, award explicit 0 score with clear reason (not failed)
+  // if partial credit is disabled for test failures, award explicit 0 score on AI rules (keep deterministic auto_test)
   if (sandboxSummary.status === 'TEST_FAILED' && !aiConfig.allow_partial_on_test_fail) {
     const reason = `測資未完全通過（通過 ${sandboxSummary.passed}/${sandboxSummary.total} 筆，本測驗未開啟測資未過部分給分），依規則給予 0 分。`;
-    const zeroResult = buildZeroResult(effectiveRules, reason);
+    const zeroResult = autoTestRules.length > 0
+      ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, null, reason)
+      : buildZeroResult(effectiveRules, reason);
     return {
       gpt: zeroResult,
       gemini: zeroResult,
@@ -1131,6 +1432,14 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
       partial_cap_applied: false,
       partial_cap_reason: 'test_fail_no_partial',
       score_cap: 0,
+      auto_test_done: true,
+      ai_skipped: true,
+      _rerunInfo: {
+        skipped: false,
+        rerun_models: [],
+        reused_models: [],
+        rerun_auto_test: rerunAutoTest,
+      },
     };
   }
 
@@ -1138,6 +1447,7 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
   const isTestFailPartial = sandboxSummary.status === 'TEST_FAILED' && aiConfig.allow_partial_on_test_fail;
   const shouldCapPartial = isCompilePartial || isTestFailPartial;
   const rulesSumTotal = effectiveRules.reduce((sum, r) => sum + Number(r.points || 0), 0);
+  const aiRulesSumTotal = aiRules.reduce((sum, r) => sum + Number(r.points || 0), 0);
   const questionMaxPoints = Number(question.points) > 0 ? Number(question.points) : rulesSumTotal;
   const scoreCap = shouldCapPartial
     ? Math.round(questionMaxPoints * (aiConfig.partial_score_cap_percent / 100) * 100) / 100
@@ -1155,28 +1465,30 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
       }
     : { enabled: false };
 
-  // build callAI_grade-compatible question payload (only external UUID & structured grades.rules)
+  // build callAI_grade-compatible question payload containing ONLY the 'ai' rules
   const questionForAI = {
     uuid: question.uuid,
     title: question.title,
     description: question.description,
     grades: {
-      total: rulesSumTotal || questionMaxPoints,
-      rules: effectiveRules.map((r, idx) => `${idx + 1}. ${r.rule}：${r.points} 分`),
+      total: aiRulesSumTotal,
+      rules: aiRules.map((r, idx) => `${idx + 1}. ${r.rule}：${r.points} 分`),
     },
   };
 
-  const gptPayload = JSON.stringify({
+  const gptRequestObj = {
     question: questionForAI,
     code,
     sandbox_result: sandboxSummary,
     partial_credit_policy: partialCreditPolicy,
-  });
+  };
+  const gptPayload = JSON.stringify(gptRequestObj);
 
-  // wrap GPT call with explicit AbortController hard timeout so sockets never hang forever
+  // wrap GPT call with AbortController timeout + FULL SUCCESS/FAILED logging into .logs/
   const runGpt = async () => {
     let rawResponse = null;
     let errorType = 'GPT_API_ERROR';
+    const startedAt = Date.now();
     const controller = new AbortController();
     const timer = setTimeout(() => {
       const timeoutErr = new Error(`GPT API 逾時（超過 ${Math.round(AI_TIMEOUT_MS / 1000)} 秒未回應）`);
@@ -1202,23 +1514,46 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
         errorType = 'AI_PARSE_ERROR';
         throw parseErr;
       }
+      let normalized;
       try {
-        return normalizeAiGradingResult(parsed, effectiveRules);
+        normalized = normalizeAiGradingResult(parsed, aiRules);
       } catch (valErr) {
         errorType = 'AI_VALIDATION_ERROR';
         throw valErr;
       }
+
+      await writeAICallLog({
+        status: 'SUCCESS',
+        durationMs: Date.now() - startedAt,
+        source: 'exams.gradeQuestionDualAI',
+        model: 'GPT (gpt-4o-mini)',
+        examUuid: logCtx.examUuid,
+        questionUuid: question.uuid,
+        userUuid: logCtx.userUuid,
+        prompt: 'FastAPI /api/grading/automatic-exam',
+        requestPayload: gptRequestObj,
+        studentCode: code,
+        aiRawResponse: rawResponse,
+      });
+
+      return autoTestRules.length > 0
+        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized)
+        : normalized;
     } catch (err) {
       if (err?.name === 'AbortError' || controller.signal.aborted) {
         errorType = 'GPT_TIMEOUT_ERROR';
       }
-      await writeGradingErrorLog({
+      await writeAICallLog({
+        status: 'FAILED',
+        durationMs: Date.now() - startedAt,
         source: 'exams.gradeQuestionDualAI',
         errorType,
-        model: 'GPT',
+        model: 'GPT (gpt-4o-mini)',
         examUuid: logCtx.examUuid,
         questionUuid: question.uuid,
         userUuid: logCtx.userUuid,
+        prompt: 'FastAPI /api/grading/automatic-exam',
+        requestPayload: gptRequestObj,
         error: err,
         studentCode: code,
         aiRawResponse: rawResponse,
@@ -1229,14 +1564,15 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
     }
   };
 
-  // wrap Gemini call via unified callAI_grade() with hard timeout & full .logs/ capture on any error
+  // wrap Gemini call via unified callAI_grade() + FULL SUCCESS/FAILED logging into .logs/
   const runGemini = async () => {
     let rawResponse = null;
     let errorType = 'GEMINI_API_ERROR';
+    const startedAt = Date.now();
     try {
       const res = await callAI_grade(question.uuid, questionForAI, code, {
         timeoutMs: AI_TIMEOUT_MS,
-        skipErrorLog: true,
+        skipCallLog: true,
         sandboxResult: sandboxSummary,
         partialCreditPolicy,
       });
@@ -1248,23 +1584,46 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
         errorType = 'AI_PARSE_ERROR';
         throw parseErr;
       }
+      let normalized;
       try {
-        return normalizeAiGradingResult(parsed, effectiveRules);
+        normalized = normalizeAiGradingResult(parsed, aiRules);
       } catch (valErr) {
         errorType = 'AI_VALIDATION_ERROR';
         throw valErr;
       }
+
+      await writeAICallLog({
+        status: 'SUCCESS',
+        durationMs: Date.now() - startedAt,
+        source: 'exams.gradeQuestionDualAI',
+        model: `Gemini (${process.env.GEMINI_MODEL || 'gemini-3.6-flash'})`,
+        examUuid: logCtx.examUuid,
+        questionUuid: question.uuid,
+        userUuid: logCtx.userUuid,
+        prompt: 'callAI_grade (systemInstruction + question.grades.rules)',
+        requestPayload: gptRequestObj,
+        studentCode: code,
+        aiRawResponse: rawResponse,
+      });
+
+      return autoTestRules.length > 0
+        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized)
+        : normalized;
     } catch (err) {
       if (err?.errorType) {
         errorType = err.errorType;
       }
-      await writeGradingErrorLog({
+      await writeAICallLog({
+        status: 'FAILED',
+        durationMs: Date.now() - startedAt,
         source: 'exams.gradeQuestionDualAI',
         errorType,
-        model: 'Gemini',
+        model: `Gemini (${process.env.GEMINI_MODEL || 'gemini-3.6-flash'})`,
         examUuid: logCtx.examUuid,
         questionUuid: question.uuid,
         userUuid: logCtx.userUuid,
+        prompt: 'callAI_grade (systemInstruction + question.grades.rules)',
+        requestPayload: gptRequestObj,
         error: err,
         studentCode: code,
         aiRawResponse: rawResponse,
@@ -1273,23 +1632,46 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
     }
   };
 
-  const [gptSettled, geminiSettled] = await Promise.allSettled([runGpt(), runGemini()]);
+  // only invoke the models that actually need running (strictly preserve already-succeeded model!)
+  const rerunModels = [];
+  const reusedModels = [];
+  const tasks = [];
+
+  if (canReuseGpt) {
+    reusedModels.push('GPT');
+    tasks.push(Promise.resolve({ _reused: true, value: prevItem.gpt }));
+  } else {
+    rerunModels.push('GPT');
+    tasks.push(runGpt().then((value) => ({ _reused: false, value })));
+  }
+
+  if (canReuseGemini) {
+    reusedModels.push('Gemini');
+    tasks.push(Promise.resolve({ _reused: true, value: prevItem.gemini }));
+  } else {
+    rerunModels.push('Gemini');
+    tasks.push(runGemini().then((value) => ({ _reused: false, value })));
+  }
+
+  const [gptSettled, geminiSettled] = await Promise.allSettled(tasks);
   const errors = {};
   let gpt = null;
   let gemini = null;
 
   if (gptSettled.status === 'fulfilled') {
-    gpt = shouldCapPartial
-      ? applyPartialScoreCap(gptSettled.value, scoreCap, aiConfig.partial_score_cap_percent, partialReasonLabel)
-      : gptSettled.value;
+    const val = gptSettled.value.value;
+    gpt = (!gptSettled.value._reused && shouldCapPartial)
+      ? applyPartialScoreCap(val, scoreCap, aiConfig.partial_score_cap_percent, partialReasonLabel)
+      : val;
   } else {
     errors.gpt = gptSettled.reason?.message || 'GPT 評分失敗';
   }
 
   if (geminiSettled.status === 'fulfilled') {
-    gemini = shouldCapPartial
-      ? applyPartialScoreCap(geminiSettled.value, scoreCap, aiConfig.partial_score_cap_percent, partialReasonLabel)
-      : geminiSettled.value;
+    const val = geminiSettled.value.value;
+    gemini = (!geminiSettled.value._reused && shouldCapPartial)
+      ? applyPartialScoreCap(val, scoreCap, aiConfig.partial_score_cap_percent, partialReasonLabel)
+      : val;
   } else {
     errors.gemini = geminiSettled.reason?.message || 'Gemini 評分失敗';
   }
@@ -1301,27 +1683,74 @@ async function gradeQuestionDualAI(question, code, logCtx = {}) {
     sandbox: sandboxSummary,
     partial_cap_applied: shouldCapPartial,
     score_cap: scoreCap,
+    auto_test_done: sandboxSummary.status !== 'UNAVAILABLE',
+    ai_skipped: false,
+    _rerunInfo: {
+      skipped: false,
+      rerun_models: rerunModels,
+      reused_models: reusedModels,
+      rerun_auto_test: rerunAutoTest,
+    },
   };
 }
 
-// evaluate a full student exam attempt and persist either confirmed/review or partial-failed result
-async function evaluateExamAttempt(examData, userId, userUuid = null) {
+// build a concise Traditional Chinese summary of what a surgical partial regrade actually executed
+function formatRerunSummaryMessage(rerunSummary) {
+  if (!Array.isArray(rerunSummary) || !rerunSummary.length) return '';
+  const anyRan = rerunSummary.some((s) => !s.skipped && (s.rerun_models.length > 0 || s.rerun_auto_test));
+  if (!anyRan) {
+    return '所有題目與模型皆已有成功結果，未重複呼叫 AI';
+  }
+  const parts = rerunSummary.map((s) => {
+    const qLabel = `第 ${s.question_index + 1} 題`;
+    if (s.skipped) {
+      return `${qLabel}沿用既有結果`;
+    }
+    const ranList = [...s.rerun_models];
+    if (s.rerun_auto_test && !ranList.length) ranList.push('自動測資');
+    const keptText = s.reused_models.length ? `（保留 ${s.reused_models.join('、')}）` : '';
+    return ranList.length
+      ? `${qLabel}僅重跑 ${ranList.join('、')}${keptText}`
+      : `${qLabel}完成評估`;
+  });
+  return parts.join('；');
+}
+
+// evaluate a full student exam attempt (supporting surgical partial regrade via existingResult)
+async function evaluateExamAttempt(examData, userId, userUuid = null, options = {}) {
+  const existingResult = options.existingResult || null;
+  const forceAll = Boolean(options.forceAll);
   const answers = await loadUserExamAnswers(examData._id, userId);
   const items = [];
+  const rerunSummary = [];
   const failedModelsSet = new Set();
   const modelErrors = [];
 
   for (let i = 0; i < examData.questions.length; i++) {
-    const itemResult = await gradeQuestionDualAI(
+    const prevItem = existingResult?.items?.[i] || null;
+    const rawItemResult = await gradeQuestionDualAI(
       examData.questions[i],
       answers[i] || '',
       {
         examUuid: examData.uuid,
         userUuid,
         aiConfig: examData.ai_grading_config,
+        prevItem,
+        forceAll,
       }
     );
+
+    const { _rerunInfo, ...itemResult } = rawItemResult;
     items.push(itemResult);
+    rerunSummary.push({
+      question_index: i,
+      question_uuid: examData.questions[i].uuid,
+      question_title: examData.questions[i].title,
+      skipped: Boolean(_rerunInfo?.skipped),
+      rerun_models: _rerunInfo?.rerun_models || [],
+      reused_models: _rerunInfo?.reused_models || [],
+      rerun_auto_test: Boolean(_rerunInfo?.rerun_auto_test),
+    });
 
     if (itemResult.errors.gpt) {
       failedModelsSet.add('GPT');
@@ -1333,6 +1762,7 @@ async function evaluateExamAttempt(examData, userId, userUuid = null) {
     }
   }
 
+  const rerunMessage = formatRerunSummaryMessage(rerunSummary);
   const maxScore = examData.questions.reduce((sum, q) => sum + Number(q.points), 0);
   const allGptOk = items.every((item) => item.gpt !== null);
   const allGeminiOk = items.every((item) => item.gemini !== null);
@@ -1373,7 +1803,14 @@ async function evaluateExamAttempt(examData, userId, userUuid = null) {
       userId,
     ]);
 
-    return { ok: false, status: 'failed', result: partialResult, score: null };
+    return {
+      ok: false,
+      status: 'failed',
+      result: partialResult,
+      score: null,
+      rerun_summary: rerunSummary,
+      rerun_message: rerunMessage,
+    };
   }
 
   const diff = Math.abs(gptTotal - geminiTotal);
@@ -1417,12 +1854,20 @@ async function evaluateExamAttempt(examData, userId, userUuid = null) {
     }
   }
 
-  return { ok: true, status: finalStatus, result: fullResult, score: finalScore };
+  return {
+    ok: true,
+    status: finalStatus,
+    result: fullResult,
+    score: finalScore,
+    rerun_summary: rerunSummary,
+    rerun_message: rerunMessage,
+  };
 }
 
 /**
- * Teacher single-attempt regrade (POST /api/v1/exams/:uuid/regrade/:userUuid)
- * Runs isolated dual-AI regrading for one student so batch regrade can use Promise.allSettled.
+ * Teacher single-attempt precision partial regrade (POST /api/v1/exams/:uuid/regrade/:userUuid)
+ * By default ONLY re-runs failed/missing models or questions, preserving already-succeeded results.
+ * Pass { force_all: true } in body to explicitly force re-evaluating all questions & models.
  * @param {ExpressRequest} req
  * @param {ExpressResponse} res
  * @returns {Promise<void>}
@@ -1444,18 +1889,30 @@ async function exams_regrade(req, res) {
       throw createHttpError('找不到該學生', 404);
     }
 
+    const forceAll = Boolean(req.body?.force_all);
+
+    // read existing result BEFORE claiming so we can strictly reuse already-succeeded models & questions
+    const [preRows] = await DB.query(DB.STMT.exam_attempts.get_by_exam_user, [
+      examData._id,
+      targetUserId,
+    ]);
+    const existingResult = preRows.length ? parseJsonField(preRows[0].result) : null;
+
     // claim attempt for regrading so worker wont collide with this request
     const [claim] = await DB.query(DB.STMT.exam_attempts.claim_for_regrade, [
       examData._id,
       targetUserId,
     ]);
     if (!claim.affectedRows) {
-      throw createHttpError('找不到可重新評分的作答紀錄（可能仍在作答中或評分中）', 409);
+      throw createHttpError('找不到可重新評分的作答紀錄（可能仍在評分中）', 409);
     }
 
     let evalOutcome;
     try {
-      evalOutcome = await evaluateExamAttempt(examData, targetUserId, targetUserUuid);
+      evalOutcome = await evaluateExamAttempt(examData, targetUserId, targetUserUuid, {
+        existingResult,
+        forceAll,
+      });
     } catch (err) {
       console.error('[EXAM] Single regrade error:', err.message);
       await writeGradingErrorLog({
@@ -1496,12 +1953,16 @@ async function exams_regrade(req, res) {
       return res.status(502).json({
         success: false,
         message: evalOutcome.result.error || '雙 AI 評分發生異常',
+        rerun_summary: evalOutcome.rerun_summary,
+        rerun_message: evalOutcome.rerun_message,
         data: dto,
       });
     }
 
     return res.status(200).json({
       success: true,
+      rerun_summary: evalOutcome.rerun_summary,
+      rerun_message: evalOutcome.rerun_message,
       data: dto,
     });
   } catch (err) {

@@ -20,7 +20,18 @@ const question_schema = z.object({
   description: z.string(),
   grades: z.object({
     total: z.number().int().nonnegative(),
-    rules: z.array(z.string()),
+    rules: z.array(z.string()).default([]),
+    rubrics: z.array(z.object({
+      name: z.string(),
+      score: z.number().nonnegative(),
+    })).optional(),
+    input: z.string().max(10000).optional(),
+    output: z.string().max(10000).optional(),
+    tests: z.array(z.object({
+      input: z.string().default(''),
+      output: z.string().default(''),
+      hidden: z.boolean().optional(),
+    })).optional(),
     chapter: z.string().max(100).optional(),
     difficulty: z.string().max(30).optional(),
     keywords: z.string().max(500).optional(),
@@ -151,7 +162,86 @@ async function questions_list(req, res) {
     });
   }
 };
-async function questions_edit(req, res) { };
+// update an existing bank question by external UUID (admin only)
+async function questions_edit(req, res) {
+  if (req.user?.role !== Users.Roles.Admin) {
+    return res.status(403).json({
+      success: false,
+      message: '僅教師可更新題目',
+    });
+  }
+
+  const uuid = req.params?.uuid;
+  if (!isValidUUID(uuid)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid question UUID.',
+    });
+  }
+
+  try {
+    const data = question_schema.parse(req.body);
+    const [existingRows] = await DB.query(DB.STMT.questions.get_by_uuid, [uuid]);
+    if (!existingRows.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Question Not Found.',
+      });
+    }
+
+    // clean up empty test rows and keep rubrics/rules in sync
+    const cleanedGrades = { ...data.grades };
+    if (Array.isArray(cleanedGrades.tests)) {
+      cleanedGrades.tests = cleanedGrades.tests
+        .map((t) => ({
+          input: String(t?.input ?? ''),
+          output: String(t?.output ?? ''),
+          hidden: Boolean(t?.hidden),
+        }))
+        .filter((t) => t.input.trim() !== '' || t.output.trim() !== '');
+    }
+    if (Array.isArray(cleanedGrades.rubrics)) {
+      cleanedGrades.rubrics = cleanedGrades.rubrics
+        .map((r) => ({
+          name: String(r?.name ?? '').trim(),
+          score: Math.max(0, Math.round(Number(r?.score) || 0)),
+        }))
+        .filter((r) => r.name !== '');
+      if (cleanedGrades.rubrics.length) {
+        cleanedGrades.rules = cleanedGrades.rubrics.map((r) => `${r.name}：${r.score} 分`);
+        cleanedGrades.total = cleanedGrades.rubrics.reduce((sum, r) => sum + r.score, 0);
+      }
+    }
+
+    const internalId = existingRows[0].id;
+    await DB.query(DB.STMT.questions.update, [
+      data.title.trim(),
+      data.description,
+      JSON.stringify(cleanedGrades),
+      internalId,
+    ]);
+
+    const [updatedRows] = await DB.query(DB.STMT.questions.get, [internalId]);
+    return res.status(200).json({
+      success: true,
+      uuid,
+      data: toPublicQuestion(updatedRows[0]),
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid request payload',
+        details: e.issues ?? e.errors,
+      });
+    }
+    console.error(`[APP]❌/api/v1/questions/${uuid}:>`, e);
+    return res.status(500).json({
+      success: false,
+      message: '更新題目失敗',
+    });
+  }
+};
 async function questions_delete(req, res) { };
 
 

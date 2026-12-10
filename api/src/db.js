@@ -175,12 +175,45 @@ SELECT
   u.uuid AS user_uuid,
   q.uuid AS question_uuid,
   s.language,
+  s.file_path,
   s.created_at,
   u.username,
-  q.title AS question_title
+  q.title AS question_title,
+  (
+    SELECT e.title
+    FROM exam_questions eq
+    JOIN exams e ON e.id = eq.exam_id
+    WHERE eq.question_id = s.question_id
+    ORDER BY e.created_at DESC, e.id DESC
+    LIMIT 1
+  ) AS exam_title
 FROM submissions s
 JOIN users u ON u.id = s.user_id
 JOIN questions q ON q.id = s.question_id
+ORDER BY s.id DESC;
+`,
+    get_by_user: `
+SELECT
+  s.uuid,
+  u.uuid AS user_uuid,
+  q.uuid AS question_uuid,
+  s.language,
+  s.file_path,
+  s.created_at,
+  u.username,
+  q.title AS question_title,
+  (
+    SELECT e.title
+    FROM exam_questions eq
+    JOIN exams e ON e.id = eq.exam_id
+    WHERE eq.question_id = s.question_id
+    ORDER BY e.created_at DESC, e.id DESC
+    LIMIT 1
+  ) AS exam_title
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+WHERE s.user_id = ?
 ORDER BY s.id DESC;
 `,
     get_by_qid: `
