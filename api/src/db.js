@@ -10,12 +10,19 @@ import { cleanSQL } from "./utils.js";
 const STMT = {
   users: {
     create: `
-INSERT INTO users (username, password_hash, email)
-VALUES (?, ?, ?);
+INSERT INTO users (uuid, username, password_hash, email)
+VALUES (?, ?, ?, ?);
+`,
+    create_with_role: `
+INSERT INTO users (uuid, username, password_hash, email, role_id)
+SELECT ?, ?, ?, ?, id
+FROM roles
+WHERE name = ?;
 `,
     get_by_id: `
 SELECT
   u.id AS user_id,
+  u.uuid,
   u.username,
   u.email,
   u.created_at,
@@ -25,9 +32,27 @@ FROM users u
 LEFT JOIN roles r ON u.role_id = r.id
 WHERE u.id = ?;
 `,
+    get_by_uuid: `
+SELECT
+  u.id AS user_id,
+  u.uuid,
+  u.username,
+  u.email,
+  u.created_at,
+  r.id AS role_id,
+  r.name AS role
+FROM users u
+LEFT JOIN roles r ON u.role_id = r.id
+WHERE u.uuid = ?;
+`,
+    resolve_id_by_uuid: `
+SELECT id FROM users
+WHERE uuid = ?;
+`,
     get_by_username: `
 SELECT
   u.id AS user_id,
+  u.uuid,
   u.username,
   u.password_hash,
   u.email,
@@ -38,25 +63,158 @@ FROM users u
 LEFT JOIN roles r ON u.role_id = r.id
 WHERE u.username = ?;
 `,
+    update_email: `
+UPDATE users
+SET email = ?
+WHERE id = ?;
+`,
+    update_password: `
+UPDATE users
+SET password_hash = ?
+WHERE id = ?;
+`,
+    list_staff: `
+SELECT
+  u.uuid,
+  u.username,
+  u.email,
+  u.created_at,
+  r.name AS role
+FROM users u
+JOIN roles r ON r.id = u.role_id
+WHERE r.name IN ('admin', 'ta')
+ORDER BY u.id;
+`,
+    list_students: `
+SELECT
+  u.uuid,
+  u.username,
+  u.email,
+  u.created_at,
+  r.name AS role
+FROM users u
+JOIN roles r ON r.id = u.role_id
+WHERE r.name = 'member'
+ORDER BY u.username ASC, u.id ASC;
+`,
   },
   questions: {
     create: `
-INSERT INTO questions (title, description, grades)
-VALUES (?, ?, ?);
+INSERT INTO questions (uuid, title, description, grades)
+VALUES (?, ?, ?, ?);
 `,
     get: `
-SELECT * FROM questions
+SELECT id, uuid, title, description, grades, created_at
+FROM questions
+WHERE id = ?;
+`,
+    get_by_uuid: `
+SELECT id, uuid, title, description, grades, created_at
+FROM questions
+WHERE uuid = ?;
+`,
+    resolve_id_by_uuid: `
+SELECT id FROM questions
+WHERE uuid = ?;
+`,
+    get_all: `
+SELECT uuid, title, description, grades, created_at
+FROM questions
+ORDER BY id DESC;
+`,
+    update: `
+UPDATE questions
+SET title = ?, description = ?, grades = ?
+WHERE id = ?;
+`,
+    delete: `
+DELETE FROM questions
 WHERE id = ?;
 `,
   },
   submissions: {
     save: `
-INSERT INTO submissions (user_id, question_id, language, file_path)
-VALUES (?, ?, ?, ?);
+INSERT INTO submissions (uuid, user_id, question_id, language, file_path)
+VALUES (?, ?, ?, ?, ?);
 `,
     get: `
-SELECT * FROM submissions
-WHERE id = ?;
+SELECT
+  s.id,
+  s.uuid,
+  s.user_id,
+  u.uuid AS user_uuid,
+  s.question_id,
+  q.uuid AS question_uuid,
+  s.language,
+  s.file_path,
+  s.created_at
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+WHERE s.id = ?;
+`,
+    get_by_uuid: `
+SELECT
+  s.id,
+  s.uuid,
+  s.user_id,
+  u.uuid AS user_uuid,
+  s.question_id,
+  q.uuid AS question_uuid,
+  s.language,
+  s.file_path,
+  s.created_at
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+WHERE s.uuid = ?;
+`,
+    get_all: `
+SELECT
+  s.uuid,
+  u.uuid AS user_uuid,
+  q.uuid AS question_uuid,
+  s.language,
+  s.file_path,
+  s.created_at,
+  u.username,
+  q.title AS question_title,
+  (
+    SELECT e.title
+    FROM exam_questions eq
+    JOIN exams e ON e.id = eq.exam_id
+    WHERE eq.question_id = s.question_id
+    ORDER BY e.created_at DESC, e.id DESC
+    LIMIT 1
+  ) AS exam_title
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+ORDER BY s.id DESC;
+`,
+    get_by_user: `
+SELECT
+  s.uuid,
+  u.uuid AS user_uuid,
+  q.uuid AS question_uuid,
+  s.language,
+  s.file_path,
+  s.created_at,
+  u.username,
+  q.title AS question_title,
+  (
+    SELECT e.title
+    FROM exam_questions eq
+    JOIN exams e ON e.id = eq.exam_id
+    WHERE eq.question_id = s.question_id
+    ORDER BY e.created_at DESC, e.id DESC
+    LIMIT 1
+  ) AS exam_title
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+WHERE s.user_id = ?
+ORDER BY s.id DESC;
 `,
     get_by_qid: `
 SELECT * FROM submissions
@@ -65,6 +223,45 @@ WHERE question_id = ?;
     get_by_sub: `
 SELECT * FROM submissions
 WHERE user_id = ? AND question_id = ?;
+`,
+    get_latest_by_sub: `
+SELECT uuid, language, file_path, created_at
+FROM submissions
+WHERE user_id = ? AND question_id = ?
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+`,
+    get_by_exam_user: `
+SELECT
+  eq.order_index,
+  eq.question_id,
+  s.id AS submission_id,
+  s.uuid AS submission_uuid,
+  s.file_path,
+  s.language,
+  s.created_at
+FROM exam_questions eq
+JOIN submissions s
+  ON s.question_id = eq.question_id
+  AND s.user_id = ?
+WHERE eq.exam_id = ?
+ORDER BY eq.order_index ASC;
+`,
+    get_by_exam: `
+SELECT
+  eq.order_index,
+  eq.question_id,
+  s.user_id,
+  s.id AS submission_id,
+  s.uuid AS submission_uuid,
+  s.file_path,
+  s.language,
+  s.created_at
+FROM exam_questions eq
+JOIN submissions s
+  ON s.question_id = eq.question_id
+WHERE eq.exam_id = ?
+ORDER BY s.user_id ASC, eq.order_index ASC;
 `,
   },
   jobs: {
@@ -76,13 +273,13 @@ WHERE jt.name = ?;
 `,
     get_by_uuid: `
 SELECT
-  j.id,
   j.uuid,
-  j.handler_id,
+  u.uuid AS handler_uuid,
   j.created_at,
   jt.name as type,
   jst.name as status
 FROM jobs j
+LEFT JOIN users u ON j.handler_id = u.id
 LEFT JOIN job_types jt ON j.type = jt.id
 LEFT JOIN job_statuses jst ON j.status = jst.id
 WHERE j.uuid = ?;
@@ -102,46 +299,364 @@ WHERE j.uuid = ?;
 `,
   },
   grades: {
-    create_s: `INSERT INTO grades (user_id, question_id, score) VALUES ?;`,
+    create_s: `INSERT INTO grades (uuid, user_id, question_id, score, comment) VALUES ?;`,
     create: `
-INSERT INTO grades (user_id, question_id, score)
-VALUES (?, ?, ?);
+INSERT INTO grades (uuid, user_id, question_id, score, comment)
+VALUES (?, ?, ?, ?, ?);
 `,
     get_by_id: `
 SELECT
   g.id,
+  g.uuid,
   g.user_id,
+  u.uuid AS user_uuid,
   u.username,
   g.question_id,
+  q.uuid AS question_uuid,
   q.title AS question_title,
   g.score,
-  g.created_at
+  g.comment,
+  g.created_at,
+  g.updated_at,
+  (
+    SELECT s.uuid
+    FROM submissions s
+    WHERE s.user_id = g.user_id AND s.question_id = g.question_id
+    ORDER BY s.created_at DESC, s.id DESC
+    LIMIT 1
+  ) AS submission_uuid
 FROM grades g
 LEFT JOIN users u ON g.user_id = u.id
 LEFT JOIN questions q ON g.question_id = q.id
 WHERE g.id = ?;
 `,
-    get_all_base: `
+    get_by_uuid: `
 SELECT
   g.id,
+  g.uuid,
   g.user_id,
+  u.uuid AS user_uuid,
   u.username,
   g.question_id,
+  q.uuid AS question_uuid,
   q.title AS question_title,
   g.score,
-  g.created_at
+  g.comment,
+  g.created_at,
+  g.updated_at,
+  (
+    SELECT s.uuid
+    FROM submissions s
+    WHERE s.user_id = g.user_id AND s.question_id = g.question_id
+    ORDER BY s.created_at DESC, s.id DESC
+    LIMIT 1
+  ) AS submission_uuid
+FROM grades g
+LEFT JOIN users u ON g.user_id = u.id
+LEFT JOIN questions q ON g.question_id = q.id
+WHERE g.uuid = ?;
+`,
+    get_all_base: `
+SELECT
+  g.uuid,
+  u.uuid AS user_uuid,
+  u.username,
+  q.uuid AS question_uuid,
+  q.title AS question_title,
+  g.score,
+  g.comment,
+  g.created_at,
+  g.updated_at,
+  (
+    SELECT s.uuid
+    FROM submissions s
+    WHERE s.user_id = g.user_id AND s.question_id = g.question_id
+    ORDER BY s.created_at DESC, s.id DESC
+    LIMIT 1
+  ) AS submission_uuid
 FROM grades g
 LEFT JOIN users u ON g.user_id = u.id
 LEFT JOIN questions q ON g.question_id = q.id
 `,
     update: `
 UPDATE grades
-SET user_id = ?, question_id = ?, score = ?
+SET user_id = ?, question_id = ?, score = ?, comment = ?
+WHERE id = ?;
+`,
+    delete_by_uuid: `
+DELETE FROM grades
+WHERE uuid = ?;
+`,
+    upsert: `
+INSERT INTO grades (uuid, user_id, question_id, score, comment)
+VALUES (?, ?, ?, ?, ?)
+ON DUPLICATE KEY UPDATE score = VALUES(score), comment = COALESCE(VALUES(comment), comment);
+`,
+  },
+  materials: {
+    get_all: `
+SELECT
+  m.uuid,
+  m.title,
+  m.chapter,
+  m.description,
+  m.filename,
+  m.size_bytes,
+  m.published,
+  m.sort_order,
+  q.uuid AS question_uuid,
+  m.created_at
+FROM materials m
+LEFT JOIN questions q ON q.id = m.question_id
+ORDER BY m.sort_order, m.id;
+`,
+    get_published: `
+SELECT
+  m.uuid,
+  m.title,
+  m.chapter,
+  m.description,
+  m.filename,
+  m.size_bytes,
+  m.published,
+  m.sort_order,
+  q.uuid AS question_uuid,
+  m.created_at
+FROM materials m
+LEFT JOIN questions q ON q.id = m.question_id
+WHERE m.published = 1
+ORDER BY m.sort_order, m.id;
+`,
+    get_by_uuid: `
+SELECT
+  m.*,
+  q.uuid AS question_uuid
+FROM materials m
+LEFT JOIN questions q ON q.id = m.question_id
+WHERE m.uuid = ?;
+`,
+    create: `
+INSERT INTO materials (uuid, title, description, filename, storage_key, size_bytes)
+VALUES (?, ?, ?, ?, ?, ?);
+`,
+    update: `
+UPDATE materials
+SET title = ?, chapter = ?, description = ?, published = ?, sort_order = ?, question_id = ?
 WHERE id = ?;
 `,
     delete: `
-DELETE FROM grades
+DELETE FROM materials
 WHERE id = ?;
+`,
+  },
+  exams: {
+    get_by_owner: `
+SELECT
+  e.*,
+  u.uuid AS owner_uuid
+FROM exams e
+JOIN users u ON u.id = e.owner_id
+WHERE e.owner_id = ?
+ORDER BY e.created_at DESC;
+`,
+    get_published: `
+SELECT
+  e.*,
+  u.uuid AS owner_uuid
+FROM exams e
+JOIN users u ON u.id = e.owner_id
+WHERE e.status = 'published'
+ORDER BY e.created_at DESC;
+`,
+    get_by_id: `
+SELECT
+  e.*,
+  u.uuid AS owner_uuid
+FROM exams e
+JOIN users u ON u.id = e.owner_id
+WHERE e.id = ?;
+`,
+    get_by_uuid: `
+SELECT
+  e.*,
+  u.uuid AS owner_uuid
+FROM exams e
+JOIN users u ON u.id = e.owner_id
+WHERE e.uuid = ?;
+`,
+    get_by_uuid_for_update: `
+SELECT
+  e.*,
+  u.uuid AS owner_uuid
+FROM exams e
+JOIN users u ON u.id = e.owner_id
+WHERE e.uuid = ?
+FOR UPDATE;
+`,
+    create: `
+INSERT INTO exams (
+  uuid, owner_id, title, description,
+  start_time, end_time, status, mode, threshold, ai_grading_config
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+`,
+    update: `
+UPDATE exams
+SET
+  title = ?,
+  description = ?,
+  start_time = ?,
+  end_time = ?,
+  status = ?,
+  mode = ?,
+  threshold = ?,
+  ai_grading_config = ?
+WHERE id = ?;
+`,
+  },
+  exam_questions: {
+    get_by_exam: `
+SELECT
+  eq.exam_id,
+  eq.question_id,
+  eq.order_index,
+  eq.points,
+  eq.grading_rules,
+  q.uuid AS question_uuid,
+  q.title,
+  q.description,
+  q.grades
+FROM exam_questions eq
+JOIN questions q ON q.id = eq.question_id
+WHERE eq.exam_id = ?
+ORDER BY eq.order_index ASC;
+`,
+    count_other_exam_links: `
+SELECT COUNT(*) AS link_count
+FROM exam_questions
+WHERE question_id = ? AND exam_id != ?;
+`,
+    upsert: `
+INSERT INTO exam_questions (exam_id, question_id, order_index, points, grading_rules)
+VALUES (?, ?, ?, ?, ?)
+ON DUPLICATE KEY UPDATE
+  order_index = VALUES(order_index),
+  points = VALUES(points),
+  grading_rules = VALUES(grading_rules);
+`,
+    delete_link: `
+DELETE FROM exam_questions
+WHERE exam_id = ? AND question_id = ?;
+`,
+  },
+  exam_attempts: {
+    ensure_draft: `
+INSERT IGNORE INTO exam_attempts (uuid, exam_id, user_id, status)
+VALUES (?, ?, ?, 'draft');
+`,
+    get_by_exam_user: `
+SELECT * FROM exam_attempts
+WHERE exam_id = ? AND user_id = ?;
+`,
+    get_by_exam_user_for_update: `
+SELECT * FROM exam_attempts
+WHERE exam_id = ? AND user_id = ?
+FOR UPDATE;
+`,
+    queue_from_draft: `
+UPDATE exam_attempts
+SET status = 'queued'
+WHERE exam_id = ? AND user_id = ? AND status = 'draft';
+`,
+    get_drafts_with_exam: `
+SELECT
+  a.exam_id,
+  a.user_id,
+  e.end_time
+FROM exam_attempts a
+JOIN exams e ON e.id = a.exam_id
+WHERE a.status = 'draft';
+`,
+    fail_stale_grading: `
+UPDATE exam_attempts
+SET status = 'failed'
+WHERE status = 'grading' AND updated_at < NOW() - INTERVAL 3 HOUR;
+`,
+    get_next_queued: `
+SELECT
+  a.*,
+  u.uuid AS user_uuid
+FROM exam_attempts a
+JOIN users u ON u.id = a.user_id
+WHERE a.status = 'queued'
+LIMIT 1;
+`,
+    claim_queued: `
+UPDATE exam_attempts
+SET status = 'grading'
+WHERE exam_id = ? AND user_id = ? AND status = 'queued';
+`,
+    claim_for_regrade: `
+UPDATE exam_attempts
+SET status = 'grading'
+WHERE exam_id = ? AND user_id = ? AND status IN ('draft', 'confirmed', 'review', 'failed', 'queued');
+`,
+    save_grade_result: `
+UPDATE exam_attempts
+SET status = ?, result = ?, score = ?
+WHERE exam_id = ? AND user_id = ?;
+`,
+    mark_failed: `
+UPDATE exam_attempts
+SET status = 'failed'
+WHERE exam_id = ? AND user_id = ?;
+`,
+    get_results_by_exam: `
+SELECT
+  a.uuid,
+  a.exam_id,
+  e.uuid AS exam_uuid,
+  a.user_id,
+  u.uuid AS user_uuid,
+  u.username,
+  a.status,
+  a.result,
+  a.score,
+  a.created_at,
+  a.updated_at
+FROM exam_attempts a
+JOIN exams e ON e.id = a.exam_id
+JOIN users u ON u.id = a.user_id
+WHERE a.exam_id = ?
+ORDER BY a.updated_at DESC;
+`,
+    get_results_by_exam_user: `
+SELECT
+  a.uuid,
+  a.exam_id,
+  e.uuid AS exam_uuid,
+  a.user_id,
+  u.uuid AS user_uuid,
+  u.username,
+  a.status,
+  a.result,
+  a.score,
+  a.created_at,
+  a.updated_at
+FROM exam_attempts a
+JOIN exams e ON e.id = a.exam_id
+JOIN users u ON u.id = a.user_id
+WHERE a.exam_id = ? AND a.user_id = ?;
+`,
+    retry_failed: `
+UPDATE exam_attempts
+SET status = 'queued'
+WHERE exam_id = ? AND user_id = ? AND status = 'failed';
+`,
+    confirm_review: `
+UPDATE exam_attempts
+SET score = ?, status = 'confirmed'
+WHERE exam_id = ? AND user_id = ? AND status = 'review';
 `,
   },
 };
@@ -165,12 +680,18 @@ class Database {
         database: config.DATABASE,
         */
         ...config,
+        timezone: "Z", // keep all mysql2 date/timestamp conversions strictly in UTC
         waitForConnections: true,
         multipleStatements: true, // multi-command
         // enableKeepAlive: true,
         // keepAliveInitialDelay: 0,
         connectionLimit: 10,
         queueLimit: 0,
+      });
+
+      // lock every pooled MySQL session to UTC so NOW() and CURRENT_TIMESTAMP never drift
+      this.pool.on("connection", (conn) => {
+        conn.query("SET time_zone = '+00:00'");
       });
 
       // init SQL
@@ -183,12 +704,45 @@ class Database {
       const SQL_init = cleanSQL(rawSQL_init);
       if (SQL_init) await this.pool.query(SQL_init);
 
-      // Idempotent role migration for existing and newly initialized databases.
-      await this.pool.execute(
-        "INSERT INTO roles (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)",
-        ["ta"],
+      // idempotent column sync for existing DBs that already have a grades table w/o comment or updated_at
+      const [gradeCols] = await this.pool.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'grades'
+         AND COLUMN_NAME IN ('comment', 'updated_at')`
       );
-      console.log("[DB] Role migration ready: ta");
+      const existingGradeCols = new Set(gradeCols.map((row) => row.COLUMN_NAME));
+      if (!existingGradeCols.has("comment")) {
+        await this.pool.execute("ALTER TABLE grades ADD COLUMN comment TEXT NULL AFTER score");
+        console.log("[DB] Added missing column grades.comment");
+      }
+      if (!existingGradeCols.has("updated_at")) {
+        await this.pool.execute(
+          "ALTER TABLE grades ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at"
+        );
+        console.log("[DB] Added missing column grades.updated_at");
+      }
+
+      // idempotent column sync for existing DBs that already have an exams table w/o ai_grading_config
+      const [examCols] = await this.pool.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'exams'
+         AND COLUMN_NAME = 'ai_grading_config'`
+      );
+      if (!examCols.length) {
+        await this.pool.execute("ALTER TABLE exams ADD COLUMN ai_grading_config JSON NULL AFTER threshold");
+        console.log("[DB] Added missing column exams.ai_grading_config");
+      }
+
+      // idempotent column sync for existing DBs that already have exam_questions w/o grading_rules
+      const [examQCols] = await this.pool.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'exam_questions'
+         AND COLUMN_NAME = 'grading_rules'`
+      );
+      if (!examQCols.length) {
+        await this.pool.execute("ALTER TABLE exam_questions ADD COLUMN grading_rules JSON NULL AFTER points");
+        console.log("[DB] Added missing column exam_questions.grading_rules");
+      }
 
       // Explicit opt-in for local development only. Never reset existing accounts.
       if (CONFIG.IS_IN_DEV && process.env.ACG_SEED_DEMO_TA === "true") {
@@ -205,8 +759,8 @@ class Database {
             const hash = await bcrypt.hash("ta01" + process.env.PASSWORD_PEPPER, 10);
             try {
               await this.pool.execute(
-                "INSERT INTO users (username, password_hash, email, role_id) SELECT ?, ?, ?, id FROM roles WHERE name = ?",
-                ["ta01", hash, "ta01@example.com", "ta"],
+                "INSERT INTO users (uuid, username, password_hash, email, role_id) SELECT ?, ?, ?, ?, id FROM roles WHERE name = ?",
+                ["11111111-1111-4111-8111-111111111103", "ta01", hash, "ta01@example.com", "ta"],
               );
               console.log("[DB] Demo TA created: ta01");
             } catch (error) {

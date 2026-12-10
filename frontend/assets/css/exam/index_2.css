@@ -118,6 +118,139 @@ body.exam-workspace #studentSidebar {
 #finishLocal {
     background: #2563eb;
 }
+
+/* Stable outer hover zone so scaling never causes edge flicker */
+.finish-alert-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    margin: -4px;
+}
+.finish-alert-wrap[hidden] {
+    display: none !important;
+}
+
+/* High-alert hover morph (scale + pill shape + rotating conic-gradient siren ring + red pulse) */
+#finishLocal.finish-alert-btn {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border: 1.5px solid rgba(96, 165, 250, 0.55);
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-weight: 700;
+    color: #ffffff;
+    background: #2563eb;
+    transform: scale(1);
+    transition:
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 0.24s ease,
+        background-color 0.22s ease,
+        border-color 0.22s ease,
+        box-shadow 0.24s ease;
+}
+
+/* Rotating warning beacon layer (stays strictly behind inner surface & upright text) */
+#finishLocal.finish-alert-btn::before {
+    content: "";
+    position: absolute;
+    inset: -120%;
+    z-index: 0;
+    opacity: 0;
+    background: conic-gradient(
+        from 0deg,
+        #ef4444 0deg,
+        #f97316 55deg,
+        #fde047 90deg,
+        #ef4444 135deg,
+        #7f1d1d 180deg,
+        #ef4444 235deg,
+        #fb923c 275deg,
+        #fde047 305deg,
+        #ef4444 360deg
+    );
+    transition: opacity 0.22s ease;
+    pointer-events: none;
+}
+
+/* Inner fill masks the center so the rotating conic-gradient shines as a high-contrast border ring */
+#finishLocal.finish-alert-btn::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    z-index: 1;
+    border-radius: inherit;
+    background: #2563eb;
+    transition: background 0.22s ease;
+    pointer-events: none;
+}
+
+/* Text stays strictly upright and on top */
+#finishLocal.finish-alert-btn .finish-btn-label {
+    position: relative;
+    z-index: 2;
+    display: inline-block;
+    letter-spacing: 0.03em;
+    pointer-events: none;
+}
+
+.finish-alert-wrap:hover #finishLocal.finish-alert-btn:not(:disabled),
+#finishLocal.finish-alert-btn:focus-visible:not(:disabled) {
+    transform: scale(1.08);
+    border-radius: 999px;
+    border-color: #fca5a5;
+    background: #dc2626;
+    outline: none;
+    animation: finishAlertPulse 0.9s ease-in-out infinite alternate;
+}
+
+.finish-alert-wrap:hover #finishLocal.finish-alert-btn:not(:disabled)::before,
+#finishLocal.finish-alert-btn:focus-visible:not(:disabled)::before {
+    opacity: 1;
+    animation: finishSirenSpin 0.95s linear infinite;
+}
+
+.finish-alert-wrap:hover #finishLocal.finish-alert-btn:not(:disabled)::after,
+#finishLocal.finish-alert-btn:focus-visible:not(:disabled)::after {
+    background: linear-gradient(135deg, #dc2626 0%, #ea580c 100%);
+}
+
+#finishLocal.finish-alert-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none !important;
+    animation: none !important;
+    box-shadow: none !important;
+}
+
+@keyframes finishSirenSpin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes finishAlertPulse {
+    0% {
+        box-shadow:
+            0 0 0 2px rgba(248, 113, 113, 0.45),
+            0 0 14px rgba(239, 68, 68, 0.6),
+            0 0 28px rgba(234, 88, 12, 0.35);
+    }
+    100% {
+        box-shadow:
+            0 0 0 4px rgba(251, 146, 60, 0.6),
+            0 0 24px rgba(239, 68, 68, 0.88),
+            0 0 44px rgba(220, 38, 38, 0.55);
+    }
+}
+
+body.exam-workspace .header {
+    overflow: visible;
+}
 #questionSelect {
     background: #1e293b;
     color: #e2e8f0;

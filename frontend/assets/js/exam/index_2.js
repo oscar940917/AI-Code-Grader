@@ -4,7 +4,7 @@ function loadQuestion() { let q = exam.questions[qi]; const panel = document.que
     const p = document.createElement(tag);
     p.textContent = t;
     panel.append(p);
-} refreshExamStatus(); editor.setValue(drafts[qi] ?? ACG.latest().find(s => s.examId === exam.id && s.student === ACG.user()?.id && s.q === qi)?.code ?? ''); }
+} refreshExamStatus(); editor.setValue(drafts[qi] ?? ACG.latest().find(s => s.examUuid === exam.uuid && s.student === ACG.user()?.uuid && s.q === qi)?.code ?? ''); }
 if (exam) {
     exam.questions.forEach((q, i) => sel.add(new Option(q.title, i)));
     sel.onchange = () => { if (!editor)
@@ -14,13 +14,13 @@ if (exam) {
 }
 else
     sel.hidden = true;
-async function submitAnswer() { let u = ACG.user(); if (ACG.read(finishKey(), false) || !exam || !editor || u?.role !== 'student' || exam.status !== 'published' || !(Date.now() >= Date.parse(exam.start) && Date.now() < Date.parse(exam.end)))
+async function submitAnswer() { let u = ACG.user(); if (ACG.read(finishKey(), false) || !exam || !editor || u?.role !== 'student' || exam.status !== 'published' || ACG.getExamPhase(exam) !== 'active')
     return alert('請登入學生帳號並選擇進行中的考試'); let code = editor.getValue(); if (!code.trim())
     return alert('請輸入答案'); try {
-    const r = await fetch('/api/v1/exams/' + encodeURIComponent(exam.id) + '/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: qi, code }) });
+    const r = await fetch('/api/v1/exams/' + encodeURIComponent(exam.uuid) + '/answer', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: qi, code }) });
     if (!r.ok)
         throw Error((await r.json()).message || '提交失敗');
 }
 catch (e) {
     return alert(e.message);
-} let a = ACG.subs(); a.push({ id: crypto.randomUUID(), examId: exam.id, q: qi, student: u.id, code, time: new Date().toISOString() }); ACG.write('acg_submissions', a); document.getElementById('output').textContent = '本題已提交至伺服器'; refreshExamStatus(); }
+} let a = ACG.subs(); a.push({ uuid: crypto.randomUUID(), examUuid: exam.uuid, q: qi, student: u.uuid, code, time: new Date().toISOString() }); ACG.write('acg_submissions', a); document.getElementById('output').textContent = '本題已提交至伺服器'; refreshExamStatus(); }

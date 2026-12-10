@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>AI Code Grader — AI 雙模型程式作業自動批改與線上測驗平台</title>
+  <link rel="stylesheet" href="/assets/css/common/landing.css"/>
+  <script src="/assets/js/common/shared.js"></script>
+</head>
+<body class="landing-body">
+  <header class="landing-nav">
+    <div class="landing-nav-inner">
+      <a class="brand-link" href="/">
+        <span class="brand-badge">&lt;/&gt;</span>
+        <span>AI Code Grader</span>
+      </a>
+      <nav class="nav-links" aria-label="主要區塊">
+        <a href="#features">核心特色</a>
+        <a href="#workflow">評測流程</a>
+        <a href="#roles">角色專區</a>
+      </nav>
+      <div class="nav-actions">
+        <a id="navAuthBtn" class="cta-primary" href="/login">登入</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="landing-container">
+    <section class="hero">
+      <div>
+        <span class="eyebrow">Dual-AI Cross Check · Docker Sandbox · Real-Time Grading</span>
+        <h1>
+          讓程式作業批改<br/>
+          <span class="accent">更精準、更透明、更省時</span>
+        </h1>
+        <p class="hero-desc">
+          結合隔離沙盒編譯執行與 GPT × Gemini 雙 AI 交叉評分機制，協助大學程式設計課程完成線上測驗、細項規準給分、差異專家複核與即時成績分析。
+        </p>
+        <div class="hero-actions">
+          <a id="heroPrimaryBtn" class="cta-primary" href="/login">立即開始使用</a>
+          <a id="heroSecondaryBtn" class="cta-secondary" href="/register">註冊學生帳號</a>
+        </div>
+        <div class="hero-highlights">
+          <span>✓ Docker 隔離沙盒編譯</span>
+          <span>✓ GPT + Gemini 雙模型交叉驗證</span>
+          <span>✓ 題庫多對多彈性組卷</span>
+        </div>
+      </div>
+
+      <div id="demoStage" class="preview-card demo-stage" aria-label="雙 AI 自動評測互動展示">
+        <!-- Virtual mouse cursor with high-contrast stroke + shadow for both dark & light themes -->
+        <div id="virtualCursor" class="virtual-cursor" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
+            <path d="M5 3.5L22.5 13.8L14.3 15.8L10.2 23.5L5 3.5Z" fill="#ffffff" stroke="#0f172a" stroke-width="2.1" stroke-linejoin="round"/>
+          </svg>
+          <span class="cursor-ripple"></span>
+        </div>
+
+        <div class="preview-topbar">
+          <span class="preview-dots">
+            <i style="background:#f87171"></i>
+            <i style="background:#fbbf24"></i>
+            <i style="background:#34d399"></i>
+          </span>
+          <span id="demoStageStatus" class="demo-stage-status">solution.cpp · 準備中...</span>
+        </div>
+
+        <div id="demoCodeBox" class="demo-code-box" aria-live="off">
+          <pre class="preview-code"><code id="demoCodeText"></code><span id="demoCaret" class="demo-caret"></span></pre>
+          <span id="demoPlaceholder" class="demo-placeholder">// 等待輸入 C++ 程式碼...</span>
+        </div>
+
+        <div class="demo-action-bar">
+          <span id="demoActionHint" class="demo-action-hint">沙盒 + 雙 AI 評測管線待命</span>
+          <button type="button" id="demoRunBtn" class="demo-run-btn" tabindex="-1">
+            <span>▶</span>
+            <span id="demoRunBtnText">執行測試 / AI 評測</span>
+          </button>
+        </div>
+
+        <div id="demoResults" class="preview-results">
+          <div id="demoStepCompile" class="score-pill demo-step">
+            <small>步驟 1 · Docker 沙盒</small>
+            <strong id="demoCompileVal">等待執行</strong>
+          </div>
+          <div id="demoStepTests" class="score-pill demo-step">
+            <small>步驟 2 · 自動測資</small>
+            <strong id="demoTestsVal">等待執行</strong>
+          </div>
+          <div id="demoStepAI" class="score-pill demo-step">
+            <small>步驟 3 · 雙 AI 交叉評分</small>
+            <strong id="demoAiVal">等待執行</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="section-header">
+        <h2>專為程式教學打造的評測核心</h2>
+        <p>從出題、作答、編譯、雙模型批改到專家複核，全流程可追溯、可驗證。</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <div class="feature-icon">SB</div>
+          <h3>隔離沙盒編譯執行</h3>
+          <p>學生提交的 C/C++ 程式碼於無網路 Docker 容器內安全編譯與執行，支援記憶體與超時限制。</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon">AI</div>
+          <h3>雙 AI 交叉評分與錯誤隔離</h3>
+          <p>平行呼叫 GPT 與 Gemini 依規準逐項給分，單模型異常自動保留結果與完整除錯日誌，差距超標即交由教師複核。</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon">QB</div>
+          <h3>題庫集中與彈性組卷</h3>
+          <p>所有題目集中於統一題庫維護，建立測驗可直接多選既定題目並自由排序，支援跨測驗重複使用。</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon">DB</div>
+          <h3>即時成績管理與分析</h3>
+          <p>內建完整成績 CRUD、行內展開檢視學生原始程式碼、班級五標分布統計與一鍵匯出 Excel。</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="workflow" class="section">
+      <div class="section-header">
+        <h2>四步驟完成自動化評測流程</h2>
+        <p>標準化出題與評分規準，降低人工批改負擔同時維持評分一致性。</p>
+      </div>
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-num">STEP 01</div>
+          <h3>建立題庫與評分規準</h3>
+          <p>維護題目敘述、章節分類與逐項配分規準，作為測驗與練習的共同來源。</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">STEP 02</div>
+          <h3>題庫組卷與線上作答</h3>
+          <p>從題庫勾選題目並排定順序發布考試，學生於線上編輯器作答並即時自動存檔。</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">STEP 03</div>
+          <h3>雙 AI 平行評分</h3>
+          <p>繳卷或時間截止後自動觸發雙模型評分，並記錄完整評語與模型差異值。</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">STEP 04</div>
+          <h3>專家複核與成績管理</h3>
+          <p>對高分歧案件進行人工複核，隨時於成績管理檢視原始程式碼、調整評語與匯出報表。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="roles" class="section">
+      <div class="section-header">
+        <h2>依角色區分的專屬工作區</h2>
+        <p>清楚的權限隔離設計，確保教學管理、助教協助與學生作答各司其職。</p>
+      </div>
+      <div class="role-grid">
+        <article class="role-card">
+          <h3>教師工作台</h3>
+          <ul>
+            <li>教材上傳、章節發布與題庫管理</li>
+            <li>從題庫多選組卷並設定雙 AI 複核門檻</li>
+            <li>批次重新評分、專家複核與真實成績 CRUD</li>
+          </ul>
+        </article>
+        <article class="role-card">
+          <h3>學生專區</h3>
+          <ul>
+            <li>線上瀏覽課程講義與預覽 PDF／程式碼範例</li>
+            <li>題目檢視、程式檔案上傳與即時練習</li>
+            <li>參加計時線上考試並追蹤個人評分結果</li>
+          </ul>
+        </article>
+        <article class="role-card">
+          <h3>助教專區</h3>
+          <ul>
+            <li>專屬助教身分管理與帳號設定</li>
+            <li>支援在不延長權杖壽命的前提下切換學生檢視模式</li>
+            <li>由教師統一控管帳號建立與授權</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="landing-footer">
+    AI Code Grader · 程式設計課程雙模型 AI 輔助評測與教學平台
+  </footer>
+
+  <script src="/assets/js/common/landing_1.js"></script>
+</body>
+</html>

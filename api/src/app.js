@@ -5,7 +5,8 @@ import fs from 'fs';
 import path from 'path';
 
 import CONFIG from '../config.js';
-import {softAuth} from './auth.js';
+import { softAuth } from './auth.js';
+import { Roles } from './users.js';
 
 
 // app new, JSON
@@ -13,93 +14,92 @@ const app = express();
 app.use(express.json());
 app.use(cookieParser());
 
-// 原本組員的 public 網頁
-app.use(express.static(path.join(CONFIG.PATH_ROOT, 'public')));
+// 原本組員的 public 網頁 (moved to /public so it wont hijack root /)
+app.use('/public', express.static(path.join(CONFIG.PATH_ROOT, 'public')));
 
-// 新增：提供我們的 frontend 網頁
-app.use('/frontend', (req, res, next) => {
-  let page;
-  try { page = decodeURIComponent(req.path).split('/').pop(); }
-  catch { return res.sendStatus(400); }
-  const publicPages = ['Login Interface.html', 'register.html', 'auth.html', 'home.html'];
-  if (!page.toLowerCase().endsWith('.html') || publicPages.includes(page)) return next();
+// frontend static assets served from root /assets so nested pages (/teacher/*, /student/exam/*) never break
+const frontendRoot = path.resolve(CONFIG.PATH_ROOT, '../frontend');
+app.use('/assets', express.static(path.join(frontendRoot, 'assets')));
+
+// Clean URL page table: maps root-relative route -> { file, roles (null = public) }
+const ALL_ROLES = Object.freeze([Roles.Admin, Roles.Member, Roles.TA]);
+const TEACHER_AND_STUDENT = Object.freeze([Roles.Admin, Roles.Member]);
+const ADMIN_ONLY = Object.freeze([Roles.Admin]);
+const MEMBER_ONLY = Object.freeze([Roles.Member]);
+const TA_ONLY = Object.freeze([Roles.TA]);
+
+const PAGE_ROUTES = Object.freeze({
+  // public & shared pages
+  '/': { file: 'pages/landing.html', roles: null },
+  '/login': { file: 'pages/auth/Login Interface.html', roles: null },
+  '/register': { file: 'pages/auth/register.html', roles: null },
+  '/home': { file: 'pages/legacy/home.html', roles: null },
+  '/auth': { file: 'pages/legacy/auth.html', roles: null },
+  '/profile': { file: 'pages/auth/profile.html', roles: ALL_ROLES },
+  '/questions': { file: 'pages/student/question.html', roles: TEACHER_AND_STUDENT },
+  '/exam/statistics': { file: 'pages/exam/exam_statistics.html', roles: TEACHER_AND_STUDENT },
+
+  // teacher pages (/teacher/* & /teacher/exam/* & /teacher/questions/*)
+  '/teacher/dashboard': { file: 'pages/teacher/teacher_dashboard.html', roles: ADMIN_ONLY },
+  '/teacher/accounts': { file: 'pages/teacher/teacher_accounts.html', roles: ADMIN_ONLY },
+  '/teacher/ai_lab': { file: 'pages/teacher/teacher_ai_lab.html', roles: ADMIN_ONLY },
+  '/teacher/ai/review': { file: 'pages/teacher/teacher_ai_review.html', roles: ADMIN_ONLY },
+  '/teacher/grades': { file: 'pages/teacher/teacher_analytics.html', roles: ADMIN_ONLY },
+  '/teacher/exam/create': { file: 'pages/teacher/teacher_create_exam.html', roles: ADMIN_ONLY },
+  '/teacher/exam/management': { file: 'pages/teacher/teacher_exam_management.html', roles: ADMIN_ONLY },
+  '/teacher/expert/review': { file: 'pages/teacher/teacher_expert_review.html', roles: ADMIN_ONLY },
+  '/teacher/grade/manage': { file: 'pages/teacher/teacher_grade_management.html', roles: ADMIN_ONLY },
+  '/teacher/grading': { file: 'pages/teacher/teacher_grading.html', roles: ADMIN_ONLY },
+  '/teacher/material_upload': { file: 'pages/teacher/teacher_material_upload.html', roles: ADMIN_ONLY },
+  '/teacher/questions': { file: 'pages/teacher/teacher_practice.html', roles: ADMIN_ONLY },
+  '/teacher/questions/create': { file: 'pages/teacher/question_create.html', roles: ADMIN_ONLY },
+  '/teacher/questions/edit': { file: 'pages/teacher/question_edit.html', roles: ADMIN_ONLY },
+  '/teacher/submissions': { file: 'pages/teacher/teacher_submissions.html', roles: ADMIN_ONLY },
+  '/teacher/portal': { file: 'pages/legacy/teacher_portal.html', roles: ADMIN_ONLY },
+  '/teacher/materials': { file: 'pages/legacy/teacher_materials.html', roles: ADMIN_ONLY },
+  '/teacher/grading_select': { file: 'pages/legacy/teacher_grading_select.html', roles: ADMIN_ONLY },
+
+  // student pages (/student/* & /student/exam/*)
+  '/student/dashboard': { file: 'pages/student/student_dashboard.html', roles: MEMBER_ONLY },
+  '/student/materials': { file: 'pages/student/student_materials.html', roles: MEMBER_ONLY },
+  '/student/submissions': { file: 'pages/student/student_submissions.html', roles: MEMBER_ONLY },
+  '/student/grades': { file: 'pages/student/student_grades.html', roles: MEMBER_ONLY },
+  '/student/exam': { file: 'pages/exam/index.html', roles: MEMBER_ONLY },
+  '/student/exam/entry': { file: 'pages/exam/exam_entry.html', roles: MEMBER_ONLY },
+  '/student/exam/practice': { file: 'pages/exam/exam.html', roles: MEMBER_ONLY },
+
+  // TA pages (/ta/*)
+  '/ta/dashboard': { file: 'pages/ta/ta_dashboard.html', roles: TA_ONLY },
+});
+
+// serve Clean URL HTML pages directly on GET/HEAD with role guards (no /frontend prefix)
+// handles root '/' as public landing page and strips trailing slashes (e.g. /teacher/grades/)
+app.use((req, res, next) => {
+  if (!['GET', 'HEAD'].includes(req.method)) return next();
+
+  // strip trailing slash so /teacher/dashboard/ still matches /teacher/dashboard
+  const cleanPath = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
+  if (!Object.hasOwn(PAGE_ROUTES, cleanPath)) {
+    return next();
+  }
+
+  const route = PAGE_ROUTES[cleanPath];
+  if (!route.roles) {
+    return res.sendFile(route.file, { root: frontendRoot });
+  }
+
+  // protect role-specific pages with softAuth
   softAuth(req, res, (err) => {
     if (err) return next(err);
-    if (!req.authed || !req.user) return res.redirect('/frontend/Login%20Interface.html');
-    const r = req.user.role;
-    const teacher = page.startsWith('teacher_') || page === 'question_create.html';
-    const student = page.startsWith('student_') || ['index.html','exam.html','exam_entry.html'].includes(page);
-    if ((teacher && r !== 'admin') || (student && r !== 'member') || (page === 'ta_dashboard.html' && r !== 'ta') || (r === 'ta' && !['ta_dashboard.html','profile.html'].includes(page))) return res.status(403).send('Forbidden');
-    next();
+    if (!req.authed || !req.user) {
+      return res.redirect('/login');
+    }
+    if (!route.roles.includes(req.user.role)) {
+      return res.status(403).send('Forbidden');
+    }
+    return res.sendFile(route.file, { root: frontendRoot });
   });
 });
-// Frontend source folders are organized by role; retain existing public URLs.
-const frontendRoot = path.resolve(CONFIG.PATH_ROOT, '../frontend');
-const frontendAliases = Object.freeze({
-    "auth.html": "pages/legacy/auth.html",
-    "exam.html": "pages/exam/exam.html",
-    "exam_entry.html": "pages/exam/exam_entry.html",
-    "exam_statistics.html": "pages/exam/exam_statistics.html",
-    "home.html": "pages/legacy/home.html",
-    "index.html": "pages/exam/index.html",
-    "Login Interface.html": "pages/auth/Login Interface.html",
-    "materials.js": "assets/js/common/materials.js",
-    "navigation.css": "assets/css/common/navigation.css",
-    "navigation.js": "assets/js/common/navigation.js",
-    "portal.css": "assets/css/common/portal.css",
-    "portal.js": "assets/js/common/portal.js",
-    "profile.html": "pages/auth/profile.html",
-    "question.html": "pages/student/question.html",
-    "question_create.html": "pages/teacher/question_create.html",
-    "register.html": "pages/auth/register.html",
-    "shared.js": "assets/js/common/shared.js",
-    "student_dashboard.html": "pages/student/student_dashboard.html",
-    "student_materials.html": "pages/student/student_materials.html",
-    "student_results.html": "pages/student/student_results.html",
-    "ta_dashboard.html": "pages/ta/ta_dashboard.html",
-    "teacher_accounts.html": "pages/teacher/teacher_accounts.html",
-    "teacher_ai_lab.html": "pages/teacher/teacher_ai_lab.html",
-    "teacher_analytics.html": "pages/teacher/teacher_analytics.html",
-    "teacher_create_exam.html": "pages/teacher/teacher_create_exam.html",
-    "teacher_dashboard.html": "pages/teacher/teacher_dashboard.html",
-    "teacher_exam_management.html": "pages/teacher/teacher_exam_management.html",
-    "teacher_exam_view.css": "assets/css/common/teacher_exam_view.css",
-    "teacher_expert_review.html": "pages/teacher/teacher_expert_review.html",
-    "teacher_grade_management.html": "pages/teacher/teacher_grade_management.html",
-    "teacher_grading.html": "pages/teacher/teacher_grading.html",
-    "teacher_grading_select.html": "pages/legacy/teacher_grading_select.html",
-    "teacher_materials.html": "pages/legacy/teacher_materials.html",
-    "teacher_material_table.js": "assets/js/common/teacher_material_table.js",
-    "teacher_material_upload.html": "pages/teacher/teacher_material_upload.html",
-    "teacher_portal.html": "pages/legacy/teacher_portal.html",
-    "teacher_practice.html": "pages/teacher/teacher_practice.html",
-    "teacher_submissions.html": "pages/teacher/teacher_submissions.html",
-    "theme.css": "assets/css/common/theme.css",
-    "theme.js": "assets/js/common/theme.js"
-});
-const frontendPages = new Map(Object.entries(frontendAliases)
-    .filter(([name]) => name.endsWith('.html'))
-    .map(([name, target]) => [target, name]));
-
-app.use('/frontend', (req, res, next) => {
-    if (!['GET', 'HEAD'].includes(req.method)) return next();
-    let requested;
-    try {
-        requested = decodeURIComponent(req.path).replace(/^\/+/, '');
-    } catch {
-        return res.sendStatus(400);
-    }
-    const canonical = frontendPages.get(requested);
-    if (canonical) {
-        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-        return res.redirect('/frontend/' + encodeURIComponent(canonical) + query);
-    }
-    if (Object.hasOwn(frontendAliases, requested)) {
-        return res.sendFile(frontendAliases[requested], { root: frontendRoot });
-    }
-    next();
-});
-app.use('/frontend/assets', express.static(path.join(frontendRoot, 'assets')));
 
 
 /*  // multi site using

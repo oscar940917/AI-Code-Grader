@@ -1,9 +1,9 @@
-(async () => {
+(async (question_uuid) => {
   const res = await fetch('/api/v1/submissions', {
     method: "POST",
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      question_id: 0,
+      question_uuid,
       language: 'c/c++',
       code: `"the codes"`,
     }),
@@ -14,4 +14,4 @@
     alert(JSON.stringify(data, null, 2));
     console.log(data);
   } else alert('failure');
-})();
+})('00000000-0000-4000-8000-000000000000'); // @UUID
