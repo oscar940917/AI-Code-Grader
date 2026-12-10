@@ -2,6 +2,7 @@
 import fs from "fs/promises";
 import path from "path";
 import MySQL from "mysql2/promise";
+import bcrypt from "bcrypt";
 
 import CONFIG from "../config.js";
 import { cleanSQL } from "./utils.js";
@@ -181,6 +182,41 @@ class Database {
         });
       const SQL_init = cleanSQL(rawSQL_init);
       if (SQL_init) await this.pool.query(SQL_init);
+
+      // Idempotent role migration for existing and newly initialized databases.
+      await this.pool.execute(
+        "INSERT INTO roles (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)",
+        ["ta"],
+      );
+      console.log("[DB] Role migration ready: ta");
+
+      // Explicit opt-in for local development only. Never reset existing accounts.
+      if (CONFIG.IS_IN_DEV && process.env.ACG_SEED_DEMO_TA === "true") {
+        if (!process.env.PASSWORD_PEPPER) {
+          console.warn("[DB] Demo TA skipped: PASSWORD_PEPPER is missing");
+        } else {
+          const [existing] = await this.pool.execute(
+            "SELECT u.username, r.name AS role FROM users u JOIN roles r ON r.id = u.role_id WHERE u.username = ? OR u.email = ?",
+            ["ta01", "ta01@example.com"],
+          );
+          if (existing.length) {
+            console.log("[DB] Demo TA seed skipped: username or email already exists");
+          } else {
+            const hash = await bcrypt.hash("ta01" + process.env.PASSWORD_PEPPER, 10);
+            try {
+              await this.pool.execute(
+                "INSERT INTO users (username, password_hash, email, role_id) SELECT ?, ?, ?, id FROM roles WHERE name = ?",
+                ["ta01", hash, "ta01@example.com", "ta"],
+              );
+              console.log("[DB] Demo TA created: ta01");
+            } catch (error) {
+              if (error.code !== "ER_DUP_ENTRY") throw error;
+              console.warn("[DB] Demo TA seed skipped: account already exists");
+            }
+          }
+        }
+      }
+
 
       // once SQL
       const rawSQL_once = await fs
