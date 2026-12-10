@@ -10,6 +10,32 @@
     d.append(summary);
     const menu = make('div', '', 'acg-menu');
     menu.append(link('profile.html', '帳號設定', 'acg-link'));
+    if (u?.account_role === 'ta' && sessionStorage.getItem('acg_mode') === 'live') {
+        const target = u.role === 'ta' ? 'member' : 'ta';
+        const switchButton = make('button', target === 'ta' ? '切換為助教' : '切換為學生', 'acg-link acg-role-switch');
+        switchButton.type = 'button';
+        switchButton.onclick = async () => {
+            switchButton.disabled = true;
+            try {
+                const response = await fetch('/api/v1/tokens/role', {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ role: target })
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) throw Error(data.message || data.error || '切換失敗');
+                const nextRole = data.user.role === 'ta' ? 'ta' : 'student';
+                sessionStorage.setItem('acg_user', JSON.stringify({ ...data.user,
+                    id: data.user.username, role: nextRole }));
+                location.replace('/frontend/' + nextRole + '_dashboard.html');
+            } catch (error) {
+                alert(error.message);
+                switchButton.disabled = false;
+            }
+        };
+        menu.append(switchButton);
+    }
+
     const out = make('button', '登出', 'acg-logout');
     out.type = 'button';
     out.onclick = () => ACG.logout();

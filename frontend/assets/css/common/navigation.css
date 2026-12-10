@@ -330,3 +330,6 @@ body.acg-student-shell {
         padding: 8px;
     }
 }
+
+.acg-role-switch { width: 100%; text-align: left; background: transparent; border: 0; cursor: pointer; font: inherit; }
+.acg-role-switch:hover { background: #3730a3; color: white; }

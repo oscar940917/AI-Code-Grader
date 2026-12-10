@@ -1,9 +1,9 @@
-
 import express from 'express';
 import jwt from 'jsonwebtoken';
 
 import CONFIG from '../../../../config.js';
 import Users from '../../../users.js';
+import { auth } from '../../../auth.js';
 import { ErrorsCodes } from '../../../errors.js';
 
 const TOKEN_LIFE_TIME = '1h';
@@ -12,41 +12,20 @@ const router = express.Router();
 // 登入
 async function user_login(req, res) {
   try {
-    const { username, password, role } = req.body;
-
-    const expected = {
-      student: 'member',
-      teacher: 'admin',
-      ta: 'ta'
-    }[role];
-
-    if (
-      !expected ||
-      typeof username !== 'string' ||
-      typeof password !== 'string' ||
-      username.length > 32 ||
-      password.length > 128
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: '請選擇身分並輸入帳密'
-      });
+    const { username, password } = req.body ?? {};
+    if (typeof username !== 'string' || !username.trim() ||
+        typeof password !== 'string' || !password ||
+        username.length > 32 || password.length > 128) {
+      return res.status(400).json({ success: false, message: '請輸入帳號與密碼' });
     }
-
-    const user = await Users.login(username, password);
-
-    // 驗證登入身分
-    if (user.role !== expected) {
-      return res.status(403).json({
-        success: false,
-        message: '帳號身分與登入選項不符'
-      });
-    }
+    const user = await Users.login(username.trim(), password);
+    const activeRole = user.role === 'ta' ? 'member' : user.role;
 
     // 產生 JWT
     const token = jwt.sign(
       {
-        user_id: user.user_id
+        user_id: user.user_id,
+        active_role: activeRole
       },
       process.env.JWT_SECRET,
       {
@@ -68,7 +47,8 @@ async function user_login(req, res) {
       success: true,
       user: {
         user_id: user.user_id,
-        role: user.role,
+        role: activeRole,
+        account_role: user.role,
         username: user.username
       }
     });
@@ -118,6 +98,24 @@ async function user_logout(req, res) {
     });
   }
 }
+
+// Switch mode without extending the original session lifetime.
+router.post('/role', auth, (req, res) => {
+  const target = req.body?.role;
+  if (req.user.account_role !== 'ta' || !['member', 'ta'].includes(target)) {
+    return res.status(403).json({ success: false, message: '沒有切換身分的權限' });
+  }
+  const remaining = req.tokenExpiresAt * 1000 - Date.now();
+  if (!Number.isFinite(remaining) || remaining <= 0) {
+    return res.status(401).json({ success: false, message: '登入已過期' });
+  }
+  const token = jwt.sign({ user_id: req.user.user_id, active_role: target,
+    exp: req.tokenExpiresAt }, process.env.JWT_SECRET);
+  res.cookie('token', token, { httpOnly: true, secure: !CONFIG.IS_IN_DEV,
+    sameSite: 'lax', path: '/', maxAge: remaining });
+  res.json({ success: true, user: { user_id: req.user.user_id,
+    username: req.user.username, role: target, account_role: 'ta' } });
+});
 
 // Login
 router.post('/', user_login);

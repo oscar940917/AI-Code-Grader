@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-Portal.request('/accounts/me').then(({ data: u }) => { $('account').value = u.username; $('role').value = ({ admin: '教師', member: '學生', ta: '助教' })[u.role]; $('email').value = u.email; }).catch(e => Portal.status(e.message));
+Portal.request('/accounts/me').then(({ data: u }) => { $('account').value = u.username; $('role').value = ({ admin: '教師', member: '學生', ta: '助教' })[u.account_role || u.role]; $('email').value = u.email; }).catch(e => Portal.status(e.message));
 $('settings').onsubmit = async (e) => { e.preventDefault(); try {
     await Portal.request('/accounts/me', 'PATCH', { email: $('email').value });
     Portal.status('已儲存');
