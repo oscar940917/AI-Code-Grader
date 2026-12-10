@@ -15,6 +15,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
  * @returns Promise<GenerateContentResponse>
  */
 export async function callAI(systemInstruction, contents) {
+  console.log("[AI][Gemini] calling...");
   const response = await ai.models.generateContent({
     // model: 'gemini-3.6-flash',
     model: 'gemini-3.1-flash-lite',
@@ -25,6 +26,7 @@ export async function callAI(systemInstruction, contents) {
     },
     contents
   });
+  console.log("[AI][Gemini] Response gotten.");
   return response;
 };
 
