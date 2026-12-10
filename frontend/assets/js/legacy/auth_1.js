@@ -1,1 +1,1 @@
-location.replace('Login Interface.html');
+location.replace('/login');

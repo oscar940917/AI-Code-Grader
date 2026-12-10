@@ -33,7 +33,7 @@ async function handleLogin(event) {
         }
         const u = {
             ...d.user,
-            id: d.user.username,
+            uuid: d.user.uuid,
             role: actualRole,
             account_role: d.user.account_role
         };
@@ -42,13 +42,13 @@ async function handleLogin(event) {
         sessionStorage.setItem('acg_user', JSON.stringify(u));
         // 依照資料庫身分跳轉
         if (actualRole === 'ta') {
-            location.href = 'ta_dashboard.html';
+            location.href = '/ta/dashboard';
         }
         else if (actualRole === 'teacher') {
-            location.href = 'teacher_dashboard.html';
+            location.href = '/teacher/dashboard';
         }
         else {
-            location.href = 'student_dashboard.html';
+            location.href = '/student/dashboard';
         }
     }
     catch (e) {

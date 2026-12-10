@@ -1,2 +1,210 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>教師出題 | AI Code Grader</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="/frontend/assets/css/teacher/teacher_create_exam_1.css"><script src="shared.js"></script><script src="portal.js"></script><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script></head><body data-nav-role="teacher"><div class="acg-top" data-acg-header=""></div><div class="md:flex acg-layout"><aside class="acg-side" data-acg-side=""></aside><main class="flex-1 min-w-0 p-5 md:p-9"><p class="text-blue-300 text-sm mb-2">正式考試 · MySQL</p><h1 class="text-3xl font-bold mb-6">教師出題</h1><section class="panel"><h2>考試基本資料</h2><label>名稱</label><input id="title"/><label>說明</label><textarea id="desc"></textarea><div class="schedule"><h3>考試時間設定</h3><p class="text-sm text-slate-400 mt-1 mb-4">點擊大型日曆按鈕選擇日期與時間，也可以直接輸入。</p><div class="schedule-grid"><div class="date-card"><label for="start">開始時間</label><input id="start" type="datetime-local"/><button type="button" class="calendar-open" data-picker="start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg> 選擇開始時間</button></div><div class="date-card"><label for="end">結束時間</label><input id="end" type="datetime-local"/><button type="button" class="calendar-open" data-picker="end"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg> 選擇結束時間</button></div></div><div class="quick-times"><span class="text-sm text-slate-400 self-center">快速設定考試長度</span><button type="button" data-minutes="30">30 分鐘</button><button type="button" data-minutes="60">60 分鐘</button><button type="button" data-minutes="90">90 分鐘</button><button type="button" data-minutes="120">120 分鐘</button></div><div id="schedule-summary" class="schedule-summary" role="status" aria-live="polite">請設定開始與結束時間。</div></div></section><section class="panel"><h2>雙 AI 評分設定</h2><label>差距判定方式</label><select id="mode"><option value="points">分數</option><option value="percent">百分比</option></select><label>專家複核門檻</label><input id="threshold" type="number" min="0" value="10"/><p>超過門檻才需複核；總分由各題加總。</p><p id="examTotal"></p></section><div id="questions"></div><div class="flex flex-wrap gap-3"><button onclick="add()">＋ 新增題目</button><button class="secondary" onclick="store(false)">儲存草稿</button><button onclick="store(true)">發布考試</button></div><p class="mt-4" id="msg"></p></main></div><script src="/frontend/assets/js/teacher/teacher_create_exam_1.js"></script><script src="/frontend/assets/js/teacher/teacher_create_exam_2.js"></script></body></html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>建立考試 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css"/>
+  <link rel="stylesheet" href="/assets/css/teacher/teacher_create_exam_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="teacher">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <p class="text-blue-300 text-sm mb-1">正式考試 · 題庫組卷與逐題 AI 評分規則設定</p>
+          <h1 id="pageTitle" class="text-3xl font-bold">建立考試</h1>
+        </div>
+        <a class="btn secondary" href="/teacher/exam/management">返回考試管理</a>
+      </div>
+
+      <section class="panel">
+        <h2>考試基本資料</h2>
+        <label for="title">名稱</label>
+        <input id="title" placeholder="例如：C++ 期中測驗"/>
+        <label for="desc">說明</label>
+        <textarea id="desc" placeholder="考試注意事項與作答說明"></textarea>
+
+        <div class="schedule">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3>考試時間設定（24 小時制 · 本地時區顯示，UTC 儲存）</h3>
+            <button type="button" id="setStartNowBtn" class="secondary quick-now-btn">開始時間設為現在</button>
+          </div>
+          <p class="text-sm text-slate-400 mt-1 mb-4">點擊獨立的「日期」與「時間」按鈕進行調整；送出時將自動轉換為標準 UTC（ISO 8601）時間格式儲存。</p>
+          <div class="schedule-grid">
+            <div class="date-card" id="startCard">
+              <div class="date-card-title">開始時間</div>
+              <div class="dt-btn-pair">
+                <div class="dt-picker-slot">
+                  <button type="button" id="startDateBtn" class="dt-trigger-btn" aria-label="選擇開始日期">
+                    <span class="dt-trigger-label">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <rect x="3" y="5" width="18" height="16" rx="2"/>
+                        <path d="M16 3v4M8 3v4M3 10h18"/>
+                      </svg>
+                      日期
+                    </span>
+                    <strong id="startDateVal" class="dt-trigger-val">選擇日期</strong>
+                  </button>
+                  <input id="startDateInput" type="text" class="dt-hidden-input" tabindex="-1" aria-hidden="true"/>
+                </div>
+                <div class="dt-picker-slot">
+                  <button type="button" id="startTimeBtn" class="dt-trigger-btn" aria-label="選擇開始時間">
+                    <span class="dt-trigger-label">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 7v5l3 2"/>
+                      </svg>
+                      時間 (24H)
+                    </span>
+                    <strong id="startTimeVal" class="dt-trigger-val">選擇時間</strong>
+                  </button>
+                  <input id="startTimeInput" type="text" class="dt-hidden-input" tabindex="-1" aria-hidden="true"/>
+                </div>
+              </div>
+            </div>
+
+            <div class="date-card" id="endCard">
+              <div class="date-card-title">結束時間</div>
+              <div class="dt-btn-pair">
+                <div class="dt-picker-slot">
+                  <button type="button" id="endDateBtn" class="dt-trigger-btn" aria-label="選擇結束日期">
+                    <span class="dt-trigger-label">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <rect x="3" y="5" width="18" height="16" rx="2"/>
+                        <path d="M16 3v4M8 3v4M3 10h18"/>
+                      </svg>
+                      日期
+                    </span>
+                    <strong id="endDateVal" class="dt-trigger-val">選擇日期</strong>
+                  </button>
+                  <input id="endDateInput" type="text" class="dt-hidden-input" tabindex="-1" aria-hidden="true"/>
+                </div>
+                <div class="dt-picker-slot">
+                  <button type="button" id="endTimeBtn" class="dt-trigger-btn" aria-label="選擇結束時間">
+                    <span class="dt-trigger-label">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 7v5l3 2"/>
+                      </svg>
+                      時間 (24H)
+                    </span>
+                    <strong id="endTimeVal" class="dt-trigger-val">選擇時間</strong>
+                  </button>
+                  <input id="endTimeInput" type="text" class="dt-hidden-input" tabindex="-1" aria-hidden="true"/>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="quick-times">
+            <span class="text-sm text-slate-400 self-center">從開始時間快捷延伸：</span>
+            <button type="button" data-minutes="30">+30 分鐘</button>
+            <button type="button" data-minutes="60">+1 小時</button>
+            <button type="button" data-minutes="90">+1.5 小時</button>
+            <button type="button" data-minutes="120">+2 小時</button>
+          </div>
+          <div id="schedule-summary" class="schedule-summary" role="status" aria-live="polite">請設定開始與結束時間。</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>雙 AI 評分與部分給分設定</h2>
+        <div class="grid md:grid-cols-2 gap-4">
+          <div>
+            <label for="mode">差距判定方式</label>
+            <select id="mode">
+              <option value="points">分數</option>
+              <option value="percent">百分比</option>
+            </select>
+          </div>
+          <div>
+            <label for="threshold">專家複核門檻</label>
+            <input id="threshold" type="number" min="0" value="10"/>
+          </div>
+        </div>
+        <p class="text-sm text-slate-400 mt-2">雙 AI 分數差距超過門檻才需專家複核；總分依所選題庫題目配分加總。各題細部評分規則請於下方「已納入測驗的題目」逐題設定。</p>
+        <p id="examTotal"></p>
+
+        <!-- Partial credit policy on compile error / test failure -->
+        <div class="ai-policy-box">
+          <h3>編譯失敗／測資未過部分給分策略</h3>
+          <div class="policy-toggle-list">
+            <label class="policy-toggle" for="allowPartialCompile">
+              <input type="checkbox" id="allowPartialCompile" checked/>
+              <span>
+                <strong>允許編譯失敗時由 AI 給予部分分數</strong>
+                <small>開啟時，若程式無法編譯，會將編譯器錯誤輸出（stderr）與各題評分規則交由 AI 審視邏輯給分；關閉時直接給予 0 分並記錄原因。</small>
+              </span>
+            </label>
+
+            <label class="policy-toggle" for="allowPartialTestFail">
+              <input type="checkbox" id="allowPartialTestFail" checked/>
+              <span>
+                <strong>允許測資未完全通過時由 AI 給予部分分數</strong>
+                <small>開啟時，若未全數通過測資，會將測資通過狀況與各題評分規則交由 AI 評估部分分數；關閉時直接給予 0 分並記錄原因。</small>
+              </span>
+            </label>
+          </div>
+
+          <div class="cap-row">
+            <div class="cap-input-wrap">
+              <label for="partialCapPercent">部分給分上限百分比（%）</label>
+              <input id="partialCapPercent" type="number" min="0" max="100" step="1" value="50"/>
+            </div>
+            <p id="partialCapHint" class="text-xs text-slate-400">例如設定 50% 時，單題配分 100 分最高僅給予 50 分。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Question bank multi-select + per-question AI grading rules panels -->
+      <div class="bank-grid">
+        <section class="panel">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 style="margin:0">從現有題庫選擇題目</h2>
+            <a class="text-sm text-indigo-300 hover:text-white" href="/teacher/questions/create">＋ 前往建立新題目</a>
+          </div>
+          <div class="bank-filters">
+            <select id="bankChapter" aria-label="依章節篩選"><option value="">全部章節</option></select>
+            <select id="bankDifficulty" aria-label="依難度篩選">
+              <option value="">全部難度</option>
+              <option>簡單</option>
+              <option>中等</option>
+              <option>困難</option>
+            </select>
+            <input id="bankKeyword" placeholder="搜尋題目標題、關鍵字"/>
+          </div>
+          <p id="bankStatus" class="text-sm text-slate-400 mb-3"></p>
+          <div id="bankList" class="bank-list"></div>
+        </section>
+
+        <section class="panel">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 style="margin:0">已納入測驗的題目與 AI 評分規則</h2>
+            <span id="selectedCount" class="text-sm text-indigo-300"></span>
+          </div>
+          <p class="text-sm text-slate-400 mb-3">可調整題號順序（<code>order_index</code>）並針對每道題目設定逐條 AI 評分規則與配分；草稿可先暫存，發布前每題規則總分須等於該題配分。</p>
+          <div id="selectedList" class="selected-list"></div>
+        </section>
+      </div>
+
+      <div class="flex flex-wrap gap-3">
+        <button type="button" id="saveDraftBtn" class="secondary" onclick="store(false)">儲存草稿</button>
+        <button type="button" id="publishBtn" onclick="store(true)">發布考試</button>
+      </div>
+      <p class="mt-4" id="msg" role="status"></p>
+    </main>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/zh-tw.js"></script>
+  <script src="/assets/js/teacher/teacher_create_exam_2.js"></script>
+  <script src="/assets/js/teacher/teacher_create_exam_1.js"></script>
+</body>
+</html>

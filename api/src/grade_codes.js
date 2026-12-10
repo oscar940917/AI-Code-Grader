@@ -6,6 +6,7 @@ import { callAI_grade } from "./callAI.js";
 
 import DB from "./db.js";
 import CONFIG from "../config.js";
+import { writeGradingErrorLog } from "./errorLog.js";
 
 /**
  * Grade Codes
@@ -15,10 +16,18 @@ import CONFIG from "../config.js";
  */
 export async function grade_codes(uuid, question_id) {
   try {
-    // get question
+    // get question (internal id lookup, then strip internal id before sending to AI)
     const [q_rows] = await DB.query(DB.STMT.questions.get, [question_id]);
     if (!q_rows.length) throw "Question Not Found.";
-    const question = q_rows[0];
+    const rawQuestion = q_rows[0];
+    const question = {
+      uuid: rawQuestion.uuid,
+      title: rawQuestion.title,
+      description: rawQuestion.description,
+      grades: typeof rawQuestion.grades === "string"
+        ? JSON.parse(rawQuestion.grades)
+        : rawQuestion.grades,
+    };
 
     // all id obj
     /*
@@ -87,7 +96,7 @@ export async function grade_codes(uuid, question_id) {
       console.log(
         `[Debug]grade_codes.res:\n${JSON.stringify(
           {
-            question_id,
+            question_uuid: question.uuid,
             question, // judgement_rules,
             code, // submissions
           },
@@ -95,8 +104,23 @@ export async function grade_codes(uuid, question_id) {
           2,
         )}\n`,
       );
-      const res = await callAI_grade(question_id, question, code);
-      const ai_result = JSON.parse(res.text);
+      let rawResponseText = null;
+      try {
+        const res = await callAI_grade(question.uuid, question, code, { skipErrorLog: true });
+        rawResponseText = res?.text ?? null;
+        const ai_result = JSON.parse(rawResponseText);
+      } catch (aiErr) {
+        await writeGradingErrorLog({
+          source: "grade_codes",
+          errorType: rawResponseText !== null ? "AI_PARSE_ERROR" : (aiErr?.errorType || "GEMINI_API_ERROR"),
+          model: "Gemini",
+          questionUuid: question.uuid,
+          error: aiErr,
+          studentCode: code,
+          aiRawResponse: rawResponseText,
+        });
+        throw aiErr;
+      }
       // submissions.push({
       //   submission_id: row.id,
       //   code

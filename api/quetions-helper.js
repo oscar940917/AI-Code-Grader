@@ -378,12 +378,12 @@ int main() {
     const q_data = await q_res.json();
     if (!q_data.success) console.error(`Failed: No.${i + 1} tests`);
 
-    // send Submission
+    // send Submission (API uses external question_uuid now)
     const s_res = await fetch("/api/v1/submissions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        question_id: q_data.id,
+        question_uuid: q_data.uuid,
         language: "c/c++",
         code: test.code,
       }),
@@ -396,7 +396,7 @@ int main() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "GRADE_CODES",
-          question_id: q_data.id,
+          question_uuid: q_data.uuid,
         }),
         credentials: "include",
       });

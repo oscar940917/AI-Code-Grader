@@ -8,24 +8,29 @@ import { z } from 'zod';
 // import jwt from 'jsonwebtoken';
 
 import CONFIG from '../../../../config.js';
-// import { } from '../../../utils.js';
+import { isValidUUID } from '../../../utils.js';
 import Users from '../../../users.js';
-import { auth } from '../../../auth.js';
+import { auth, checkRole } from '../../../auth.js';
 import DB from '../../../db.js';
+import { callAI_grade } from '../../../callAI.js';
+import { writeGradingErrorLog } from '../../../errorLog.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 
 const SBM_PATH = CONFIG.PATH_SBM;
 
 const body_submissions_schema = z.object({
-  question_id: z.number(),
+  question_uuid: z.string().uuid('question_uuid must be a valid UUID'),
   language: z.string(),
   code: z.string(),
 }); //.strict()
 
 const std_submissions_schema = z.object({
   id: z.number(),
+  uuid: z.string().uuid(),
   user_id: z.number(),
+  user_uuid: z.string().uuid(),
   question_id: z.number(),
+  question_uuid: z.string().uuid(),
   language: z.string(),
   file_path: z.string().uuid(),
   created_at: z.coerce.date()
@@ -33,57 +38,94 @@ const std_submissions_schema = z.object({
 
 const router = express.Router();
 
+// project only external UUIDs & public fields (never expose internal id/user_id/question_id/file_path)
+function toPublicSubmission(submission, code) {
+  return {
+    uuid: submission.uuid,
+    user_uuid: submission.user_uuid,
+    question_uuid: submission.question_uuid,
+    language: submission.language,
+    created_at: submission.created_at,
+    code,
+  };
+}
+
 async function submissions_create(req, res) {
   try {
     const data = body_submissions_schema.parse(req.body);
-    const user_id = req.user.user_id;
+    const user_id = req.user._id;
     // data.created_at = new Date().toISOString();  // handle by database
+
+    // translate external question_uuid to internal question_id at DAL boundary
+    const [qRows] = await DB.query(DB.STMT.questions.resolve_id_by_uuid, [data.question_uuid]);
+    if (!qRows.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Question not found.',
+      });
+    }
+    const question_id = qRows[0].id;
 
     await fs.mkdir(SBM_PATH, { recursive: true });
     // pre-get
     // if already exists, must use put/patch method to update
-    const [prows] = await DB.query(DB.STMT.submissions.get_by_sub, [user_id, data.question_id]);
+    const [prows] = await DB.query(DB.STMT.submissions.get_by_sub, [user_id, question_id]);
     if (prows.length) {
       return res.status(409)
         .json({ success: false, message: 'Submission already exists.' });
     }
     // save as file
-    const uuid = crypto.randomUUID();
-    const file_path = path.join(SBM_PATH, `${uuid}.cpp`);
+    const submissionUuid = crypto.randomUUID();
+    const fileUuid = crypto.randomUUID();
+    const file_path = path.join(SBM_PATH, `${fileUuid}.cpp`);
     await fs.writeFile(
       file_path,
       data.code,  // raw code
       { flag: 'wx', encoding: 'utf-8' }
     );
     // save the state to database
-    const [result] = await DB.query(DB.STMT.submissions.save, [
-      user_id,
-      data.question_id,
-      data.language,
-      uuid        // as filepath(`${SBM_PATH}/${uuid}.cpp`)
-    ]);
+    try {
+      await DB.query(DB.STMT.submissions.save, [
+        submissionUuid,
+        user_id,
+        question_id,
+        data.language,
+        fileUuid        // as filepath(`${SBM_PATH}/${fileUuid}.cpp`)
+      ]);
+    } catch (dbErr) {
+      // clean up code file if DB save fails
+      await fs.unlink(file_path).catch(() => {});
+      throw dbErr;
+    }
     // return status
     return res.status(201)
-      .location(`/api/v1/submissions/${result.insertId}`)
-      // res.setHeader('Location', `/api/v1/submissions/${id}`);
-      .json({ id: result.insertId, success: true });
+      .location(`/api/v1/submissions/${submissionUuid}`)
+      // res.setHeader('Location', `/api/v1/submissions/${submissionUuid}`);
+      .json({ uuid: submissionUuid, success: true });
   } catch (e) {
     if (e instanceof z.ZodError) {
       return res.status(400).json({
         success: false,
         error: "Invalid request payload",
-        details: e.errors
+        details: e.issues ?? e.errors
       });
     }
     console.error(`[APP]❌/api/v1/submissions:>`, e);
     res.status(500).end();
   }
 };
-async function submission_get(req, res) {
-  const id = req.params?.id;
-  try {
 
-    const [rows] = await DB.query(DB.STMT.submissions.get, [id]);
+async function submission_get(req, res) {
+  const uuid = req.params?.uuid;
+  try {
+    if (!isValidUUID(uuid)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid submission UUID.'
+      });
+    }
+
+    const [rows] = await DB.query(DB.STMT.submissions.get_by_uuid, [uuid]);
     if (!rows.length) {
       // Not found
       return res.status(404).json({
@@ -92,17 +134,17 @@ async function submission_get(req, res) {
       });
     }
     const submission = std_submissions_schema.parse(rows[0]);
-    // check role
+    // check role using internal user_id
     if (
       (req.user.role != Users.Roles.Admin)
       &&
-      (submission.user_id != req.user.user_id)
+      (submission.user_id != req.user._id)
     ) {
-      return res.status(404).json({success:false,message:"Submission not found"});
+      return res.status(404).json({ success: false, message: "Submission not found" });
     }
     const file_path = path.join(SBM_PATH, `${submission.file_path}.cpp`);
     const raw = await fs.readFile(file_path, 'utf-8');
-    const data = { ...submission, code: raw };
+    const data = toPublicSubmission(submission, raw);
 
     return res.status(200).json({
       success: true,
@@ -110,12 +152,103 @@ async function submission_get(req, res) {
     });
   } catch (e) {
     if (e.code === 'ENOENT') {
-      return res.status(404).json({success:false,message:"Submission not found"});
+      return res.status(404).json({ success: false, message: "Submission not found" });
     }
-    console.error(`[APP]❌/api/v1/submissions/${id}:>`, e);
-    return res.status(500).json({success:false,message:"Unable to read submission"});
+    console.error(`[APP]❌/api/v1/submissions/${uuid}:>`, e);
+    return res.status(500).json({ success: false, message: "Unable to read submission" });
   }
 };
+
+// list all submissions with username and question title (admin only, external UUIDs only)
+async function submissions_list(req, res, next) {
+  try {
+    const [rows] = await DB.query(DB.STMT.submissions.get_all);
+    return res.status(200).json({
+      success: true,
+      data: rows,
+    });
+  } catch (e) {
+    return next(e);
+  }
+};
+
+// run Gemini single-submission grading on demand (admin only)
+async function submission_gradeGemini(req, res, next) {
+  if (!process.env.GEMINI_API_KEY) {
+    return res.status(503).json({
+      success: false,
+      message: 'GEMINI_API_KEY 尚未設定',
+    });
+  }
+  const uuid = req.params?.uuid;
+  if (!isValidUUID(uuid)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid submission UUID',
+    });
+  }
+  try {
+    const [rows] = await DB.query(DB.STMT.submissions.get_by_uuid, [uuid]);
+    if (!rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Submission not found',
+      });
+    }
+
+    const submission = std_submissions_schema.parse(rows[0]);
+    const [questionRows] = await DB.query(DB.STMT.questions.get, [submission.question_id]);
+    if (!questionRows.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Question not found',
+      });
+    }
+
+    const rawQ = questionRows[0];
+    const question = {
+      uuid: rawQ.uuid,
+      title: rawQ.title,
+      description: rawQ.description,
+      grades: typeof rawQ.grades === 'string' ? JSON.parse(rawQ.grades) : rawQ.grades,
+    };
+
+    const filePath = path.join(SBM_PATH, `${submission.file_path}.cpp`);
+    const code = await fs.readFile(filePath, 'utf-8');
+
+    let rawResponse = null;
+    try {
+      const result = await callAI_grade(question.uuid, question, code, { skipErrorLog: true });
+      rawResponse = result?.text ?? null;
+      const parsed = JSON.parse(rawResponse);
+      return res.status(200).json({
+        success: true,
+        data: parsed,
+      });
+    } catch (aiErr) {
+      const errorType = rawResponse !== null
+        ? 'AI_PARSE_ERROR'
+        : (aiErr?.errorType || 'GEMINI_API_ERROR');
+      await writeGradingErrorLog({
+        source: 'submissions.gradeGemini',
+        errorType,
+        model: 'Gemini',
+        questionUuid: question.uuid,
+        userUuid: submission.user_uuid,
+        error: aiErr,
+        studentCode: code,
+        aiRawResponse: rawResponse,
+      });
+      return res.status(502).json({
+        success: false,
+        message: aiErr?.message || 'Gemini 評分失敗，詳細錯誤已寫入 .logs/',
+      });
+    }
+  } catch (e) {
+    return next(e);
+  }
+};
+
 async function submission_edit(req, res) { };
 async function submission_delete(req, res) { };
 
@@ -123,35 +256,15 @@ async function submission_delete(req, res) { };
 
 // auth
 router.use(auth);
-// create
-router.post('/', submissions_create);
-// get list
-router.get('/', async (req,res,next) => {
-  if (req.user.role !== Users.Roles.Admin) return res.status(403).json({success:false,message:'Forbidden'});
-  try {
-    const [rows] = await DB.query(`SELECT s.id,s.user_id,s.question_id,s.language,s.created_at,u.username,q.title AS question_title FROM submissions s JOIN users u ON u.id=s.user_id JOIN questions q ON q.id=s.question_id ORDER BY s.id DESC`);
-    res.json({success:true,data:rows});
-  } catch(e) { next(e); }
-});
-router.post('/:id/gemini', async (req,res,next) => {
-  if (req.user.role !== Users.Roles.Admin) return res.status(403).json({success:false,message:'Forbidden'});
-  if (!process.env.GEMINI_API_KEY) return res.status(503).json({success:false,message:'GEMINI_API_KEY 尚未設定'});
-  try {
-    const [rows] = await DB.query(DB.STMT.submissions.get,[req.params.id]);
-    if (!rows.length) return res.status(404).json({success:false,message:'Submission not found'});
-    const s = std_submissions_schema.parse(rows[0]);
-    const [qs] = await DB.query(DB.STMT.questions.get,[s.question_id]);
-    if (!qs.length) return res.status(404).json({success:false,message:'Question not found'});
-    const q=qs[0]; if(typeof q.grades==='string') q.grades=JSON.parse(q.grades);
-    const code=await fs.readFile(path.join(SBM_PATH,`${s.file_path}.cpp`),'utf8');
-    const {callAI_grade}=await import('../../../callAI.js');
-    const result=await callAI_grade(s.question_id,q,code);
-    res.json({success:true,data:JSON.parse(result.text)});
-  } catch(e) { next(e); }
-});
+// create & list
+router.route('/')
+  .post(submissions_create)
+  .get(checkRole(Users.Roles.Admin), submissions_list);
+// gemini grading endpoint for a submission
+router.post('/:uuid/gemini', checkRole(Users.Roles.Admin), submission_gradeGemini);
 
-// /:id
-router.route('/:id')
+// /:uuid
+router.route('/:uuid')
   .get(submission_get)       // get
   .put(submission_edit)      // edit
   .patch(submission_edit)    // edit
@@ -160,4 +273,3 @@ router.route('/:id')
 
 
 export default router;
-

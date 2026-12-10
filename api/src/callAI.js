@@ -4,29 +4,155 @@ import { GoogleGenAI } from '@google/genai';
 
 import CONFIG from '../config.js';
 import { getT_YYYYMMDD_hhmm } from './utils.js';
+import { writeGradingErrorLog } from './errorLog.js';
 
+const DEFAULT_AI_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS) || 60000);
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+// lazy init so dotenv loads first and missing API key turns into a caught error instead of hanging
+let cachedAiClient = null;
+let cachedApiKey = null;
+
+function getAiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || !apiKey.trim()) {
+    const err = new Error('GEMINI_API_KEY 尚未設定');
+    err.code = 'GEMINI_CONFIG_ERROR';
+    err.errorType = 'GEMINI_CONFIG_ERROR';
+    throw err;
+  }
+  if (!cachedAiClient || cachedApiKey !== apiKey) {
+    cachedAiClient = new GoogleGenAI({ apiKey });
+    cachedApiKey = apiKey;
+  }
+  return cachedAiClient;
+}
 
 /**
  * API call
- * @param {string} systemInstruction System Instruction (base by Server)
- * @param {string} contents User contents (Untrusted, base by Client)
+ * @param {string|object} systemInstruction System Instruction (base by Server)
+ * @param {string|Array|object} contents User contents (Untrusted, base by Client)
+ * @param {object} [options] Optional { timeoutMs, model, skipErrorLog, logContext }
  * @returns Promise<GenerateContentResponse>
  */
-export async function callAI(systemInstruction, contents) {
-  console.log("[AI][Gemini] calling...");
-  const response = await ai.models.generateContent({
-    // model: 'gemini-3.6-flash',
-    model: 'gemini-3.1-flash-lite',
-    config: {
-      systemInstruction,
-      responseMimeType: "application/json",
-      temperature: 0.0
-    },
-    contents
-  });
-  console.log("[AI][Gemini] Response gotten.");
+export async function callAI(systemInstruction, contents, options = {}) {
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_AI_TIMEOUT_MS;
+  const model = options.model || process.env.GEMINI_MODEL || 'gemini-3.6-flash'; // || 'gemini-3.1-flash-lite'
+  const controller = new AbortController();
+  let timer = null;
+  let response = null;
+
+  console.log(`[AI][Gemini] calling (${model}, timeout=${timeoutMs}ms)...`);
+
+  try {
+    const ai = getAiClient();
+
+    // race SDK call against a hard timer + AbortController so a stalled socket can never hang forever
+    const aiPromise = ai.models.generateContent({
+      // model: 'gemini-3.6-flash',
+      model,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        temperature: 0.0,
+        abortSignal: controller.signal,
+        httpOptions: {
+          timeout: timeoutMs,
+        },
+      },
+      contents
+    });
+
+    // prevent unhandled rejection if timeout wins the race and SDK rejects later
+    aiPromise.catch(() => {});
+
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const timeoutErr = new Error(`Gemini API 逾時（超過 ${Math.round(timeoutMs / 1000)} 秒未回應）`);
+        timeoutErr.name = 'AbortError';
+        timeoutErr.code = 'AI_TIMEOUT_ERROR';
+        timeoutErr.errorType = 'AI_TIMEOUT_ERROR';
+        controller.abort(timeoutErr);
+        reject(timeoutErr);
+      }, timeoutMs);
+    });
+
+    response = await Promise.race([aiPromise, timeoutPromise]);
+    console.log("[AI][Gemini] Response gotten.");
+  } catch (err) {
+    const isTimeout = (
+      err?.code === 'AI_TIMEOUT_ERROR'
+      || err?.name === 'AbortError'
+      || controller.signal.aborted
+      || /timeout|timed out|aborted/i.test(String(err?.message || ''))
+    );
+    const errorType = err?.errorType
+      || (err?.code === 'GEMINI_CONFIG_ERROR'
+        ? 'GEMINI_CONFIG_ERROR'
+        : (isTimeout ? 'AI_TIMEOUT_ERROR' : 'GEMINI_API_ERROR'));
+
+    if (err && typeof err === 'object') {
+      err.errorType = errorType;
+    }
+
+    console.error(`[AI][Gemini] failed (${errorType}):`, err?.message || err);
+
+    if (!options.skipErrorLog) {
+      const ctx = options.logContext || {};
+      const fallbackCode = typeof contents === 'string'
+        ? contents
+        : JSON.stringify(contents, null, 2);
+      await writeGradingErrorLog({
+        source: ctx.source || 'callAI',
+        errorType,
+        model: `Gemini (${model})`,
+        examUuid: ctx.examUuid ?? null,
+        questionUuid: ctx.questionUuid ?? null,
+        userUuid: ctx.userUuid ?? null,
+        error: err,
+        studentCode: ctx.studentCode ?? fallbackCode,
+        aiRawResponse: response?.text ?? ctx.aiRawResponse ?? null,
+      });
+    }
+
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+
+  // log (save full record right inside callAI so every caller gets logged automatically)
+  try {
+    await fs.mkdir(path.resolve(CONFIG.PATH_LOG), { recursive: true });
+    const log_filePathFormat = path.resolve(CONFIG.PATH_LOG, getT_YYYYMMDD_hhmm());
+
+    // handle both plain string and structured object payloads
+    const sysText = typeof systemInstruction === 'string'
+      ? systemInstruction
+      : JSON.stringify(systemInstruction, null, 2);
+    const contentText = typeof contents === 'string'
+      ? contents
+      : JSON.stringify(contents, null, 2);
+    const logContent = (
+      `# System Instruction>\n` + sysText
+      + `\n<System Instruction END#\n\n# Contents>\n` + contentText
+      + `\n<Contents END#\n\n# AI Response>\n` + (response?.text ?? '') + `\n<AI Response END#\n`
+    );
+
+    let tmp = 0;
+    while (true) { // find filePath (the NOT exist one) and write w/o racing
+      const logPath = `${log_filePathFormat}-${++tmp}.log`;
+      try {
+        await fs.writeFile(logPath, logContent, { flag: 'wx', encoding: 'utf-8' });
+        break;
+      } catch (e) {
+        if (e.code === 'EEXIST') continue;
+        throw e;
+      }
+    }
+  } catch (logErr) {
+    // dont crash the AI call just cuz saving log failed
+    console.error("[AI][Gemini] failed to write log:", logErr);
+  }
+
   return response;
 };
 
@@ -78,29 +204,19 @@ export async function callAI_after_CPL(topic, CPL_result, inputCode_raw) {
         ? `#user-output-cases:[\`\`\`${passed_case.misCases_user.join("\`\`\`, \`\`\`")}\`\`\`]` : "")
   );
 
-  // call AI-API
-  const res = await callAI(systemInstruction, contents);
-
-  // log
-  let tmp = 0;
-  await fs.mkdir(path.resolve(CONFIG.PATH_LOG), { recursive: true });
-  const log_filePathFormat = path.resolve(CONFIG.PATH_LOG, getT_YYYYMMDD_hhmm());
-  while (true) { // find filePath (the NOT exist one)
-    try {
-      await fs.access(log_filePathFormat + `-${++tmp}.log`);
-    } catch (e) { break; }
-  }
-  fs.writeFile((log_filePathFormat + `-${tmp}.log`), (
-    `# System Instruction\n` + systemInstruction
-    + `\n\n# Contents\n` + contents
-    + `\n\n# AI Response\n` + res.text + `\n`
-  ));
+  // call AI-API (logging is handled inside callAI now)
+  const res = await callAI(systemInstruction, contents, {
+    logContext: {
+      source: 'callAI_after_CPL',
+      studentCode: inputCode_raw,
+    },
+  });
   return res;
 };
 
 
 // export async function callAI_grade(question_id, judgement_rules, submissions) {
-export async function callAI_grade(question_id, question, code) {
+export async function callAI_grade(question_id, question, code, options = {}) {
   const systemInstruction = {
     parts: [
       {   // Safety Rules
@@ -181,7 +297,23 @@ Return ONLY a raw, valid JSON object (no markdown fences, no extra text) followi
 # payload:\`\`\`
 ${JSON.stringify(question)}
 \`\`\``.trim()
-      }
+      },
+      // optional sandbox & partial-credit context passed by exam grading pipeline
+      ...(options?.sandboxResult || options?.partialCreditPolicy
+        ? [{
+            text: `
+# SANDBOX & PARTIAL CREDIT CONTEXT
+\`\`\`json
+${JSON.stringify({
+  sandbox_result: options.sandboxResult ?? null,
+  partial_credit_policy: options.partialCreditPolicy ?? null,
+}, null, 2)}
+\`\`\`
+Use \`sandbox_result\` (compiler stderr and test pass summary) as factual execution evidence.
+If \`partial_credit_policy.enabled\` is true, do NOT automatically give 0 on every rule solely because compilation or tests failed; fairly evaluate the student's logic per rule and note the compile/test failure in each relevant \`reason\`.
+`.trim()
+          }]
+        : [])
       // # PRIMARY TASK:\n# PRIMARY TASK END#
       /*
       {
@@ -208,23 +340,16 @@ ${JSON.stringify({
   ];
 
 
-  // call AI-API
-  const res = await callAI(systemInstruction, contents);
-
-  // log
-  let tmp = 0;
-  await fs.mkdir(path.resolve(CONFIG.PATH_LOG), { recursive: true });
-  const log_filePathFormat = path.resolve(CONFIG.PATH_LOG, getT_YYYYMMDD_hhmm());
-  while (true) { // find filePath (the NOT exist one)
-    try {
-      await fs.access(log_filePathFormat + `-${++tmp}.log`);
-    } catch (e) { break; }
-  }
-  fs.writeFile((log_filePathFormat + `-${tmp}.log`), (
-    `# System Instruction>\n` + JSON.stringify(systemInstruction, null, 2)
-    + `\n<System Instruction END#\n\n# Contents>\n` + JSON.stringify(contents, null, 2)
-    + `\n<Contents END#\n\n# AI Response>\n` + res.text + `\n<AI Response END#\n`
-  ));
+  // call AI-API (logging is handled inside callAI now)
+  const res = await callAI(systemInstruction, contents, {
+    ...options,
+    logContext: {
+      source: 'callAI_grade',
+      questionUuid: question?.uuid || question_id || null,
+      studentCode: code,
+      ...(options.logContext || {}),
+    },
+  });
   return res;
 };
 

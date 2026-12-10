@@ -1,5 +1,5 @@
-const draftKey = () => "acg_draft:" + JSON.stringify([ACG.user()?.id, exam?.id]);
-const finishKey = () => "acg_finished:" + JSON.stringify([ACG.user()?.id, exam?.id]);
+const draftKey = () => "acg_draft:" + JSON.stringify([ACG.user()?.uuid, exam?.uuid]);
+const finishKey = () => "acg_finished:" + JSON.stringify([ACG.user()?.uuid, exam?.uuid]);
 function saveExamDraft() { if (!exam || !editor || ACG.user()?.role !== 'student')
     return; drafts[qi] = editor.getValue(); refreshExamStatus(); try {
     ACG.write(draftKey(), drafts);
@@ -8,11 +8,11 @@ function saveExamDraft() { if (!exam || !editor || ACG.user()?.role !== 'student
 catch (e) {
     document.getElementById('draftStatus').textContent = '草稿儲存失敗';
 } }
-function submittedQuestions() { return new Set(ACG.latest().filter(s => s.examId === exam.id && s.student === ACG.user()?.id).map(s => s.q)); }
+function submittedQuestions() { return new Set(ACG.latest().filter(s => s.examUuid === exam.uuid && s.student === ACG.user()?.uuid).map(s => s.q)); }
 function refreshExamStatus() { if (!exam)
     return; const done = submittedQuestions(); Array.from(sel.options).forEach((o, i) => o.textContent = (done.has(i) ? '✓ ' : '○ ') + exam.questions[i].title); document.querySelectorAll('.exam-question').forEach(b => { const i = Number(b.dataset.q); b.textContent = `第 ${i + 1} 題 · ${done.has(i) ? '已儲存' : drafts[i]?.trim() ? '作答中' : '未作答'}`; b.classList.toggle('current', i === qi); }); }
 function tickExam() { if (!exam || !editor)
-    return; const remaining = Math.max(0, Math.ceil((Date.parse(exam.end) - Date.now()) / 1000)); const closed = ACG.read(finishKey(), false) || exam.status !== 'published' || Date.now() < Date.parse(exam.start) || !remaining || ACG.user()?.role !== 'student'; document.getElementById('examClock').textContent = '剩餘 ' + Math.floor(remaining / 3600) + ':' + String(Math.floor(remaining / 60) % 60).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0'); editor.updateOptions({ readOnly: !!closed }); document.querySelector('[onclick="submitAnswer()"]').disabled = !!closed; document.getElementById('finishLocal').disabled = !!closed; }
+    return; const nowMs = Date.now(); const startMs = ACG.parseUtcMs(exam.start); const endMs = ACG.parseUtcMs(exam.end); const remaining = Number.isFinite(endMs) ? Math.max(0, Math.ceil((endMs - nowMs) / 1000)) : 0; const notStarted = Number.isFinite(startMs) && nowMs < startMs; const closed = ACG.read(finishKey(), false) || exam.status !== 'published' || notStarted || !remaining || ACG.user()?.role !== 'student'; document.getElementById('examClock').textContent = notStarted ? '尚未開始' : '剩餘 ' + Math.floor(remaining / 3600) + ':' + String(Math.floor(remaining / 60) % 60).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0'); editor.updateOptions({ readOnly: !!closed }); document.querySelector('[onclick="submitAnswer()"]').disabled = !!closed; document.getElementById('finishLocal').disabled = !!closed; }
 if (exam) {
     refreshExamStatus();
     const b = document.getElementById('finishLocal');
@@ -23,16 +23,16 @@ if (exam) {
             for (let i = 0; i < exam.questions.length; i++) {
                 if (!(i in drafts))
                     continue;
-                const saved = await fetch('/api/v1/exams/' + encodeURIComponent(exam.id) + '/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: i, code: drafts[i] }) });
+                const saved = await fetch('/api/v1/exams/' + encodeURIComponent(exam.uuid) + '/answer', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: i, code: drafts[i] }) });
                 if (!saved.ok)
                     throw Error('第 ' + (i + 1) + ' 題儲存失敗，尚未繳卷');
             }
-            const r = await fetch('/api/v1/exams/' + encodeURIComponent(exam.id) + '/finish', { method: 'POST' });
+            const r = await fetch('/api/v1/exams/' + encodeURIComponent(exam.uuid) + '/finish', { method: 'POST', credentials: 'include' });
             if (!r.ok)
                 throw Error((await r.json()).message);
             ACG.write(finishKey(), true);
             tickExam();
-            location.href = 'exam_statistics.html?exam=' + encodeURIComponent(exam.id);
+            location.href = '/exam/statistics?exam=' + encodeURIComponent(exam.uuid);
         }
         catch (e) {
             alert(e.message);

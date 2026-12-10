@@ -1,1 +1,1 @@
-location.replace('teacher_submissions.html');
+location.replace('/teacher/submissions');

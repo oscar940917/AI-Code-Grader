@@ -1,2 +1,3 @@
-if (ACG.user()?.role === 'teacher')
-    location.replace('teacher_analytics.html' + location.search);
+if (ACG.user()?.role === 'teacher') {
+    location.replace('/teacher/grades' + location.search);
+}

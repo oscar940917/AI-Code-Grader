@@ -1,2 +1,98 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>成績管理 | AI Code Grader</title><link rel="stylesheet" href="/frontend/assets/css/teacher/teacher_grade_management_1.css"><link href="navigation.css" rel="stylesheet"/><script defer="" src="navigation.js"></script><script src="shared.js"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script></head><body data-nav-role="teacher"><div class="acg-top" data-acg-header=""></div><div class="layout acg-layout"><aside class="acg-side" data-acg-side=""></aside><main><a href="exam_statistics.html" style="display:inline-block;padding:10px;color:#818cf8">正式考試成績與複核（MySQL）</a><h1>學生成績管理</h1><p>逐項編輯評分規準，確認後一次送出變更。</p><p class="notice" id="mode"></p><section class="panel"><div class="toolbar"><div><h2 id="question" style="margin:0"></h2><small id="count"></small></div><div><button id="export">匯出 Excel</button></div><input aria-label="搜尋學號或姓名" id="search" placeholder="搜尋學號或姓名"/></div><div class="scroll"><table><thead id="head"></thead><tbody id="body"></tbody></table></div><p>黃色欄位表示尚未送出的修改；總成績依各項分數自動計算。</p></section><section class="panel"><footer><div><strong id="changes"></strong><p aria-live="polite" id="status" role="status"></p></div><div><button class="secondary" id="reset">取消所有變更</button> <button id="save">送出變更</button></div></footer></section><section class="panel" aria-labelledby="analysis-title"><div class="toolbar"><div><h2 id="analysis-title" style="margin:0">全班學習弱點分析</h2><small>依本題全班目前有效分數統計，不受搜尋篩選影響；下方可另外發起 GPT 分析。</small></div></div><p id="analysis-status" aria-live="polite"></p><div id="analysis-grid" class="analysis-grid"></div><h3>整體診斷與教學建議</h3><p id="analysis-summary" class="analysis-summary"></p><hr style="border:0;border-top:1px solid #334155;margin:24px 0"><div class="toolbar"><h3>GPT 全班深度分析</h3><button id="gpt-analysis" disabled>GPT 全班深度分析</button></div><p>目前為測試成績；只傳送匿名彙總資料。每次分析可能產生 API 費用。</p><p id="gpt-status" role="status" aria-live="polite"></p><div id="gpt-result" class="analysis-summary"></div></section></main></div><script src="/frontend/assets/js/teacher/teacher_grade_management_1.js"></script><script src="/frontend/assets/js/teacher/teacher_grade_management_2.js"></script></body></html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>成績管理 | AI Code Grader</title>
+  <link rel="stylesheet" href="/assets/css/teacher/teacher_grade_management_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body data-nav-role="teacher">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="layout acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main>
+      <a href="/exam/statistics" style="display:inline-block;padding:10px 0;color:#818cf8">前往正式考試成績與複核 →</a>
+      <h1>學生成績管理</h1>
+      <p>直接串接資料庫管理學生成績（支援查詢、新增／補登、修改分數與評語、刪除與匯出）。</p>
+      <p id="status" role="status" aria-live="polite"></p>
+
+      <!-- Create / backfill grade record -->
+      <section class="panel">
+        <h2 style="margin:0 0 14px">新增 / 補登成績</h2>
+        <form id="createForm" class="create-grid">
+          <label>
+            學生
+            <select id="newStudent" required>
+              <option value="">載入中...</option>
+            </select>
+          </label>
+          <label>
+            題目
+            <select id="newQuestion" required>
+              <option value="">載入中...</option>
+            </select>
+          </label>
+          <label>
+            分數（整數 ≥ 0）
+            <input id="newScore" type="number" min="0" step="1" required placeholder="0 ~ 100"/>
+          </label>
+          <label>
+            評語（選填）
+            <input id="newComment" type="text" maxlength="2000" placeholder="可輸入批改評語"/>
+          </label>
+          <div>
+            <button id="createBtn" type="submit">新增成績</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Grades list + inline Update / Delete -->
+      <section class="panel">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">成績列表</h2>
+            <small id="count"></small>
+          </div>
+          <div class="action-group">
+            <select id="filterQuestion" aria-label="篩選題目">
+              <option value="">全部題目</option>
+            </select>
+            <input aria-label="搜尋學生、題目或評語" id="search" placeholder="搜尋學生、題目或評語"/>
+            <button id="refresh" type="button" class="secondary">重新整理</button>
+            <button id="export" type="button">匯出 Excel</button>
+          </div>
+        </div>
+
+        <div class="scroll" style="margin-top:16px">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>學生帳號</th>
+                <th>題目</th>
+                <th>分數</th>
+                <th>評語</th>
+                <th>更新時間</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Real-time grade statistics -->
+      <section class="panel" aria-labelledby="analysis-title">
+        <h2 id="analysis-title" style="margin:0 0 12px">目前篩選成績統計</h2>
+        <div id="analysis-grid" class="analysis-grid"></div>
+      </section>
+    </main>
+  </div>
+  <script src="/assets/js/teacher/teacher_grade_management_1.js"></script>
+</body>
+</html>
