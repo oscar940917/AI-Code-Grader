@@ -55,6 +55,33 @@ function toPublicQuestion(row) {
   };
 }
 
+// normalize grades payload consistently across create & edit (strip blank tests/rubrics and sync rules/total)
+function normalizeQuestionGrades(rawGrades = {}) {
+  const cleanedGrades = { ...rawGrades };
+  if (Array.isArray(cleanedGrades.tests)) {
+    cleanedGrades.tests = cleanedGrades.tests
+      .map((t) => ({
+        input: String(t?.input ?? ''),
+        output: String(t?.output ?? ''),
+        hidden: Boolean(t?.hidden),
+      }))
+      .filter((t) => t.input.trim() !== '' || t.output.trim() !== '');
+  }
+  if (Array.isArray(cleanedGrades.rubrics)) {
+    cleanedGrades.rubrics = cleanedGrades.rubrics
+      .map((r) => ({
+        name: String(r?.name ?? '').trim(),
+        score: Math.max(0, Math.round(Number(r?.score) || 0)),
+      }))
+      .filter((r) => r.name !== '');
+    if (cleanedGrades.rubrics.length) {
+      cleanedGrades.rules = cleanedGrades.rubrics.map((r) => `${r.name}：${r.score} 分`);
+      cleanedGrades.total = cleanedGrades.rubrics.reduce((sum, r) => sum + r.score, 0);
+    }
+  }
+  return cleanedGrades;
+}
+
 async function questions_create(req, res) {
   try {
     // check roles here
@@ -63,13 +90,22 @@ async function questions_create(req, res) {
     }
 
     const data = question_schema.parse(req.body);
+    const cleanedTitle = data.title.trim();
+    if (!cleanedTitle) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid request payload',
+        message: '題目標題不可為空',
+      });
+    }
+    const cleanedGrades = normalizeQuestionGrades(data.grades);
     const questionUuid = randomUUID();
 
     await DB.query(DB.STMT.questions.create, [
       questionUuid,
-      data.title,
+      cleanedTitle,
       data.description,
-      JSON.stringify(data.grades)
+      JSON.stringify(cleanedGrades)
     ]);
 
     /*
@@ -190,28 +226,7 @@ async function questions_edit(req, res) {
     }
 
     // clean up empty test rows and keep rubrics/rules in sync
-    const cleanedGrades = { ...data.grades };
-    if (Array.isArray(cleanedGrades.tests)) {
-      cleanedGrades.tests = cleanedGrades.tests
-        .map((t) => ({
-          input: String(t?.input ?? ''),
-          output: String(t?.output ?? ''),
-          hidden: Boolean(t?.hidden),
-        }))
-        .filter((t) => t.input.trim() !== '' || t.output.trim() !== '');
-    }
-    if (Array.isArray(cleanedGrades.rubrics)) {
-      cleanedGrades.rubrics = cleanedGrades.rubrics
-        .map((r) => ({
-          name: String(r?.name ?? '').trim(),
-          score: Math.max(0, Math.round(Number(r?.score) || 0)),
-        }))
-        .filter((r) => r.name !== '');
-      if (cleanedGrades.rubrics.length) {
-        cleanedGrades.rules = cleanedGrades.rubrics.map((r) => `${r.name}：${r.score} 分`);
-        cleanedGrades.total = cleanedGrades.rubrics.reduce((sum, r) => sum + r.score, 0);
-      }
-    }
+    const cleanedGrades = normalizeQuestionGrades(data.grades);
 
     const internalId = existingRows[0].id;
     await DB.query(DB.STMT.questions.update, [

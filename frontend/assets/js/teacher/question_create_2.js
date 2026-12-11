@@ -1,24 +1,310 @@
+// /teacher/questions/create - Create new bank questions with full fields & JSON import
 const $ = id => document.getElementById(id);
-$('create').onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-        const q = {
-            title: $('title').value.trim(),
-            description: $('desc').value,
-            grades: {
-                total: 0,
-                rules: [],
-                chapter: $('chapter').value.trim(),
-                difficulty: $('difficulty').value,
-                keywords: $('keywords').value.trim()
-            }
-        };
-        const { uuid } = await Portal.request('/questions', 'POST', q);
-        Portal.status('建立成功：' + uuid);
-        $('view').href = '/questions?uuid=' + encodeURIComponent(uuid);
-        $('view').hidden = false;
-        $('view').textContent = '檢視題目';
-    } catch (err) {
-        Portal.status(err.message);
+
+let createTests = []; // [{ input, output, hidden }]
+let createRubrics = []; // [{ name, score }]
+let fallbackTotal = 0; // preserved if imported JSON specifies total without rubrics
+
+function setStatus(msg, isError = false) {
+    const el = $('status');
+    el.textContent = msg || '';
+    el.style.color = isError ? '#fca5a5' : '#6ee7b7';
+}
+
+function setImportStatus(msg, isError = false) {
+    const el = $('importStatus');
+    el.textContent = msg || '';
+    el.style.color = isError ? '#fca5a5' : '#6ee7b7';
+}
+
+function computeEffectiveTotal() {
+    if (createRubrics.length) {
+        return createRubrics.reduce((sum, r) => sum + Math.max(0, Math.round(Number(r.score) || 0)), 0);
     }
-};
+    return Math.max(0, Math.round(Number(fallbackTotal) || 0));
+}
+
+function updateRubricTotal() {
+    $('rubricTotalBadge').textContent = `預設總分：${computeEffectiveTotal()} 分`;
+}
+
+function setDifficultyValue(val) {
+    const select = $('difficulty');
+    const clean = String(val ?? '').trim();
+    if (clean && !Array.from(select.options).some(opt => opt.value === clean)) {
+        select.add(new Option(clean, clean));
+    }
+    select.value = clean;
+}
+
+function renderTests() {
+    const list = $('testsList');
+    list.replaceChildren();
+
+    if (!createTests.length) {
+        const p = document.createElement('p');
+        p.className = 'text-sm text-slate-400';
+        p.textContent = '目前尚無測資，點擊右上「＋ 新增測資」即可建立範例或隱藏測資。';
+        list.append(p);
+        return;
+    }
+
+    createTests.forEach((tc, idx) => {
+        const card = document.createElement('div');
+        card.className = 'test-card';
+
+        const head = document.createElement('div');
+        head.className = 'test-card-head';
+
+        const title = document.createElement('strong');
+        title.className = 'text-sm text-indigo-300';
+        title.textContent = `測資 #${idx + 1}`;
+
+        const right = document.createElement('div');
+        right.className = 'flex items-center gap-3';
+
+        const hiddenLabel = document.createElement('label');
+        hiddenLabel.className = 'hidden-toggle';
+        const hiddenCb = document.createElement('input');
+        hiddenCb.type = 'checkbox';
+        hiddenCb.checked = Boolean(tc.hidden);
+        hiddenCb.onchange = () => { tc.hidden = hiddenCb.checked; };
+        const hiddenTxt = document.createElement('span');
+        hiddenTxt.textContent = '設為隱藏測資';
+        hiddenLabel.append(hiddenCb, hiddenTxt);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = '刪除';
+        delBtn.onclick = () => {
+            createTests.splice(idx, 1);
+            renderTests();
+        };
+
+        right.append(hiddenLabel, delBtn);
+        head.append(title, right);
+
+        const grid = document.createElement('div');
+        grid.className = 'io-grid';
+
+        const inWrap = document.createElement('div');
+        const inLbl = document.createElement('label');
+        inLbl.style.marginTop = '0';
+        inLbl.textContent = '測試輸入（stdin）';
+        const inTa = document.createElement('textarea');
+        inTa.rows = 3;
+        inTa.className = 'mono-input';
+        inTa.placeholder = '例如：3 5';
+        inTa.value = tc.input ?? '';
+        inTa.oninput = () => { tc.input = inTa.value; };
+        inWrap.append(inLbl, inTa);
+
+        const outWrap = document.createElement('div');
+        const outLbl = document.createElement('label');
+        outLbl.style.marginTop = '0';
+        outLbl.textContent = '預期輸出（expected output）';
+        const outTa = document.createElement('textarea');
+        outTa.rows = 3;
+        outTa.className = 'mono-input';
+        outTa.placeholder = '例如：8';
+        outTa.value = tc.output ?? '';
+        outTa.oninput = () => { tc.output = outTa.value; };
+        outWrap.append(outLbl, outTa);
+
+        grid.append(inWrap, outWrap);
+        card.append(head, grid);
+        list.append(card);
+    });
+}
+
+function renderRubrics() {
+    updateRubricTotal();
+    const list = $('rubricsList');
+    list.replaceChildren();
+
+    if (!createRubrics.length) {
+        const p = document.createElement('p');
+        p.className = 'text-sm text-slate-400';
+        p.textContent = '尚未設定預設評分規準，點擊右上「＋ 新增規準」加入。';
+        list.append(p);
+        return;
+    }
+
+    createRubrics.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.className = 'rubric-row';
+
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.className = 'rubric-name';
+        nameInput.placeholder = `規準 ${idx + 1}：例如正確處理輸入與輸出格式`;
+        nameInput.value = r.name ?? '';
+        nameInput.oninput = () => { r.name = nameInput.value; };
+
+        const scoreWrap = document.createElement('div');
+        scoreWrap.className = 'rubric-score-wrap';
+        const scoreInput = document.createElement('input');
+        scoreInput.type = 'number';
+        scoreInput.min = '0';
+        scoreInput.step = '1';
+        scoreInput.value = String(r.score ?? 0);
+        scoreInput.oninput = () => {
+            r.score = Math.max(0, Number(scoreInput.value) || 0);
+            updateRubricTotal();
+        };
+        const unit = document.createElement('span');
+        unit.className = 'text-xs text-slate-400';
+        unit.textContent = '分';
+        scoreWrap.append(scoreInput, unit);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = '刪除';
+        delBtn.onclick = () => {
+            createRubrics.splice(idx, 1);
+            if (!createRubrics.length) fallbackTotal = 0;
+            renderRubrics();
+        };
+
+        row.append(nameInput, scoreWrap, delBtn);
+        list.append(row);
+    });
+}
+
+function applyImportedQuestion(data) {
+    const g = data.grades || {};
+
+    $('title').value = data.title ?? '';
+    $('desc').value = data.description ?? '';
+    $('chapter').value = g.chapter ?? '';
+    setDifficultyValue(g.difficulty ?? '');
+    $('keywords').value = g.keywords ?? '';
+    $('sampleInput').value = g.input ?? '';
+    $('sampleOutput').value = g.output ?? '';
+
+    createTests = Array.isArray(g.tests)
+        ? g.tests.map(t => ({
+            input: String(t.input ?? ''),
+            output: String(t.output ?? ''),
+            hidden: Boolean(t.hidden),
+        }))
+        : [];
+
+    createRubrics = QuestionJson.extractRubrics(g);
+    fallbackTotal = createRubrics.length ? 0 : Math.max(0, Math.round(Number(g.total) || 0));
+
+    renderTests();
+    renderRubrics();
+    $('view').classList.add('hidden');
+    setStatus('');
+}
+
+$('importJsonInput').addEventListener('change', async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    try {
+        const rawText = await file.text();
+        const result = QuestionJson.parseAndValidateImport(rawText);
+        if (!result.ok) {
+            setImportStatus(`匯入失敗：${result.error}`, true);
+            return;
+        }
+
+        applyImportedQuestion(result.data);
+        const testCount = createTests.length;
+        const rubricCount = createRubrics.length;
+        const idNote = result.ignoredIdentifiers ? '（已自動忽略原檔 id / uuid）' : '';
+        setImportStatus(
+            `已成功匯入「${result.data.title}」（${testCount} 筆測資、${rubricCount} 條評分規準）${idNote}，請檢視並確認無誤後點擊「建立題目」。`
+        );
+    } catch (err) {
+        setImportStatus(`讀取檔案失敗：${err.message}`, true);
+    } finally {
+        // Clear value so re-selecting the exact same file still triggers change
+        input.value = '';
+    }
+});
+
+$('addTestBtn').addEventListener('click', () => {
+    createTests.push({ input: '', output: '', hidden: false });
+    renderTests();
+});
+
+$('addRubricBtn').addEventListener('click', () => {
+    createRubrics.push({ name: '', score: 0 });
+    renderRubrics();
+});
+
+$('create').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const title = $('title').value.trim();
+    const description = $('desc').value;
+    if (!title) {
+        return setStatus('題目標題不可為空', true);
+    }
+
+    const cleanedTests = createTests
+        .map(t => ({
+            input: String(t.input ?? ''),
+            output: String(t.output ?? ''),
+            hidden: Boolean(t.hidden),
+        }))
+        .filter(t => t.input.trim() !== '' || t.output.trim() !== '');
+
+    const cleanedRubrics = createRubrics
+        .map(r => ({
+            name: String(r.name ?? '').trim(),
+            score: Math.max(0, Math.round(Number(r.score) || 0)),
+        }))
+        .filter(r => r.name !== '');
+
+    const total = cleanedRubrics.length
+        ? cleanedRubrics.reduce((sum, r) => sum + r.score, 0)
+        : Math.max(0, Math.round(Number(fallbackTotal) || 0));
+    const rules = cleanedRubrics.map(r => `${r.name}：${r.score} 分`);
+
+    // Strictly construct new question payload without any id / uuid
+    const payload = {
+        title,
+        description,
+        grades: {
+            total,
+            rules,
+            rubrics: cleanedRubrics,
+            input: $('sampleInput').value,
+            output: $('sampleOutput').value,
+            tests: cleanedTests,
+            chapter: $('chapter').value.trim(),
+            difficulty: $('difficulty').value,
+            keywords: $('keywords').value.trim(),
+        },
+    };
+
+    $('saveBtn').disabled = true;
+    setStatus('正在建立題目...');
+    try {
+        const { uuid } = await Portal.request('/questions', 'POST', payload);
+        createTests = cleanedTests;
+        createRubrics = cleanedRubrics;
+        renderTests();
+        renderRubrics();
+
+        setStatus(`建立成功！新題目 UUID：${uuid}`);
+        $('view').href = '/questions?uuid=' + encodeURIComponent(uuid);
+        $('view').classList.remove('hidden');
+        $('view').textContent = '檢視新題目';
+    } catch (err) {
+        setStatus(`建立失敗：${err.message}`, true);
+    } finally {
+        $('saveBtn').disabled = false;
+    }
+});
+
+// initial empty state render
+renderTests();
+renderRubrics();

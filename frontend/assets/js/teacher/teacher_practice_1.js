@@ -26,10 +26,35 @@ function render() {
         ]) {
             tr.insertCell().textContent = v;
         }
+        const actions = document.createElement('div');
+        actions.style.display = 'flex';
+        actions.style.flexWrap = 'wrap';
+        actions.style.alignItems = 'center';
+        actions.style.gap = '10px';
+
         const a = document.createElement('a');
         a.href = '/questions?uuid=' + encodeURIComponent(q.uuid);
         a.textContent = '檢視';
-        tr.insertCell().append(a);
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.textContent = '下載 JSON';
+        dlBtn.style.padding = '5px 10px';
+        dlBtn.style.margin = '0';
+        dlBtn.style.fontSize = '13px';
+        dlBtn.style.background = '#334155';
+        dlBtn.style.border = '1px solid #475569';
+        dlBtn.onclick = () => {
+            try {
+                const { filename } = QuestionJson.download(q);
+                $('status').textContent = `已下載題目 JSON：${filename}`;
+            } catch (err) {
+                $('status').textContent = `下載失敗：${err.message}`;
+            }
+        };
+
+        actions.append(a, dlBtn);
+        tr.insertCell().append(actions);
     }
 }
 
@@ -42,7 +67,7 @@ $('pick').onchange = () => {
     }
 };
 
-if (ACG.user()?.role !== 'teacher') {
+if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');
 } else {
     Portal.request('/questions')
