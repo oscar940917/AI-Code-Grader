@@ -31,23 +31,87 @@ function getScoreTierClass(score, maxScore = 100) {
     return 'pill-low';
 }
 
+// resolve max score for a formal exam attempt
+function getExamMaxScore(exam, attempt) {
+    const resultMax = attempt?.result?.max;
+    if (resultMax !== null && resultMax !== undefined && resultMax !== '') {
+        const m = Number(resultMax);
+        if (Number.isFinite(m)) return m;
+    }
+    return (exam?.questions || []).reduce((sum, q) => sum + Number(q?.points || 0), 0);
+}
+
+// resolve max score for a question bank grade (fallback 100 when omitted)
+function getQuestionGradeMaxScore(g) {
+    const raw = g?.max_score ?? g?.maxScore ?? g?.question_max_score ?? 100;
+    const m = Number(raw);
+    return Number.isFinite(m) ? m : 0;
+}
+
+// check whether a record has finite numeric score and positive maxScore
+function isValidScoredItem(score, maxScore) {
+    if (score === null || score === undefined || score === '') return false;
+    if (maxScore === null || maxScore === undefined || maxScore === '') return false;
+    const s = Number(score);
+    const m = Number(maxScore);
+    return Number.isFinite(s) && Number.isFinite(m) && m > 0;
+}
+
+// percentage-based pass check: (score / maxScore) * 100 >= 60 with maxScore > 0
+function isPassingScore(score, maxScore) {
+    if (!isValidScoredItem(score, maxScore)) return false;
+    return (Number(score) / Number(maxScore)) * 100 >= 60;
+}
+
+// compute pass rate across confirmed formal exams + valid question bank grades (zero-division safe)
+function calculatePassRateSummary(examCards, qGrades) {
+    const validItems = [];
+
+    for (const entry of (examCards || [])) {
+        const attempt = entry?.attempt;
+        const exam = entry?.exam;
+        // exclude failed / review / grading / queued / draft attempts
+        if (!attempt || attempt.status !== 'confirmed') continue;
+        const maxScore = getExamMaxScore(exam, attempt);
+        if (!isValidScoredItem(attempt.score, maxScore)) continue;
+        validItems.push({ score: Number(attempt.score), maxScore });
+    }
+
+    for (const g of (qGrades || [])) {
+        if (!g) continue;
+        if (g.status && g.status !== 'confirmed') continue;
+        const maxScore = getQuestionGradeMaxScore(g);
+        if (!isValidScoredItem(g.score, maxScore)) continue;
+        validItems.push({ score: Number(g.score), maxScore });
+    }
+
+    if (!validItems.length) {
+        return { totalCount: 0, passedCount: 0, passRate: null };
+    }
+
+    const passedCount = validItems.filter(item => isPassingScore(item.score, item.maxScore)).length;
+    const passRate = Math.round((passedCount / validItems.length) * 100);
+    return { totalCount: validItems.length, passedCount, passRate };
+}
+
 function renderKpis() {
     $('kpiExams').textContent = String(examGradeCards.length);
     $('kpiGrades').textContent = String(questionGrades.length);
 
-    if (!questionGrades.length) {
+    const validQuestionScores = questionGrades
+        .filter(g => g && (!g.status || g.status === 'confirmed') && isValidScoredItem(g.score, getQuestionGradeMaxScore(g)))
+        .map(g => Number(g.score));
+
+    if (!validQuestionScores.length) {
         $('kpiAvg').textContent = '—';
-        $('kpiPassRate').textContent = '—';
-        return;
+    } else {
+        const total = validQuestionScores.reduce((sum, s) => sum + s, 0);
+        const avg = Math.round((total / validQuestionScores.length) * 10) / 10;
+        $('kpiAvg').textContent = `${avg} 分`;
     }
 
-    const total = questionGrades.reduce((sum, g) => sum + Number(g.score || 0), 0);
-    const avg = Math.round((total / questionGrades.length) * 10) / 10;
-    const passed = questionGrades.filter(g => Number(g.score) >= 60).length;
-    const passRate = Math.round((passed / questionGrades.length) * 100);
-
-    $('kpiAvg').textContent = `${avg} 分`;
-    $('kpiPassRate').textContent = `${passRate}%`;
+    const { passRate } = calculatePassRateSummary(examGradeCards, questionGrades);
+    $('kpiPassRate').textContent = passRate === null ? '—' : `${passRate}%`;
 }
 
 function renderExamGrades() {
@@ -65,8 +129,7 @@ function renderExamGrades() {
 
     for (const entry of examGradeCards) {
         const { exam, attempt } = entry;
-        const maxScore = attempt?.result?.max
-            ?? (exam.questions || []).reduce((s, q) => s + Number(q.points || 0), 0);
+        const maxScore = getExamMaxScore(exam, attempt);
         const stInfo = EXAM_STATUS_LABEL[attempt.status] || { text: attempt.status, cls: 'pill-neutral' };
         const isOpen = expandedExams.has(exam.uuid);
 
@@ -256,9 +319,10 @@ function renderQuestionGrades() {
         const right = document.createElement('div');
         right.className = 'flex flex-wrap items-center gap-2';
 
+        const maxScore = getQuestionGradeMaxScore(g);
         const pill = document.createElement('span');
-        pill.className = `score-pill ${getScoreTierClass(g.score, 100)}`;
-        pill.textContent = `${g.score} / 100`;
+        pill.className = `score-pill ${getScoreTierClass(g.score, maxScore)}`;
+        pill.textContent = maxScore > 0 ? `${g.score} / ${maxScore}` : `${g.score}`;
 
         const codeBtn = document.createElement('button');
         codeBtn.type = 'button';

@@ -1,5 +1,5 @@
 // /teacher/questions/edit - Edit existing bank questions (title, description, sample/hidden tests, rubrics)
-if (ACG.user()?.role !== 'teacher') {
+if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');
 }
 
@@ -9,6 +9,7 @@ let allQuestions = [];
 let selectedUuid = new URLSearchParams(location.search).get('uuid') || '';
 let editTests = []; // [{ input, output, hidden }]
 let editRubrics = []; // [{ name, score }]
+let loadedFallbackTotal = 0;
 
 function parseGrades(raw) {
     if (!raw) return {};
@@ -238,6 +239,7 @@ async function loadQuestionDetail(uuid) {
             }))
             : [];
         editRubrics = extractRubrics(g);
+        loadedFallbackTotal = editRubrics.length ? 0 : Math.max(0, Math.round(Number(g.total) || 0));
 
         renderTests();
         renderRubrics();
@@ -258,6 +260,34 @@ $('addTestBtn').addEventListener('click', () => {
 $('addRubricBtn').addEventListener('click', () => {
     editRubrics.push({ name: '', score: 0 });
     renderRubrics();
+});
+
+$('downloadJsonBtn').addEventListener('click', () => {
+    if (!selectedUuid) return;
+    const title = $('title').value.trim();
+    if (!title) {
+        return setStatus('題目標題不可為空，請先填入標題再下載 JSON。', true);
+    }
+    const currentData = {
+        title,
+        description: $('desc').value,
+        grades: {
+            total: editRubrics.length ? undefined : loadedFallbackTotal,
+            chapter: $('chapter').value.trim(),
+            difficulty: $('difficulty').value,
+            keywords: $('keywords').value.trim(),
+            input: $('sampleInput').value,
+            output: $('sampleOutput').value,
+            rubrics: editRubrics,
+            tests: editTests,
+        },
+    };
+    try {
+        const { filename } = QuestionJson.download(currentData);
+        setStatus(`已下載題目 JSON：${filename}`);
+    } catch (err) {
+        setStatus(`下載 JSON 失敗：${err.message}`, true);
+    }
 });
 
 $('editForm').addEventListener('submit', async (e) => {
