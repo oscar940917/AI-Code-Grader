@@ -152,6 +152,11 @@ WHERE id = ?;
 INSERT INTO submissions (uuid, user_id, question_id, exam_attempt_id, language, file_path)
 VALUES (?, ?, ?, ?, ?, ?);
 `,
+    update_practice: `
+UPDATE submissions
+SET language = ?, created_at = CURRENT_TIMESTAMP
+WHERE id = ? AND exam_attempt_id IS NULL;
+`,
     get: `
 SELECT
   s.id,
