@@ -25,6 +25,144 @@ function getScoreTier(score, maxScore) {
     return 'low';
 }
 
+function extractDisplayTestCases(item) {
+    if (Array.isArray(item?.test_cases) && item.test_cases.length) {
+        return item.test_cases.map((tc, idx) => ({
+            index: tc.index ?? (idx + 1),
+            input: String(tc.input ?? ''),
+            expected: String(tc.expected ?? ''),
+            actual: String(tc.actual ?? ''),
+            passed: Boolean(tc.passed),
+            error: tc.error || null,
+            hidden: false,
+        }));
+    }
+    const rawCases = item?.sandbox?.case_outputs;
+    if (Array.isArray(rawCases) && rawCases.length) {
+        return rawCases
+            .filter((tc) => teacher || !tc?.hidden)
+            .map((tc, idx) => ({
+                index: idx + 1,
+                input: String(tc.input ?? ''),
+                expected: String(tc.expected ?? tc.standardOutput ?? ''),
+                actual: String(tc.actual ?? tc.userOutput ?? ''),
+                passed: Boolean(tc.passed),
+                error: tc.error || null,
+                hidden: Boolean(tc.hidden),
+            }));
+    }
+    return [];
+}
+
+function renderTestCasesSection(item) {
+    const cases = extractDisplayTestCases(item);
+    const hiddenSummary = item?.hidden_tests_summary;
+    if (!cases.length && !(hiddenSummary && hiddenSummary.total > 0)) return null;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'report-tests-section';
+
+    const head = document.createElement('div');
+    head.className = 'report-tests-head';
+
+    const title = document.createElement('div');
+    title.className = 'report-tests-title';
+    title.textContent = '測資輸入與輸出比對';
+    head.append(title);
+
+    const pills = document.createElement('div');
+    pills.className = 'report-tests-pills';
+    if (cases.length) {
+        const passedCnt = cases.filter((c) => c.passed).length;
+        const p = document.createElement('span');
+        p.className = `report-test-summary-pill ${passedCnt === cases.length ? 'is-pass' : 'is-fail'}`;
+        p.textContent = `公開測資通過 ${passedCnt} / ${cases.length} 筆`;
+        pills.append(p);
+    }
+    if (!teacher && hiddenSummary && hiddenSummary.total > 0) {
+        const hp = document.createElement('span');
+        hp.className = `report-test-summary-pill ${hiddenSummary.passed === hiddenSummary.total ? 'is-pass' : 'is-fail'}`;
+        hp.textContent = `隱藏測資通過 ${hiddenSummary.passed} / ${hiddenSummary.total} 筆`;
+        pills.append(hp);
+    }
+    head.append(pills);
+    wrap.append(head);
+
+    if (cases.length) {
+        const list = document.createElement('div');
+        list.className = 'report-tests-list';
+
+        cases.forEach((tc) => {
+            const card = document.createElement('div');
+            card.className = `report-test-card ${tc.passed ? 'is-pass' : 'is-fail'}`;
+
+            const cHead = document.createElement('div');
+            cHead.className = 'report-test-card-head';
+
+            const cName = document.createElement('span');
+            cName.className = 'report-test-name';
+            cName.textContent = `測資 #${tc.index}`;
+            cHead.append(cName);
+
+            const badges = document.createElement('div');
+            badges.className = 'report-test-badges';
+            if (teacher && tc.hidden) {
+                const hTag = document.createElement('span');
+                hTag.className = 'report-test-badge is-hidden';
+                hTag.textContent = '隱藏測資';
+                badges.append(hTag);
+            }
+            const statusTag = document.createElement('span');
+            statusTag.className = `report-test-badge ${tc.passed ? 'is-pass' : 'is-fail'}`;
+            statusTag.textContent = tc.passed ? '通過 ✓' : '未通過 ✗';
+            badges.append(statusTag);
+            cHead.append(badges);
+            card.append(cHead);
+
+            const ioGrid = document.createElement('div');
+            ioGrid.className = 'report-test-io-grid';
+
+            const makeIoCol = (label, value, emptyHint) => {
+                const col = document.createElement('div');
+                col.className = 'report-test-io-col';
+                const lbl = document.createElement('div');
+                lbl.className = 'report-test-io-label';
+                lbl.textContent = label;
+                const pre = document.createElement('pre');
+                pre.className = 'report-test-io-pre';
+                if (value === '') {
+                    pre.classList.add('is-empty');
+                    pre.textContent = emptyHint;
+                } else {
+                    pre.textContent = value;
+                }
+                col.append(lbl, pre);
+                return col;
+            };
+
+            ioGrid.append(
+                makeIoCol('輸入 (stdin)', tc.input, '（無輸入）'),
+                makeIoCol('預期輸出 (expected)', tc.expected, '（空字串）'),
+                makeIoCol('實際輸出 (actual)', tc.actual, '（無輸出）')
+            );
+            card.append(ioGrid);
+
+            if (tc.error) {
+                const err = document.createElement('div');
+                err.className = 'report-test-err';
+                err.textContent = `執行錯誤：${tc.error}`;
+                card.append(err);
+            }
+
+            list.append(card);
+        });
+
+        wrap.append(list);
+    }
+
+    return wrap;
+}
+
 function renderStudentCard(record, exam, maxScore) {
     const st = STATUS_META[record.status] || { label: record.status || '未知', badgeCls: 'badge-pending' };
     const isConfirmed = record.status === 'confirmed' && record.score !== null && record.score !== undefined;
@@ -224,6 +362,11 @@ function renderStudentCard(record, exam, maxScore) {
                 });
                 table.append(tbody);
                 qCard.append(table);
+            }
+
+            const testsSection = renderTestCasesSection(item);
+            if (testsSection) {
+                qCard.append(testsSection);
             }
 
             if (item?.feedback && String(item.feedback).trim()) {

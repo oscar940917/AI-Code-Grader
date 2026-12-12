@@ -35,7 +35,7 @@
                 ['/questions', '題目'],
                 ['/student/submissions', '練習／繳交紀錄'],
                 ['', '考試'],
-                ['/student/dashboard#exam', '考試測驗'],
+                ['/student/exam', '考試測驗'],
                 ['', '結果'],
                 ['/student/grades', '我的成績'],
                 ['/exam/statistics', '統計分析']
@@ -134,16 +134,11 @@
             const [urlPath, urlHash] = url.split('#');
             let isActive = false;
             if (urlPath === currentPath) {
-                if (currentPath === '/student/dashboard') {
-                    isActive = urlHash
-                        ? currentHash === urlHash
-                        : currentHash !== 'exam';
-                } else {
-                    isActive = !urlHash || urlHash === currentHash;
-                }
+                isActive = !urlHash || urlHash === currentHash;
             } else if (
                 (url === '/teacher/dashboard#materials' && currentPath === '/teacher/material_upload')
                 || (url === '/teacher/submissions' && currentPath === '/teacher/grading')
+                || (url === '/student/exam' && currentPath.startsWith('/student/exam/'))
             ) {
                 isActive = true;
             }
@@ -197,13 +192,7 @@
 })();
 
 addEventListener('hashchange', () => {
-    if (location.pathname.replace(/\/+$/, '') !== '/student/dashboard') return;
-    const isExamHash = location.hash === '#exam';
-    document.querySelectorAll('[data-acg-side] a').forEach(a => {
-        const href = a.getAttribute('href');
-        a.classList.toggle(
-            'acg-active',
-            isExamHash ? href === '/student/dashboard#exam' : href === '/student/dashboard'
-        );
-    });
+    if (location.pathname.replace(/\/+$/, '') === '/student/dashboard' && location.hash === '#exam') {
+        location.replace('/student/exam');
+    }
 });

@@ -19,12 +19,29 @@
     <aside class="acg-side" data-acg-side></aside>
     <main class="acg-content exam-view">
       <h1>專家複核</h1>
-      <div class="tools">
-        <div>
-          <label for="exams">選擇考試</label>
+      <div class="tools expert-filter-bar">
+        <div class="expert-filter-field">
+          <label for="exams">測驗名稱</label>
           <select id="exams"></select>
         </div>
-        <button type="button" id="refresh">重新整理</button>
+        <div class="expert-filter-field">
+          <label for="statusFilter">作答狀態</label>
+          <select id="statusFilter">
+            <option value="pending">待人工複核與異常（預設）</option>
+            <option value="review">待人工複核 (review)</option>
+            <option value="failed">評分異常 (failed)</option>
+            <option value="confirmed">已確認 (confirmed)</option>
+            <option value="all">全部狀態</option>
+          </select>
+        </div>
+        <div class="expert-filter-field">
+          <label for="studentSearch">搜尋學生</label>
+          <input id="studentSearch" type="search" placeholder="輸入學生姓名或帳號關鍵字..."/>
+        </div>
+        <div class="expert-filter-actions">
+          <button type="button" id="refresh">重新整理</button>
+          <span id="filterCount" class="analytics-count-pill">顯示 0 筆</span>
+        </div>
       </div>
       <div id="stats"></div>
       <div id="rows" class="expert-rows"></div>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta content="width=device-width,initial-scale=1" name="viewport"/>
-  <title>題目檢視與程式提交 | AI Code Grader</title>
+  <title>題目檢視與程式練習 | AI Code Grader</title>
   <link href="/assets/css/common/portal.css" rel="stylesheet"/>
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
   <link href="/assets/css/student/question_1.css" rel="stylesheet"/>
@@ -18,7 +18,7 @@
     <div class="acg-content">
       <main>
         <div class="q-header">
-          <h1>題目檢視與程式提交</h1>
+          <h1>題目檢視與程式練習</h1>
           <button type="button" id="openPickerBtn">選擇其他題目</button>
         </div>
 
@@ -32,19 +32,66 @@
           </div>
         </section>
 
-        <form id="submit">
-          <label for="lang">語言</label>
-          <select id="lang">
-            <option value="c/c++">C/C++</option>
-          </select>
-          <label for="file">上傳程式檔（或直接編輯）</label>
-          <input accept=".cpp,.cc,.c,.h,.txt" id="file" type="file"/>
-          <label for="code">程式碼</label>
-          <textarea class="code" id="code" required="" spellcheck="false"></textarea>
-          <button disabled="" id="send">提交程式碼</button>
-        </form>
+        <form id="submit" class="q-editor-panel">
+          <div class="q-editor-toolbar">
+            <div class="q-toolbar-left">
+              <label for="lang" class="q-inline-label">語言</label>
+              <select id="lang" class="q-lang-select">
+                <option value="c/c++">C/C++</option>
+              </select>
+              <label for="file" class="q-upload-btn" title="從本機匯入 .cpp 程式碼至編輯器">
+                <span>上傳 .cpp 檔案</span>
+                <input accept=".cpp,.cc,.c,.h,.txt" id="file" type="file" hidden/>
+              </label>
+              <button type="button" id="resetCodeBtn" class="q-tool-btn">重設範本</button>
+            </div>
+            <span id="teacherPreviewNote" class="q-teacher-note" hidden>教師試跑模式（僅沙盒測試，不寫入成績紀錄）</span>
+          </div>
 
-        <p id="status" role="status"></p>
+          <div class="q-editor-box">
+            <div id="monacoEditorContainer" class="q-monaco-container" aria-label="C++ 程式碼編輯器"></div>
+            <textarea class="code q-fallback-textarea" id="code" spellcheck="false" hidden></textarea>
+          </div>
+
+          <div class="q-editor-actions">
+            <div class="q-run-actions">
+              <button type="button" id="runDefaultBtn" class="q-btn-run" disabled>▶ 執行測試（預設測資）</button>
+              <button type="button" id="runCustomBtn" class="q-btn-run-alt" disabled>▶ 執行自訂測資</button>
+            </div>
+            <button type="submit" disabled id="send" class="q-btn-submit">正式繳交</button>
+          </div>
+
+          <p id="status" role="status"></p>
+
+          <!-- Sandbox Test Cases Panel: Default Example Tests + Custom Tests -->
+          <section id="sandboxPanel" class="q-sandbox-panel">
+            <div class="q-sandbox-tabs" role="tablist" aria-label="測資模式切換">
+              <button type="button" class="q-sandbox-tab is-active" data-tab="default" role="tab" aria-selected="true">預設範例測資</button>
+              <button type="button" class="q-sandbox-tab" data-tab="custom" role="tab" aria-selected="false">自訂測資</button>
+            </div>
+
+            <div id="tabDefaultTests" class="q-sandbox-pane">
+              <div class="q-pane-head">
+                <span class="q-pane-desc">自動載入本題公開範例測資（不含隱藏測資），點擊上方「執行測試（預設測資）」即可在沙盒編譯試跑。</span>
+                <span id="defaultTestsCount" class="q-pane-count">0 組公開測資</span>
+              </div>
+              <div id="defaultTestsPreview" class="q-default-tests-list"></div>
+            </div>
+
+            <div id="tabCustomTests" class="q-sandbox-pane" hidden>
+              <div class="q-pane-head">
+                <span class="q-pane-desc">可自行填寫測試輸入（stdin）與選填預期輸出（留空則純粹顯示實際 stdout 輸出），單次最多 5 組。</span>
+                <div class="q-custom-head-right">
+                  <span id="customTestsCount" class="q-pane-count">1 / 5 組</span>
+                  <button type="button" id="addCustomTestBtn" class="q-tool-btn">＋ 新增自訂測資</button>
+                </div>
+              </div>
+              <div id="customTestsList" class="q-custom-tests-list"></div>
+            </div>
+
+            <div id="runResultArea" class="q-run-result-area" hidden></div>
+          </section>
+        </form>
       </main>
     </div>
   </div>
@@ -104,6 +151,7 @@
     </div>
   </section>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
   <script src="/assets/js/student/question_1.js"></script>
   <script src="/assets/js/student/question_2.js"></script>
   <script src="/assets/js/student/question_3.js"></script>

@@ -1,7 +1,10 @@
-// /teacher/grades - Exam analytics with structured preserved-model visualization & single-AI publish
+// /teacher/grades - Exam analytics with paginated exam table, horizontal KPI strip, compact distribution & single-AI publish
 const $ = id => document.getElementById(id);
 const esc = ACG.esc;
+const EXAMS_PER_PAGE = 5;
 let exams = [];
+let selectedExamUuid = '';
+let examPage = 1;
 let currentExam = null;
 let attemptRecords = [];
 let seq = 0;
@@ -47,7 +50,105 @@ function pr(a, p) {
 }
 
 function metric(n, v) {
-    return `<div class="metric"><small>${n}</small><strong>${v}</strong></div>`;
+    return `<div class="metric analytics-kpi-item"><small>${n}</small><strong>${v}</strong></div>`;
+}
+
+function getExamTimestamp(exam) {
+    const raw = exam?.created_at || exam?.start || exam?.end || 0;
+    const t = new Date(raw).getTime();
+    return Number.isFinite(t) ? t : 0;
+}
+
+function getFilteredSortedExams() {
+    const q = ($('examSearch')?.value || '').trim().toLowerCase();
+    const sortBy = $('examSort')?.value || 'newest';
+    const filtered = exams.filter((e) => {
+        if (!q) return true;
+        return String(e.title || '').toLowerCase().includes(q);
+    });
+    return filtered.sort((a, b) => {
+        if (sortBy === 'oldest') return getExamTimestamp(a) - getExamTimestamp(b);
+        if (sortBy === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hant');
+        return getExamTimestamp(b) - getExamTimestamp(a);
+    });
+}
+
+function renderExamTable() {
+    const tbody = $('examTableBody');
+    if (!tbody) return;
+    const list = getFilteredSortedExams();
+    const totalPages = Math.max(1, Math.ceil(list.length / EXAMS_PER_PAGE));
+    if (examPage > totalPages) examPage = totalPages;
+    if (examPage < 1) examPage = 1;
+
+    if ($('examListMeta')) {
+        $('examListMeta').textContent = `共 ${list.length} 場測驗`;
+    }
+
+    const startIdx = (examPage - 1) * EXAMS_PER_PAGE;
+    const pageItems = list.slice(startIdx, startIdx + EXAMS_PER_PAGE);
+
+    tbody.replaceChildren();
+    if (!pageItems.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 4;
+        td.className = 'analytics-table-empty';
+        td.textContent = exams.length ? '沒有符合搜尋條件的測驗。' : '尚無已發布測驗。';
+        tr.append(td);
+        tbody.append(tr);
+    } else {
+        for (const e of pageItems) {
+            const isSelected = String(e.uuid) === String(selectedExamUuid);
+            const tr = document.createElement('tr');
+            tr.className = 'analytics-exam-row' + (isSelected ? ' is-selected' : '');
+            tr.onclick = () => selectExam(e.uuid);
+
+            const tdTitle = document.createElement('td');
+            tdTitle.className = 'analytics-exam-name';
+            tdTitle.textContent = e.title || '未命名測驗';
+
+            const qCount = Array.isArray(e.questions) ? e.questions.length : 0;
+            const maxPts = (e.questions || []).reduce((s, q) => s + Number(q?.points || 0), 0);
+            const tdInfo = document.createElement('td');
+            tdInfo.className = 'analytics-exam-info';
+            tdInfo.textContent = `${qCount} 題 / ${maxPts} 分`;
+
+            const tdTime = document.createElement('td');
+            tdTime.className = 'analytics-exam-time';
+            const lineStart = document.createElement('div');
+            lineStart.textContent = `開始：${ACG.formatLocalDateTime(e.start)}`;
+            const lineEnd = document.createElement('div');
+            lineEnd.textContent = `結束：${ACG.formatLocalDateTime(e.end)}`;
+            tdTime.append(lineStart, lineEnd);
+
+            const tdAction = document.createElement('td');
+            tdAction.className = 'analytics-exam-action';
+            const badge = document.createElement('span');
+            badge.className = isSelected ? 'analytics-selected-pill' : 'analytics-select-pill';
+            badge.textContent = isSelected ? '目前檢視中' : '查看分析';
+            tdAction.append(badge);
+
+            tr.append(tdTitle, tdInfo, tdTime, tdAction);
+            tbody.append(tr);
+        }
+    }
+
+    if ($('examPageInfo')) {
+        $('examPageInfo').textContent = `第 ${examPage} / ${totalPages} 頁（每頁 ${EXAMS_PER_PAGE} 筆）`;
+    }
+    if ($('examPrevPage')) $('examPrevPage').disabled = examPage <= 1;
+    if ($('examNextPage')) $('examNextPage').disabled = examPage >= totalPages;
+}
+
+function selectExam(examUuid) {
+    selectedExamUuid = String(examUuid || '');
+    const url = new URL(location.href);
+    if (selectedExamUuid) url.searchParams.set('exam', selectedExamUuid);
+    else url.searchParams.delete('exam');
+    history.replaceState(null, '', url.pathname + url.search);
+    renderExamTable();
+    render();
 }
 
 function getModelTotal(modelData) {
@@ -435,12 +536,15 @@ function buildSingleModelActionBar(exam, record, max, gptTotal, gemTotal) {
             adoptBtn.disabled = isBusy;
             adoptBtn.textContent = publishingUsers.has(record.user_uuid)
                 ? '發布中...'
-                : `採計 ${m.label} 結果並發布（${f(m.score)} 分）`;
+                : `採計 ${m.label} 結果並發布`;
             adoptBtn.onclick = () => {
                 if (input.value === '' || !input.checkValidity()) {
                     return alert(`請輸入 0 ～ ${max} 之間的有效分數`);
                 }
-                const targetScore = survivingModels.length === 1 ? Number(input.value) : m.score;
+                const targetScore = Number(input.value);
+                if (!Number.isFinite(targetScore)) {
+                    return alert(`請輸入 0 ～ ${max} 之間的有效分數`);
+                }
                 if (!confirm(`確定要採計 ${m.label} 的評分結果並以 ${targetScore} 分正式發布給 ${record.username} 查看嗎？`)) {
                     return;
                 }
@@ -500,7 +604,26 @@ function drawCurrentExam() {
     }
 
     if (!reviewOnly) {
-        $('stats').innerHTML = `<section><h2>${esc(e.title)}</h2><p>滿分 ${max} 分 · 自動雙 AI 評分 · 已確認 ${a.length}/${data.length} 筆作答</p><a class="btn" href="/teacher/expert/review?exam=${encodeURIComponent(e.uuid)}">查看待複核 (${pending})</a></section><div class="metrics">${metric('平均分數', f(mean))}${metric('標準差', f(sd))}${metric('最高分', f(a.at(-1)))}${[['頂標 PR88', .88], ['前標 PR75', .75], ['均標 PR50', .5], ['後標 PR25', .25], ['底標 PR12', .12]].map(([n, p]) => metric(n, f(pr(a, p)))).join('')}</div><section><h2>班級成績分布</h2>${Array.from({ length: 5 }, (_, i) => { const l = i * max / 5, h = (i + 1) * max / 5, n = a.filter(v => v >= l && (i === 4 ? v <= h : v < h)).length; return `<div class="spread"><small>${f(l)}–${f(h)} 分</small><span>${n} 人</span></div>${bar(n, a.length)}`; }).join('')}<small>區間不重複計數，最後一組包含滿分。僅統計已確認成績。</small></section><section><h2>評分處理進度</h2>${bar(a.length, data.length)}<p>已確認 ${a.length} · 待複核 ${pending} · 評分失敗 ${failed} · 其他 ${data.length - a.length - pending - failed}</p></section>`;
+        const minScore = a.length ? a[0] : NaN;
+        const maxScoreVal = a.length ? a.at(-1) : NaN;
+        const passRateText = (a.length > 0 && max > 0)
+            ? `${((a.filter(v => (v / max) * 100 >= 60).length / a.length) * 100).toFixed(1)}%`
+            : '—';
+
+        const buckets = Array.from({ length: 5 }, (_, i) => {
+            const l = (i * max) / 5;
+            const h = ((i + 1) * max) / 5;
+            const n = a.filter(v => v >= l && (i === 4 ? v <= h : v < h)).length;
+            return { l, h, n };
+        });
+        const maxBucket = Math.max(1, ...buckets.map(b => b.n));
+
+        const distColsHtml = buckets.map((b) => {
+            const pctH = b.n > 0 ? Math.max(8, Math.round((b.n / maxBucket) * 100)) : 0;
+            return `<div class="analytics-dist-col"><span class="analytics-dist-count">${b.n} 人</span><div class="analytics-dist-bar-wrap"><div class="analytics-dist-bar" style="height:${pctH}%"></div></div><span class="analytics-dist-range">${f(b.l)}–${f(b.h)}</span></div>`;
+        }).join('');
+
+        $('stats').innerHTML = `<section class="analytics-summary-head"><div><h2>${esc(e.title)}</h2><p>滿分 ${max} 分 · 自動雙 AI 評分 · 已確認 ${a.length}/${data.length} 筆作答</p></div><a class="btn" href="/teacher/expert/review?exam=${encodeURIComponent(e.uuid)}">查看待複核 (${pending})</a></section><div class="metrics analytics-kpi-strip">${metric('平均分數', f(mean))}${metric('標準差', f(sd))}${metric('最高分', f(maxScoreVal))}${metric('最低分', f(minScore))}${metric('及格率', passRateText)}${[['頂標 PR88', .88], ['前標 PR75', .75], ['均標 PR50', .5], ['後標 PR25', .25], ['底標 PR12', .12]].map(([n, p]) => metric(n, f(pr(a, p)))).join('')}</div><div class="analytics-charts-row"><section class="analytics-dist-card"><div class="analytics-card-head"><h2>班級成績分布</h2><small>區間不重複計數，最後一組含滿分（僅統計已確認成績）</small></div><div class="analytics-dist-chart">${distColsHtml}</div></section><section class="analytics-progress-card"><h2>評分處理進度</h2>${bar(a.length, data.length)}<p>已確認 ${a.length} · 待複核 ${pending} · 評分失敗 ${failed} · 其他 ${data.length - a.length - pending - failed}</p></section></div>`;
     }
 
     const list = reviewOnly ? data.filter(r => r.status === 'review' || r.status === 'failed') : data;
@@ -575,7 +698,7 @@ function drawCurrentExam() {
 
 async function render() {
     const token = ++seq;
-    currentExam = exams.find(x => String(x.uuid) === $('exams').value) || null;
+    currentExam = exams.find(x => String(x.uuid) === String(selectedExamUuid)) || null;
     attemptRecords = [];
     if (!currentExam) {
         drawCurrentExam();
@@ -619,24 +742,47 @@ async function regradeAllStudents() {
 }
 
 $('refresh').onclick = render;
-$('exams').onchange = render;
 if ($('regradeAll')) {
     $('regradeAll').onclick = regradeAllStudents;
 }
+$('examSearch')?.addEventListener('input', () => {
+    examPage = 1;
+    renderExamTable();
+});
+$('examSort')?.addEventListener('change', () => {
+    examPage = 1;
+    renderExamTable();
+});
+$('examPrevPage')?.addEventListener('click', () => {
+    if (examPage > 1) {
+        examPage -= 1;
+        renderExamTable();
+    }
+});
+$('examNextPage')?.addEventListener('click', () => {
+    const totalPages = Math.max(1, Math.ceil(getFilteredSortedExams().length / EXAMS_PER_PAGE));
+    if (examPage < totalPages) {
+        examPage += 1;
+        renderExamTable();
+    }
+});
 
 if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');
 } else {
     Portal.request('/exams')
         .then(r => {
-            exams = r.data.filter(e => e.status === 'published');
-            for (const e of exams) {
-                $('exams').add(new Option(e.title, e.uuid));
+            exams = (r.data || []).filter(e => e.status === 'published');
+            const sorted = getFilteredSortedExams();
+            const examUuidParam = new URLSearchParams(location.search).get('exam');
+            if (examUuidParam && sorted.some(e => String(e.uuid) === examUuidParam)) {
+                selectedExamUuid = examUuidParam;
+                const idx = sorted.findIndex(e => String(e.uuid) === examUuidParam);
+                examPage = Math.floor(idx / EXAMS_PER_PAGE) + 1;
+            } else if (sorted.length) {
+                selectedExamUuid = sorted[0].uuid;
             }
-            const examUuid = new URLSearchParams(location.search).get('exam');
-            if (exams.some(e => String(e.uuid) === examUuid)) {
-                $('exams').value = examUuid;
-            }
+            renderExamTable();
             render();
         })
         .catch(e => {
