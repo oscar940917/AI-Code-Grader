@@ -409,14 +409,32 @@ function drawCurrentExam() {
     }
 
     const max = (e.questions || []).reduce((s, q) => s + Number(q.points || 0), 0);
-    const list = reviewOnly
-        ? attemptRecords.filter(r => r.status === 'review' || r.status === 'failed' || r.status === 'grading')
-        : attemptRecords;
+    const statusMode = $('statusFilter')?.value || (reviewOnly ? 'pending' : 'all');
+    const studentQuery = ($('studentSearch')?.value || '').trim().toLowerCase();
+
+    const list = attemptRecords.filter((r) => {
+        if (statusMode === 'pending') {
+            if (!(r.status === 'review' || r.status === 'failed' || r.status === 'grading')) return false;
+        } else if (statusMode !== 'all') {
+            if (r.status !== statusMode) return false;
+        }
+        if (studentQuery) {
+            const haystack = [r.username, r.name, r.user_uuid].filter(Boolean).join(' ').toLowerCase();
+            if (!haystack.includes(studentQuery)) return false;
+        }
+        return true;
+    });
+
+    if ($('filterCount')) {
+        $('filterCount').textContent = `顯示 ${list.length} / 共 ${attemptRecords.length} 筆`;
+    }
 
     if (!list.length) {
         const empty = document.createElement('div');
         empty.className = 'expert-empty';
-        empty.textContent = '目前沒有待複核或評分失敗的作答';
+        empty.textContent = attemptRecords.length
+            ? '沒有符合目前篩選條件的作答紀錄。'
+            : '目前沒有待複核或評分失敗的作答';
         $('rows').append(empty);
         return;
     }
@@ -606,12 +624,15 @@ function drawCurrentExam() {
                     adoptBtn.disabled = isBusy;
                     adoptBtn.textContent = publishingUsers.has(r.user_uuid)
                         ? '發布中...'
-                        : `採計 ${m.label} 結果並發布（${fmtNum(m.score)} 分）`;
+                        : `採計 ${m.label} 結果並發布`;
                     adoptBtn.onclick = () => {
                         if (input.value === '' || !input.checkValidity()) {
                             return alert(`請輸入 0 ～ ${max} 之間的有效分數`);
                         }
-                        const targetScore = survivingModels.length === 1 ? Number(input.value) : m.score;
+                        const targetScore = Number(input.value);
+                        if (!Number.isFinite(targetScore)) {
+                            return alert(`請輸入 0 ～ ${max} 之間的有效分數`);
+                        }
                         if (!confirm(`確定要採計 ${m.label} 結果並以 ${targetScore} 分發布給 ${r.username} 查看嗎？`)) {
                             return;
                         }
@@ -637,6 +658,17 @@ function drawCurrentExam() {
             };
             bar.append(b);
             section.append(bar);
+        }
+
+        if (r.status === 'confirmed') {
+            const details = document.createElement('details');
+            details.className = 'expert-visual-details';
+            const sum = document.createElement('summary');
+            sum.textContent = result.adopted_model
+                ? `檢視已確認評分明細（單模型定案：${result.adopted_model === 'gpt' ? 'GPT' : 'Gemini'}）`
+                : '檢視已確認評分明細與程式碼';
+            details.append(sum, buildQuestionsDetail(e, r));
+            section.append(details);
         }
 
         if (r.status === 'grading') {
@@ -670,7 +702,14 @@ async function render() {
 }
 
 $('refresh').onclick = render;
-$('exams').onchange = render;
+$('exams').onchange = () => {
+    const url = new URL(location.href);
+    if ($('exams').value) url.searchParams.set('exam', $('exams').value);
+    history.replaceState(null, '', url.pathname + url.search);
+    render();
+};
+$('statusFilter')?.addEventListener('change', drawCurrentExam);
+$('studentSearch')?.addEventListener('input', drawCurrentExam);
 
 if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');

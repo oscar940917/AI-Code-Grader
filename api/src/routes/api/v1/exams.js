@@ -1025,6 +1025,28 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
       breakdown.flatMap((b) => b.highlight_lines)
     );
 
+    const rawCaseOutputs = Array.isArray(rawItem?.sandbox?.case_outputs)
+      ? rawItem.sandbox.case_outputs
+      : [];
+    // Strictly strip hidden test cases (hidden === true) before sending to student clients
+    const publicTestCases = rawCaseOutputs
+      .filter((c) => !c?.hidden)
+      .map((c, cIdx) => ({
+        index: Number.isInteger(c?.index) ? c.index : cIdx,
+        input: String(c?.input ?? ''),
+        expected: String(c?.expected ?? ''),
+        actual: String(c?.actual ?? ''),
+        passed: Boolean(c?.passed),
+        error: c?.error ?? null,
+      }));
+    const hiddenCases = rawCaseOutputs.filter((c) => Boolean(c?.hidden));
+    const hiddenTestsSummary = hiddenCases.length
+      ? {
+          total: hiddenCases.length,
+          passed: hiddenCases.filter((c) => Boolean(c?.passed)).length,
+        }
+      : null;
+
     items.push({
       question_index: i,
       question_uuid: q?.uuid || null,
@@ -1033,6 +1055,8 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
       score: questionScore,
       feedback,
       breakdown,
+      test_cases: publicTestCases,
+      hidden_tests_summary: hiddenTestsSummary,
       compile_error: compileError,
       error_lines: aggregatedErrorLines,
       highlight_lines: aggregatedHighlightLines,
@@ -1340,7 +1364,7 @@ export function normalizeAiGradingResult(raw, effectiveRules, options = {}) {
 }
 
 // merge auto_test breakdown items and AI breakdown items back into original rule order
-function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult, aiFeedbackOverride = '') {
+export function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult, aiFeedbackOverride = '', sandboxSummary = null) {
   const aiMap = new Map();
   if (aiResult && Array.isArray(aiResult.breakdown)) {
     for (const item of aiResult.breakdown) {
@@ -1350,23 +1374,31 @@ function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult, aiFee
 
   const merged = effectiveRules.map((r, idx) => {
     if (r.type === 'auto_test') {
-      return autoBreakdownMap.get(idx) || {
+      const existing = autoBreakdownMap.get(idx);
+      if (existing) return existing;
+      const maxScore = Math.max(0, Number(r.points ?? r.max_score) || 0);
+      const passedBySandbox = sandboxSummary?.status === 'PASSED';
+      return {
         rule_index: idx,
         type: 'auto_test',
         rule: r.rule,
-        max_score: Math.max(0, Number(r.points) || 0),
-        earned_score: 0,
-        passed: false,
-        reason: '自動測資未通過',
+        max_score: maxScore,
+        earned_score: passedBySandbox ? maxScore : 0,
+        passed: passedBySandbox,
+        reason: passedBySandbox ? '測資比對通過' : '自動測資未通過',
+        error_lines: [],
+        highlight_lines: [],
       };
     }
     return aiMap.get(idx) || {
       rule_index: idx,
       type: 'ai',
       rule: r.rule,
-      max_score: Math.max(0, Number(r.points) || 0),
+      max_score: Math.max(0, Number(r.points ?? r.max_score) || 0),
       earned_score: 0,
       reason: aiFeedbackOverride || '無 AI 評分結果',
+      error_lines: [],
+      highlight_lines: [],
     };
   });
 
@@ -1435,12 +1467,13 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
         actual: r.userOutput ?? '',
         error: r.error ?? null,
       }));
-    const caseOutputs = results.map((r) => ({
+    const caseOutputs = results.map((r, idx) => ({
       index: r.id,
       input: r.input ?? '',
       expected: r.standardOutput ?? '',
       actual: r.userOutput ?? '',
       passed: Boolean(r.passed),
+      hidden: Boolean(testCases[idx]?.hidden),
       error: r.error ?? null,
     }));
 
@@ -1475,10 +1508,10 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
   }
 }
 
-// build auto_test breakdown map (origIndex -> breakdown entry) from sandbox case results
-function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
+// build auto_test breakdown map (origIndex -> breakdown entry) from sandbox case results or persisted case_outputs
+export function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
   const map = new Map();
-  const compileLines = sandboxSummary.status === 'COMPILATION_ERROR'
+  const compileLines = sandboxSummary?.status === 'COMPILATION_ERROR'
     ? sanitizeErrorLines(
         Array.isArray(sandboxSummary.error_lines) && sandboxSummary.error_lines.length
           ? sandboxSummary.error_lines
@@ -1486,11 +1519,15 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
       )
     : [];
 
+  const casesList = Array.isArray(sandboxSummary?.case_results) && sandboxSummary.case_results.length
+    ? sandboxSummary.case_results
+    : (Array.isArray(sandboxSummary?.case_outputs) ? sandboxSummary.case_outputs : []);
+
   for (let idx = 0; idx < autoTestRules.length; idx++) {
     const ruleDef = autoTestRules[idx];
-    const maxScore = Math.max(0, Number(ruleDef.points) || 0);
+    const maxScore = Math.max(0, Number(ruleDef.points ?? ruleDef.max_score) || 0);
 
-    if (sandboxSummary.status === 'COMPILATION_ERROR') {
+    if (sandboxSummary?.status === 'COMPILATION_ERROR') {
       map.set(ruleDef.origIndex, {
         rule_index: ruleDef.origIndex,
         type: 'auto_test',
@@ -1505,7 +1542,7 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
       continue;
     }
 
-    if (sandboxSummary.status === 'UNAVAILABLE') {
+    if (sandboxSummary?.status === 'UNAVAILABLE') {
       map.set(ruleDef.origIndex, {
         rule_index: ruleDef.origIndex,
         type: 'auto_test',
@@ -1520,13 +1557,16 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
       continue;
     }
 
-    const caseRes = sandboxSummary.case_results?.[idx];
-    const passed = Boolean(caseRes?.passed);
+    const caseRes = casesList[idx] ?? null;
+    const passed = caseRes
+      ? Boolean(caseRes.passed)
+      : (sandboxSummary?.status === 'PASSED');
+    const actualOut = caseRes ? (caseRes.userOutput ?? caseRes.actual ?? '') : '';
     let reason = '測資比對通過';
     if (!passed) {
       reason = caseRes?.error
         ? `執行錯誤：${caseRes.error}`
-        : `輸出不符（預期：${JSON.stringify(ruleDef.expected_output)}，實際：${JSON.stringify(caseRes?.userOutput ?? '')}）`;
+        : `輸出不符（預期：${JSON.stringify(ruleDef.expected_output)}，實際：${JSON.stringify(actualOut)}）`;
     }
     map.set(ruleDef.origIndex, {
       rule_index: ruleDef.origIndex,
@@ -1543,15 +1583,43 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
   return map;
 }
 
-// extract previously computed auto_test breakdown entries from an existing item (for surgical partial regrade)
-function extractPrevAutoTestMap(prevItem) {
+// extract previously computed auto_test breakdown entries (independent of whether gpt/gemini succeeded!)
+export function extractPrevAutoTestMap(prevItem, autoTestRules = []) {
   const map = new Map();
-  const sampleBreakdown = prevItem?.gpt?.breakdown || prevItem?.gemini?.breakdown || [];
-  for (const entry of sampleBreakdown) {
+  const candidates = Array.isArray(prevItem?.auto_test_breakdown) && prevItem.auto_test_breakdown.length
+    ? prevItem.auto_test_breakdown
+    : (prevItem?.gpt?.breakdown || prevItem?.gemini?.breakdown || []);
+
+  for (const entry of candidates) {
     if (entry?.type === 'auto_test' && Number.isInteger(entry.rule_index)) {
       map.set(entry.rule_index, entry);
     }
   }
+
+  // If both GPT & Gemini failed previously so neither saved breakdown, reconstruct cleanly from sandbox summary
+  if (autoTestRules.length > 0 && map.size < autoTestRules.length && prevItem?.sandbox) {
+    const reconstructed = buildAutoTestBreakdownMap(autoTestRules, prevItem.sandbox);
+    for (const [k, v] of reconstructed.entries()) {
+      if (!map.has(k)) {
+        map.set(k, v);
+      }
+    }
+  }
+
+  // Re-sync max_score & earned_score against current rule points so 0/0 drift never occurs
+  for (const ruleDef of autoTestRules) {
+    const existing = map.get(ruleDef.origIndex);
+    if (!existing) continue;
+    const maxScore = Math.max(0, Number(ruleDef.points ?? ruleDef.max_score) || 0);
+    const passed = Boolean(existing.passed);
+    map.set(ruleDef.origIndex, {
+      ...existing,
+      rule: ruleDef.rule || existing.rule,
+      max_score: maxScore,
+      earned_score: passed ? maxScore : 0,
+    });
+  }
+
   return map;
 }
 
@@ -1652,34 +1720,42 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
     };
   }
 
-  // run sandbox if auto_test needs execution OR if we don't have a reusable sandbox result yet
+  // run sandbox if auto_test needs execution OR if previous auto_test breakdown cannot be fully reconstructed
   let sandboxSummary;
   let autoBreakdownMap;
   let rerunAutoTest = false;
 
-  if (!forceAll && prevItem?.sandbox && prevHasAutoTest) {
+  const candidatePrevAutoMap = (!forceAll && prevItem?.sandbox && prevHasAutoTest)
+    ? extractPrevAutoTestMap(prevItem, autoTestRules)
+    : new Map();
+  const hasCompletePrevAutoMap = autoTestRules.length === 0 || candidatePrevAutoMap.size === autoTestRules.length;
+
+  if (!forceAll && prevItem?.sandbox && prevHasAutoTest && hasCompletePrevAutoMap) {
     sandboxSummary = prevItem.sandbox;
-    autoBreakdownMap = extractPrevAutoTestMap(prevItem);
+    autoBreakdownMap = candidatePrevAutoMap;
   } else {
     rerunAutoTest = true;
     const casesToRun = autoTestRules.length > 0
-      ? autoTestRules.map((r) => ({ input: r.stdin || '', output: r.expected_output || '' }))
+      ? autoTestRules.map((r) => ({ input: r.stdin || '', output: r.expected_output || '', hidden: false }))
       : null;
     const rawSandbox = await runQuestionSandbox(question, code, casesToRun);
     autoBreakdownMap = buildAutoTestBreakdownMap(autoTestRules, rawSandbox);
-    // strip bulky case_results before saving into DB JSON
+    // strip bulky case_results before saving into DB JSON (keep compact case_outputs)
     const { case_results: _discardCases, ...cleanSandbox } = rawSandbox;
     sandboxSummary = cleanSandbox;
   }
 
+  const savedAutoTestBreakdown = [...autoBreakdownMap.values()];
+
   // pure auto_test question: NEVER call GPT or Gemini to save API calls & cost!
   if (aiRules.length === 0) {
-    const autoOnlyResult = mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, null, '');
+    const autoOnlyResult = mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, null, '', sandboxSummary);
     return {
       gpt: autoOnlyResult,
       gemini: autoOnlyResult,
       errors: {},
       sandbox: sandboxSummary,
+      auto_test_breakdown: savedAutoTestBreakdown,
       partial_cap_applied: false,
       score_cap: null,
       auto_test_done: sandboxSummary.status !== 'UNAVAILABLE',
@@ -1849,7 +1925,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
       });
 
       return autoTestRules.length > 0
-        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized)
+        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized, '', sandboxSummary)
         : normalized;
     } catch (err) {
       if (err?.name === 'AbortError' || controller.signal.aborted) {
@@ -1922,7 +1998,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
       });
 
       return autoTestRules.length > 0
-        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized)
+        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized, '', sandboxSummary)
         : normalized;
     } catch (err) {
       if (err?.errorType) {
@@ -1996,6 +2072,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
     gemini,
     errors,
     sandbox: sandboxSummary,
+    auto_test_breakdown: savedAutoTestBreakdown,
     partial_cap_applied: shouldCapPartial,
     score_cap: scoreCap,
     auto_test_done: sandboxSummary.status !== 'UNAVAILABLE',

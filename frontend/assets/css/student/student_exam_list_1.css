@@ -1,0 +1,433 @@
+body {
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  margin: 0;
+}
+
+.exam-list-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.exam-list-eyebrow {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: #a5b4fc;
+  font-weight: 600;
+}
+
+.exam-list-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.exam-list-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.exam-btn,
+button.exam-btn,
+a.exam-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.exam-btn:hover,
+button.exam-btn:hover,
+a.exam-btn:hover {
+  background: #4338ca;
+  border-color: #6366f1;
+}
+
+.exam-btn.secondary,
+button.exam-btn.secondary,
+a.exam-btn.secondary {
+  background: #1e293b;
+  border-color: #475569;
+  color: #e2e8f0;
+}
+
+.exam-btn.secondary:hover,
+button.exam-btn.secondary:hover,
+a.exam-btn.secondary:hover {
+  background: #334155;
+  border-color: #64748b;
+}
+
+.exam-btn.primary-cta,
+a.exam-btn.primary-cta {
+  background: #4f46e5;
+  border-color: #818cf8;
+  color: #ffffff;
+  padding: 10px 18px;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+}
+
+.exam-btn.primary-cta:hover,
+a.exam-btn.primary-cta:hover {
+  background: #4338ca;
+}
+
+.exam-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.exam-kpi-card {
+  background: #172235;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exam-kpi-card span {
+  font-size: 13px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.exam-kpi-card strong {
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-emerald { color: #34d399; }
+.kpi-amber { color: #fbbf24; }
+.kpi-slate { color: #cbd5e1; }
+.kpi-indigo { color: #a5b4fc; }
+
+.exam-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #172235;
+  border: 1px solid #334155;
+  margin-bottom: 14px;
+}
+
+.exam-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.exam-tab {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+button.exam-tab:hover {
+  border-color: #6366f1;
+  color: #ffffff;
+}
+
+button.exam-tab.is-active {
+  background: #4f46e5;
+  border-color: #818cf8;
+  color: #ffffff;
+}
+
+.exam-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 240px;
+  justify-content: flex-end;
+}
+
+.exam-search-input {
+  width: min(280px, 100%);
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #0f172a;
+  border: 1px solid #475569;
+  color: #f8fafc;
+  font-size: 13.5px;
+}
+
+.exam-count-hint {
+  font-size: 12.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.exam-status-msg {
+  min-height: 20px;
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: #93c5fd;
+}
+
+.exam-cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.exam-card {
+  background: #172235;
+  border: 1px solid #334155;
+  border-radius: 15px;
+  padding: 18px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  transition: border-color 0.15s ease;
+}
+
+.exam-card.phase-active {
+  border-left: 4px solid #10b981;
+}
+
+.exam-card.phase-upcoming {
+  border-left: 4px solid #f59e0b;
+}
+
+.exam-card.phase-ended {
+  border-left: 4px solid #64748b;
+}
+
+.exam-card-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.exam-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.exam-card-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.exam-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.exam-pill.phase-active {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.exam-pill.phase-upcoming {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.exam-pill.phase-ended {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.exam-pill.attempt-confirmed {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.42);
+}
+
+.exam-pill.attempt-pending {
+  background: rgba(168, 85, 247, 0.2);
+  color: #d8b4fe;
+  border: 1px solid rgba(168, 85, 247, 0.42);
+}
+
+.exam-pill.attempt-failed {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+}
+
+.exam-pill.attempt-none {
+  background: rgba(100, 116, 139, 0.18);
+  color: #94a3b8;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+}
+
+.exam-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.exam-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.exam-score-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  font-size: 14px;
+  font-weight: 800;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-empty-box {
+  padding: 36px 20px;
+  border-radius: 14px;
+  background: #172235;
+  border: 1px dashed #475569;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 14.5px;
+}
+
+/* Light theme support */
+[data-acg-theme="light"] body {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+[data-acg-theme="light"] .exam-list-eyebrow {
+  color: #4f46e5;
+}
+
+[data-acg-theme="light"] .exam-kpi-card,
+[data-acg-theme="light"] .exam-toolbar,
+[data-acg-theme="light"] .exam-card,
+[data-acg-theme="light"] .exam-empty-box {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+[data-acg-theme="light"] .exam-card-title {
+  color: #0f172a;
+}
+
+[data-acg-theme="light"] .exam-card-meta,
+[data-acg-theme="light"] .exam-kpi-card span,
+[data-acg-theme="light"] .exam-count-hint {
+  color: #475569;
+}
+
+[data-acg-theme="light"] .exam-search-input,
+[data-acg-theme="light"] button.exam-tab,
+[data-acg-theme="light"] .exam-score-chip {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+[data-acg-theme="light"] button.exam-tab.is-active {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
+}
+
+[data-acg-theme="light"] .exam-btn.secondary,
+[data-acg-theme="light"] button.exam-btn.secondary,
+[data-acg-theme="light"] a.exam-btn.secondary {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+
+[data-acg-theme="light"] .exam-btn.secondary:hover,
+[data-acg-theme="light"] button.exam-btn.secondary:hover,
+[data-acg-theme="light"] a.exam-btn.secondary:hover {
+  background: #e2e8f0;
+}
+
+[data-acg-theme="light"] .kpi-emerald { color: #059669; }
+[data-acg-theme="light"] .kpi-amber { color: #d97706; }
+[data-acg-theme="light"] .kpi-slate { color: #475569; }
+[data-acg-theme="light"] .kpi-indigo { color: #4f46e5; }
+
+[data-acg-theme="light"] .exam-pill.phase-active {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #10b981;
+}
+[data-acg-theme="light"] .exam-pill.phase-upcoming {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #f59e0b;
+}
+[data-acg-theme="light"] .exam-pill.phase-ended {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+[data-acg-theme="light"] .exam-pill.attempt-confirmed {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #60a5fa;
+}
+[data-acg-theme="light"] .exam-pill.attempt-pending {
+  background: #faf5ff;
+  color: #7e22ce;
+  border-color: #c084fc;
+}
+[data-acg-theme="light"] .exam-pill.attempt-failed {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #ef4444;
+}
