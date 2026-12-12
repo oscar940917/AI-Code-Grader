@@ -179,25 +179,26 @@
 
     function clearViewerHighlights(viewer) {
         if (!viewer || typeof viewer.querySelectorAll !== 'function') return;
-        viewer.querySelectorAll('.acg-code-line.is-error-line').forEach(el => {
-            el.classList.remove('is-error-line');
+        viewer.querySelectorAll('.acg-code-line.is-error-line, .acg-code-line.is-positive-line').forEach(el => {
+            el.classList.remove('is-error-line', 'is-positive-line');
         });
     }
 
     function highlightViewerLines(viewer, lines, options = {}) {
-        const { scroll = true } = options;
+        const { scroll = true, mode = 'error' } = options;
         if (!viewer || typeof viewer.querySelectorAll !== 'function') return [];
         clearViewerHighlights(viewer);
 
         const clean = sanitizeLineNumbers(lines);
         if (!clean.length) return [];
 
+        const lineClass = mode === 'positive' ? 'is-positive-line' : 'is-error-line';
         const matched = [];
         let firstEl = null;
         for (const lineNum of clean) {
             const row = viewer.querySelector(`.acg-code-line[data-line="${lineNum}"]`);
             if (row) {
-                row.classList.add('is-error-line');
+                row.classList.add(lineClass);
                 matched.push(lineNum);
                 if (!firstEl) firstEl = row;
             }
@@ -217,6 +218,30 @@
         }
 
         return matched;
+    }
+
+    // Resolve rule line highlight with strict priority:
+    // 1. error_lines (error mode) -> 2. compile error fallback on deducted rule (error mode) -> 3. highlight_lines / matched_lines (positive mode)
+    function resolveRuleHighlight(ruleItem, fallbackCompileLines = []) {
+        if (!ruleItem || typeof ruleItem !== 'object') {
+            return { lines: [], mode: 'error' };
+        }
+        const errLines = sanitizeLineNumbers(ruleItem.error_lines);
+        if (errLines.length) {
+            return { lines: errLines, mode: 'error' };
+        }
+        const earned = Number(ruleItem.earned_score);
+        const max = Number(ruleItem.max_score);
+        const hasDeduction = Number.isFinite(earned) && Number.isFinite(max) && max > 0 && earned < max;
+        const fallbackErr = hasDeduction ? sanitizeLineNumbers(fallbackCompileLines) : [];
+        if (fallbackErr.length) {
+            return { lines: fallbackErr, mode: 'error' };
+        }
+        const posLines = sanitizeLineNumbers(ruleItem.highlight_lines ?? ruleItem.matched_lines);
+        if (posLines.length) {
+            return { lines: posLines, mode: 'positive' };
+        }
+        return { lines: [], mode: 'error' };
     }
 
     async function copyToClipboard(text) {
@@ -334,61 +359,84 @@
         return viewer;
     }
 
-    // Bind clickable rule rows & error boxes to a viewer instance with toggle & auto-highlight-first support
+    // Bind clickable rule rows & error boxes to a viewer instance with error/positive dual-mode highlight
     function createLineBinder(viewer, options = {}) {
-        const { onBeforeHighlight } = options;
-        let activeEl = null;
-        let firstEntry = null;
+        const { onBeforeHighlight, onSelectionChange } = options;
+        let activeEntry = null;
+        let firstErrorEntry = null;
+        let firstAnyEntry = null;
+        const entriesByKey = new Map();
+
+        function clearActiveClasses(entry) {
+            if (!entry) return;
+            entry.el.classList.remove('is-line-selected', 'is-line-selected-positive');
+            entry.el.setAttribute('aria-pressed', 'false');
+        }
 
         function deactivate() {
-            if (activeEl) {
-                activeEl.classList.remove('is-line-selected');
-                activeEl.setAttribute('aria-pressed', 'false');
-                activeEl = null;
-            }
+            clearActiveClasses(activeEntry);
+            activeEntry = null;
             if (viewer && typeof viewer.clearHighlights === 'function') {
                 viewer.clearHighlights();
             }
+            if (typeof onSelectionChange === 'function') {
+                onSelectionChange(null);
+            }
         }
 
-        function activate(el, lines, { scroll = true, triggerBefore = true } = {}) {
-            if (activeEl && activeEl !== el) {
-                activeEl.classList.remove('is-line-selected');
-                activeEl.setAttribute('aria-pressed', 'false');
+        function activate(entry, { scroll = true, triggerBefore = true } = {}) {
+            if (!entry) return;
+            if (activeEntry && activeEntry !== entry) {
+                clearActiveClasses(activeEntry);
             }
-            activeEl = el;
-            el.classList.add('is-line-selected');
-            el.setAttribute('aria-pressed', 'true');
+            activeEntry = entry;
+            entry.el.classList.add(entry.mode === 'positive' ? 'is-line-selected-positive' : 'is-line-selected');
+            entry.el.setAttribute('aria-pressed', 'true');
             if (triggerBefore && typeof onBeforeHighlight === 'function') {
                 onBeforeHighlight();
             }
             if (viewer && typeof viewer.highlightLines === 'function') {
-                viewer.highlightLines(lines, { scroll });
+                viewer.highlightLines(entry.lines, { scroll, mode: entry.mode });
+            }
+            if (typeof onSelectionChange === 'function') {
+                onSelectionChange(entry.key ?? null);
             }
         }
 
-        function bind(el, rawLines, { badgeTarget = null } = {}) {
+        function bind(el, rawLines, { mode = 'error', badgeTarget = null, key = null } = {}) {
             const lines = sanitizeLineNumbers(rawLines);
             if (!el || !lines.length) return false;
 
+            const normalizedMode = mode === 'positive' ? 'positive' : 'error';
             el.classList.add('acg-line-clickable');
+            if (normalizedMode === 'positive') {
+                el.classList.add('is-positive-rule');
+            }
             el.tabIndex = 0;
             el.setAttribute('aria-pressed', 'false');
+
             const badgeText = formatLineBadge(lines);
-            el.title = `點擊定位程式碼${badgeText}（再次點擊取消高亮）`;
+            el.title = normalizedMode === 'positive'
+                ? `點擊定位對應程式碼${badgeText}（再次點擊取消高亮）`
+                : `點擊定位問題程式碼${badgeText}（再次點擊取消高亮）`;
 
             if (badgeTarget) {
                 const badge = document.createElement('span');
-                badge.className = 'acg-line-badge';
+                badge.className = 'acg-line-badge' + (normalizedMode === 'positive' ? ' is-positive' : '');
                 badge.textContent = badgeText;
                 badgeTarget.append(badge);
             }
 
+            const entry = { el, lines, mode: normalizedMode, key };
+            if (key !== null && key !== undefined) {
+                entriesByKey.set(key, entry);
+            }
+
             const toggle = () => {
-                if (activeEl === el) {
+                if (activeEntry === entry) {
                     deactivate();
                 } else {
-                    activate(el, lines, { scroll: true, triggerBefore: true });
+                    activate(entry, { scroll: true, triggerBefore: true });
                 }
             };
 
@@ -400,23 +448,33 @@
                 }
             });
 
-            if (!firstEntry) {
-                firstEntry = { el, lines };
-            }
+            if (!firstAnyEntry) firstAnyEntry = entry;
+            if (normalizedMode === 'error' && !firstErrorEntry) firstErrorEntry = entry;
             return true;
         }
 
-        function selectFirst({ scroll = false, triggerBefore = false } = {}) {
-            if (!firstEntry || activeEl) return false;
-            activate(firstEntry.el, firstEntry.lines, { scroll, triggerBefore });
+        function selectFirst({ scroll = false, triggerBefore = false, includePositiveFallback = false } = {}) {
+            if (activeEntry) return false;
+            const target = firstErrorEntry || (includePositiveFallback ? firstAnyEntry : null);
+            if (!target) return false;
+            activate(target, { scroll, triggerBefore });
+            return true;
+        }
+
+        function selectByKey(key, { scroll = false, triggerBefore = false } = {}) {
+            const entry = entriesByKey.get(key);
+            if (!entry) return false;
+            activate(entry, { scroll, triggerBefore });
             return true;
         }
 
         return {
             bind,
             selectFirst,
+            selectByKey,
             clear: deactivate,
-            hasItems: () => Boolean(firstEntry),
+            hasItems: () => Boolean(firstAnyEntry),
+            hasErrorItems: () => Boolean(firstErrorEntry),
         };
     }
 
@@ -427,6 +485,7 @@
         sanitizeLineNumbers,
         extractCompileErrorLines,
         formatLineBadge,
+        resolveRuleHighlight,
         highlightErrorLines: highlightViewerLines,
         clearHighlights: clearViewerHighlights,
         createLineBinder,

@@ -140,12 +140,9 @@ function buildModelComparisonCard(
                 tdRule.append(diffTag);
             }
 
-            const rowLines = ACGCode.sanitizeLineNumbers(rowItem.error_lines);
-            const effectiveLines = rowLines.length
-                ? rowLines
-                : (myScore < Number(rowItem.max_score ?? 0) ? fallbackCompileLines : []);
-            if (lineBinder && effectiveLines.length) {
-                lineBinder.bind(tr, effectiveLines, { badgeTarget: tdRule });
+            const { lines: resolvedLines, mode: resolvedMode } = ACGCode.resolveRuleHighlight(rowItem, fallbackCompileLines);
+            if (lineBinder && resolvedLines.length) {
+                lineBinder.bind(tr, resolvedLines, { mode: resolvedMode, badgeTarget: tdRule });
             }
 
             const tdScore = document.createElement('td');

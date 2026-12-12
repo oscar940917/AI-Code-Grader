@@ -159,12 +159,9 @@ function buildModelCard(modelName, modelData, errorMessage, questionPoints, line
             const tdReason = document.createElement('td');
             tdReason.textContent = item.reason || '—';
 
-            const rowLines = ACGCode.sanitizeLineNumbers(item.error_lines);
-            const effectiveLines = rowLines.length
-                ? rowLines
-                : (Number(item.earned_score) < Number(item.max_score) ? fallbackCompileLines : []);
-            if (lineBinder && effectiveLines.length) {
-                lineBinder.bind(tr, effectiveLines, { badgeTarget: tdRule });
+            const { lines: resolvedLines, mode: resolvedMode } = ACGCode.resolveRuleHighlight(item, fallbackCompileLines);
+            if (lineBinder && resolvedLines.length) {
+                lineBinder.bind(tr, resolvedLines, { mode: resolvedMode, badgeTarget: tdRule });
             }
 
             tr.append(tdRule, tdScore, tdReason);

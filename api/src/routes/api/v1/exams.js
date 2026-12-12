@@ -912,9 +912,14 @@ function buildStudentBreakdown(rawItem) {
       earnedScore = s2;
     }
 
-    const mergedLines = sanitizeErrorLines([
+    const mergedErrorLines = sanitizeErrorLines([
       ...(Array.isArray(g1?.error_lines) ? g1.error_lines : []),
       ...(Array.isArray(g2?.error_lines) ? g2.error_lines : []),
+    ]);
+
+    const mergedHighlightLines = sanitizeErrorLines([
+      ...(Array.isArray(g1?.highlight_lines) ? g1.highlight_lines : (Array.isArray(g1?.matched_lines) ? g1.matched_lines : [])),
+      ...(Array.isArray(g2?.highlight_lines) ? g2.highlight_lines : (Array.isArray(g2?.matched_lines) ? g2.matched_lines : [])),
     ]);
 
     const reason = String(g1?.reason || g2?.reason || '').trim();
@@ -925,7 +930,8 @@ function buildStudentBreakdown(rawItem) {
       max_score: Math.max(0, Number(primary.max_score) || 0),
       earned_score: earnedScore,
       reason,
-      error_lines: mergedLines,
+      error_lines: mergedErrorLines,
+      highlight_lines: mergedHighlightLines,
     });
   }
   return result;
@@ -978,6 +984,9 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
       ...compileErrorLines,
       ...breakdown.flatMap((b) => b.error_lines),
     ]);
+    const aggregatedHighlightLines = sanitizeErrorLines(
+      breakdown.flatMap((b) => b.highlight_lines)
+    );
 
     items.push({
       question_index: i,
@@ -989,6 +998,7 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
       breakdown,
       compile_error: compileError,
       error_lines: aggregatedErrorLines,
+      highlight_lines: aggregatedHighlightLines,
     });
   }
 
@@ -1116,6 +1126,7 @@ function buildZeroResult(effectiveRules, feedback, errorLines = []) {
     earned_score: 0,
     reason: feedback,
     error_lines: cleanedLines,
+    highlight_lines: [],
   }));
   return {
     breakdown,
@@ -1163,6 +1174,10 @@ export function normalizeAiGradingResult(raw, effectiveRules, options = {}) {
     if (!errorLines.length && clampedEarned < maxScore && fallbackErrorLines.length) {
       errorLines = fallbackErrorLines;
     }
+    const highlightLines = sanitizeErrorLines(
+      entry?.highlight_lines ?? entry?.matched_lines,
+      maxLineCount
+    );
 
     breakdown.push({
       rule_index: ruleDef.origIndex !== undefined ? ruleDef.origIndex : i,
@@ -1172,6 +1187,7 @@ export function normalizeAiGradingResult(raw, effectiveRules, options = {}) {
       earned_score: clampedEarned,
       reason,
       error_lines: errorLines,
+      highlight_lines: highlightLines,
     });
   }
 
@@ -1343,6 +1359,7 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
         passed: false,
         reason: `編譯失敗：${sandboxSummary.stderr || 'Compile failed'}`,
         error_lines: compileLines,
+        highlight_lines: [],
       });
       continue;
     }
@@ -1357,6 +1374,7 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
         passed: false,
         reason: `沙盒未啟動，無法執行自動測資（${sandboxSummary.note || 'Docker unavailable'}）`,
         error_lines: [],
+        highlight_lines: [],
       });
       continue;
     }
@@ -1378,6 +1396,7 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
       passed,
       reason,
       error_lines: [],
+      highlight_lines: [],
     });
   }
   return map;
