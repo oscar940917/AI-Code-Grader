@@ -1,5 +1,5 @@
 // /teacher/ai/review - Standalone AI grading review & manual/batch regrade page (admin only)
-if (ACG.user()?.role !== 'teacher') {
+if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');
 }
 
@@ -94,7 +94,7 @@ function renderKpis() {
     $('refreshBtn').disabled = batchRunning || !selectedExamUuid;
 }
 
-function buildModelCard(modelName, modelData, errorMessage, questionPoints) {
+function buildModelCard(modelName, modelData, errorMessage, questionPoints, lineBinder = null, fallbackCompileLines = []) {
     const card = document.createElement('div');
     card.className = 'model-card' + (errorMessage ? ' has-error' : '');
 
@@ -158,6 +158,14 @@ function buildModelCard(modelName, modelData, errorMessage, questionPoints) {
 
             const tdReason = document.createElement('td');
             tdReason.textContent = item.reason || '—';
+
+            const rowLines = ACGCode.sanitizeLineNumbers(item.error_lines);
+            const effectiveLines = rowLines.length
+                ? rowLines
+                : (Number(item.earned_score) < Number(item.max_score) ? fallbackCompileLines : []);
+            if (lineBinder && effectiveLines.length) {
+                lineBinder.bind(tr, effectiveLines, { badgeTarget: tdRule });
+            }
 
             tr.append(tdRule, tdScore, tdReason);
             tbody.append(tr);
@@ -234,19 +242,41 @@ function buildAttemptDetail(attempt) {
         }
         block.append(qHead);
 
-        // full student submitted code
+        // full student submitted code with shared ACGCode syntax highlighting & error-line binding
         const codeText = attempt.answers?.[i] ?? '';
-        const pre = document.createElement('pre');
-        pre.className = 'code-box';
-        pre.textContent = codeText.trim() ? codeText : '（學生未作答）';
-        block.append(pre);
+        const viewer = ACGCode.createViewer(codeText, {
+            language: 'C/C++',
+            emptyText: '（學生未作答）',
+            maxHeight: '320px',
+        });
+        viewer.style.marginBottom = '12px';
+        block.append(viewer);
+
+        const lineBinder = ACGCode.createLineBinder(viewer);
+        const compileLines = item?.sandbox?.status === 'COMPILATION_ERROR'
+            ? ACGCode.sanitizeLineNumbers(
+                Array.isArray(item.sandbox.error_lines) && item.sandbox.error_lines.length
+                    ? item.sandbox.error_lines
+                    : ACGCode.extractCompileErrorLines(item.sandbox.stderr)
+            )
+            : [];
 
         // compiler stderr if compilation failed
         if (item?.sandbox?.status === 'COMPILATION_ERROR' && item.sandbox.stderr) {
             const stderrBox = document.createElement('div');
             stderrBox.className = 'error-alert';
             stderrBox.style.marginBottom = '12px';
-            stderrBox.textContent = `編譯器錯誤輸出 (stderr)：\n${item.sandbox.stderr}`;
+            const stderrHead = document.createElement('div');
+            stderrHead.style.marginBottom = '4px';
+            const stderrTitle = document.createElement('strong');
+            stderrTitle.textContent = '編譯器錯誤輸出 (stderr)：';
+            stderrHead.append(stderrTitle);
+            const stderrBody = document.createElement('div');
+            stderrBody.textContent = item.sandbox.stderr;
+            stderrBox.append(stderrHead, stderrBody);
+            if (compileLines.length) {
+                lineBinder.bind(stderrBox, compileLines, { badgeTarget: stderrHead });
+            }
             block.append(stderrBox);
         }
 
@@ -262,10 +292,12 @@ function buildAttemptDetail(attempt) {
             const modelsGrid = document.createElement('div');
             modelsGrid.className = 'models-grid';
             modelsGrid.append(
-                buildModelCard('GPT 評斷', item.gpt, item.errors?.gpt, qPoints),
-                buildModelCard('Gemini 評斷', item.gemini, item.errors?.gemini, qPoints)
+                buildModelCard('GPT 評斷', item.gpt, item.errors?.gpt, qPoints, lineBinder, compileLines),
+                buildModelCard('Gemini 評斷', item.gemini, item.errors?.gemini, qPoints, lineBinder, compileLines)
             );
             block.append(modelsGrid);
+            // Automatically highlight the first error item when expanded
+            lineBinder.selectFirst({ scroll: false });
         } else {
             const pending = document.createElement('p');
             pending.className = 'text-xs text-slate-400';

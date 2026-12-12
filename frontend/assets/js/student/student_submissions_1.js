@@ -89,10 +89,11 @@ function renderList() {
         card.append(head);
 
         if (isOpen) {
-            const pre = document.createElement('pre');
-            pre.className = 'code-viewer';
-            pre.textContent = s.code && s.code.trim() ? s.code : '（無程式碼內容）';
-            card.append(pre);
+            card.append(ACGCode.createViewer(s.code || '', {
+                language: s.language || 'C/C++',
+                emptyText: '（無程式碼內容）',
+                maxHeight: '360px',
+            }));
         }
 
         container.append(card);

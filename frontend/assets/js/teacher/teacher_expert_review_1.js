@@ -55,7 +55,16 @@ function findPeerRule(peerModel, ruleItem, fallbackIndex) {
     return peerModel.breakdown[fallbackIndex] || null;
 }
 
-function buildModelComparisonCard(modelName, modelData, peerModelData, errorMessage, questionPoints, questionHasDiff) {
+function buildModelComparisonCard(
+    modelName,
+    modelData,
+    peerModelData,
+    errorMessage,
+    questionPoints,
+    questionHasDiff,
+    lineBinder = null,
+    fallbackCompileLines = []
+) {
     const card = document.createElement('div');
     card.className = 'expert-model-card'
         + (errorMessage ? ' has-error' : '')
@@ -129,6 +138,14 @@ function buildModelComparisonCard(modelName, modelData, peerModelData, errorMess
                 diffTag.className = 'expert-diff-tag';
                 diffTag.textContent = `差 ${fmtNum(delta)} 分`;
                 tdRule.append(diffTag);
+            }
+
+            const rowLines = ACGCode.sanitizeLineNumbers(rowItem.error_lines);
+            const effectiveLines = rowLines.length
+                ? rowLines
+                : (myScore < Number(rowItem.max_score ?? 0) ? fallbackCompileLines : []);
+            if (lineBinder && effectiveLines.length) {
+                lineBinder.bind(tr, effectiveLines, { badgeTarget: tdRule });
             }
 
             const tdScore = document.createElement('td');
@@ -218,16 +235,36 @@ function buildQuestionsDetail(exam, record) {
 
         // Syntax-highlighted read-only code viewer aligned with /student/exam Monaco theme
         const codeText = record.answers?.[i] ?? '';
-        block.append(ACGCode.createViewer(codeText, {
+        const viewer = ACGCode.createViewer(codeText, {
             language: 'C/C++',
             emptyText: '（學生本題未作答）',
             maxHeight: '320px',
-        }));
+        });
+        block.append(viewer);
+
+        const lineBinder = ACGCode.createLineBinder(viewer);
+        const compileLines = item?.sandbox?.status === 'COMPILATION_ERROR'
+            ? ACGCode.sanitizeLineNumbers(
+                Array.isArray(item.sandbox.error_lines) && item.sandbox.error_lines.length
+                    ? item.sandbox.error_lines
+                    : ACGCode.extractCompileErrorLines(item.sandbox.stderr)
+            )
+            : [];
 
         if (item?.sandbox?.status === 'COMPILATION_ERROR' && item.sandbox.stderr) {
             const stderrBox = document.createElement('div');
             stderrBox.className = 'expert-error-alert';
-            stderrBox.textContent = `編譯器錯誤輸出 (stderr)：\n${item.sandbox.stderr}`;
+            const stderrHead = document.createElement('div');
+            stderrHead.style.marginBottom = '4px';
+            const stderrTitle = document.createElement('strong');
+            stderrTitle.textContent = '編譯器錯誤輸出 (stderr)：';
+            stderrHead.append(stderrTitle);
+            const stderrBody = document.createElement('div');
+            stderrBody.textContent = item.sandbox.stderr;
+            stderrBox.append(stderrHead, stderrBody);
+            if (compileLines.length) {
+                lineBinder.bind(stderrBox, compileLines, { badgeTarget: stderrHead });
+            }
             block.append(stderrBox);
         }
 
@@ -242,11 +279,14 @@ function buildQuestionsDetail(exam, record) {
             const modelsGrid = document.createElement('div');
             modelsGrid.className = 'expert-models-grid';
             modelsGrid.append(
-                buildModelComparisonCard('GPT 評斷', item.gpt, item.gemini, item.errors?.gpt, qPoints, hasTotalDiff),
-                buildModelComparisonCard('Gemini 評斷', item.gemini, item.gpt, item.errors?.gemini, qPoints, hasTotalDiff)
+                buildModelComparisonCard('GPT 評斷', item.gpt, item.gemini, item.errors?.gpt, qPoints, hasTotalDiff, lineBinder, compileLines),
+                buildModelComparisonCard('Gemini 評斷', item.gemini, item.gpt, item.errors?.gemini, qPoints, hasTotalDiff, lineBinder, compileLines)
             );
             block.append(modelsGrid);
         }
+
+        // Automatically highlight the first error item's lines when the code block renders
+        lineBinder.selectFirst({ scroll: false });
 
         wrapper.append(block);
     }

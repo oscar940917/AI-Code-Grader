@@ -140,17 +140,28 @@ function renderExamGrades() {
         head.className = 'grade-head';
 
         const left = document.createElement('div');
+        left.className = 'grade-info-row';
+
         const title = document.createElement('div');
         title.className = 'grade-title';
         title.textContent = exam.title;
 
-        const meta = document.createElement('div');
-        meta.className = 'grade-meta';
-        meta.textContent = `考試時間：${ACG.formatLocalDateTime(exam.start)} ～ ${ACG.formatLocalDateTime(exam.end)} · 更新：${ACG.formatLocalDateTime(attempt.updated_at)}`;
-        left.append(title, meta);
+        const times = document.createElement('div');
+        times.className = 'grade-times';
+        for (const lineText of [
+            `開始：${ACG.formatLocalDateTime(exam.start)}`,
+            `結束：${ACG.formatLocalDateTime(exam.end)}`,
+            `更新：${ACG.formatLocalDateTime(attempt.updated_at)}`,
+        ]) {
+            const line = document.createElement('div');
+            line.className = 'grade-time-line';
+            line.textContent = lineText;
+            times.append(line);
+        }
+        left.append(title, times);
 
         const right = document.createElement('div');
-        right.className = 'flex flex-wrap items-center gap-2';
+        right.className = 'grade-actions flex flex-wrap items-center gap-2';
 
         const statusPill = document.createElement('span');
         if (attempt.status === 'failed') {
@@ -308,17 +319,25 @@ function renderQuestionGrades() {
         head.className = 'grade-head';
 
         const left = document.createElement('div');
+        left.className = 'grade-info-row';
+
         const title = document.createElement('div');
         title.className = 'grade-title';
         title.textContent = g.question_title || `題目 (${g.question_uuid.slice(0, 8)})`;
 
-        const meta = document.createElement('div');
-        meta.className = 'grade-meta';
-        meta.textContent = `登錄／更新時間：${ACG.formatLocalDateTime(g.updated_at || g.created_at)}`;
-        left.append(title, meta);
+        const times = document.createElement('div');
+        times.className = 'grade-times';
+        const createdLine = document.createElement('div');
+        createdLine.className = 'grade-time-line';
+        createdLine.textContent = `登錄：${ACG.formatLocalDateTime(g.created_at)}`;
+        const updatedLine = document.createElement('div');
+        updatedLine.className = 'grade-time-line';
+        updatedLine.textContent = `更新：${ACG.formatLocalDateTime(g.updated_at || g.created_at)}`;
+        times.append(createdLine, updatedLine);
+        left.append(title, times);
 
         const right = document.createElement('div');
-        right.className = 'flex flex-wrap items-center gap-2';
+        right.className = 'grade-actions flex flex-wrap items-center gap-2';
 
         const maxScore = getQuestionGradeMaxScore(g);
         const pill = document.createElement('span');
