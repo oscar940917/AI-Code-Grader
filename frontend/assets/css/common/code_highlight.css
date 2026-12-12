@@ -101,7 +101,28 @@ button.acg-code-copy.is-copied {
     background: rgba(239, 68, 68, 0.12);
 }
 
-/* Shared clickable error-line badge & interactive rule affordance */
+/* Soft emerald positive highlight (strictly non-red / non-danger) */
+.acg-code-line.is-positive-line {
+    background: rgba(16, 185, 129, 0.18);
+    transition: background-color 0.18s ease;
+}
+
+.acg-code-line.is-positive-line:hover {
+    background: rgba(16, 185, 129, 0.26);
+}
+
+.acg-code-line.is-positive-line .acg-code-ln {
+    box-shadow: inset 4px 0 0 #10b981;
+    background: rgba(16, 185, 129, 0.22);
+    color: #6ee7b7;
+    font-weight: 700;
+}
+
+.acg-code-line.is-positive-line .acg-code-text {
+    background: rgba(16, 185, 129, 0.1);
+}
+
+/* Shared clickable line badge & interactive rule affordance */
 .acg-line-badge {
     display: inline-flex;
     align-items: center;
@@ -118,6 +139,12 @@ button.acg-code-copy.is-copied {
     vertical-align: middle;
 }
 
+.acg-line-badge.is-positive {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.52);
+    color: #6ee7b7;
+}
+
 .acg-line-clickable {
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -127,9 +154,17 @@ button.acg-code-copy.is-copied {
     background: rgba(249, 115, 22, 0.12) !important;
 }
 
+.acg-line-clickable.is-positive-rule:hover {
+    background: rgba(16, 185, 129, 0.12) !important;
+}
+
 .acg-line-clickable:focus-visible {
     outline: 2px solid #fb923c;
     outline-offset: -2px;
+}
+
+.acg-line-clickable.is-positive-rule:focus-visible {
+    outline-color: #34d399;
 }
 
 .acg-line-clickable.is-line-selected {
@@ -140,6 +175,17 @@ button.acg-code-copy.is-copied {
 .acg-line-clickable.is-line-selected .acg-line-badge {
     background: #ea580c;
     border-color: #fb923c;
+    color: #ffffff;
+}
+
+.acg-line-clickable.is-line-selected-positive {
+    background: rgba(16, 185, 129, 0.16) !important;
+    box-shadow: inset 3px 0 0 #10b981;
+}
+
+.acg-line-clickable.is-line-selected-positive .acg-line-badge.is-positive {
+    background: #059669;
+    border-color: #34d399;
     color: #ffffff;
 }
 
@@ -237,14 +283,43 @@ html[data-acg-theme="light"] .acg-code-line.is-error-line .acg-code-text {
     background: rgba(239, 68, 68, 0.08);
 }
 
+html[data-acg-theme="light"] .acg-code-line.is-positive-line {
+    background: rgba(16, 185, 129, 0.14);
+}
+
+html[data-acg-theme="light"] .acg-code-line.is-positive-line:hover {
+    background: rgba(16, 185, 129, 0.2);
+}
+
+html[data-acg-theme="light"] .acg-code-line.is-positive-line .acg-code-ln {
+    box-shadow: inset 4px 0 0 #059669;
+    background: rgba(16, 185, 129, 0.16);
+    color: #047857;
+    font-weight: 700;
+}
+
+html[data-acg-theme="light"] .acg-code-line.is-positive-line .acg-code-text {
+    background: rgba(16, 185, 129, 0.08);
+}
+
 html[data-acg-theme="light"] .acg-line-badge {
     background: #fff7ed;
     border-color: #f97316;
     color: #c2410c;
 }
 
+html[data-acg-theme="light"] .acg-line-badge.is-positive {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
+}
+
 html[data-acg-theme="light"] .acg-line-clickable:hover {
     background: #fff7ed !important;
+}
+
+html[data-acg-theme="light"] .acg-line-clickable.is-positive-rule:hover {
+    background: #ecfdf5 !important;
 }
 
 html[data-acg-theme="light"] .acg-line-clickable.is-line-selected {
@@ -255,6 +330,17 @@ html[data-acg-theme="light"] .acg-line-clickable.is-line-selected {
 html[data-acg-theme="light"] .acg-line-clickable.is-line-selected .acg-line-badge {
     background: #ea580c;
     border-color: #c2410c;
+    color: #ffffff;
+}
+
+html[data-acg-theme="light"] .acg-line-clickable.is-line-selected-positive {
+    background: #ecfdf5 !important;
+    box-shadow: inset 3px 0 0 #059669;
+}
+
+html[data-acg-theme="light"] .acg-line-clickable.is-line-selected-positive .acg-line-badge.is-positive {
+    background: #059669;
+    border-color: #047857;
     color: #ffffff;
 }
 

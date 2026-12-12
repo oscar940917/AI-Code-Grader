@@ -29,12 +29,16 @@
                 ['/profile', '帳號設定']
             ]
             : [
-                ['/student/materials', '課程講義 / PPT'],
-                ['/student/dashboard#practice', '線上程式練習'],
-                ['/student/dashboard#exam', '線上考試專區'],
-                ['/questions', '題目檢視與程式上傳'],
-                ['/student/submissions', '我的繳交紀錄'],
-                ['/student/grades', '我的成績']
+                ['', '學習'],
+                ['/student/dashboard', '總覽'],
+                ['/student/materials', '講義'],
+                ['/questions', '題目'],
+                ['/student/submissions', '練習／繳交紀錄'],
+                ['', '考試'],
+                ['/student/dashboard#exam', '考試測驗'],
+                ['', '結果'],
+                ['/student/grades', '我的成績'],
+                ['/exam/statistics', '統計分析']
             ];
 
     const make = (tag, text, cls) => {
@@ -110,26 +114,42 @@
     }
 
     const currentPath = location.pathname.replace(/\/+$/, '') || '/';
+    const currentHash = location.hash.slice(1);
     for (const side of document.querySelectorAll('[data-acg-side]')) {
+        let isFirstItem = true;
         for (const [url, text] of links) {
             if (!url) {
                 const heading = make('div', text, 'acg-group');
-                heading.style.cssText = 'font-weight:700;margin:16px 0 4px;padding:8px 14px;color:#a5b4fc;border-top:1px solid #334155';
+                heading.style.cssText = isFirstItem
+                    ? 'font-weight:700;margin:2px 0 4px;padding:6px 14px;color:#a5b4fc'
+                    : 'font-weight:700;margin:14px 0 4px;padding:8px 14px;color:#a5b4fc;border-top:1px solid #334155';
                 side.append(heading);
+                isFirstItem = false;
                 continue;
             }
             const a = link(url, text, 'acg-link');
-            if (role === 'teacher' && !url.startsWith('/teacher/dashboard')) {
-                a.style.paddingLeft = '26px';
+            if ((role === 'teacher' && !url.startsWith('/teacher/dashboard')) || role === 'student') {
+                a.style.paddingLeft = '24px';
             }
             const [urlPath, urlHash] = url.split('#');
-            const isActive = (
-                (urlPath === currentPath && (!urlHash || urlHash === (location.hash.slice(1) || 'practice')))
-                || (url === '/teacher/dashboard#materials' && currentPath === '/teacher/material_upload')
+            let isActive = false;
+            if (urlPath === currentPath) {
+                if (currentPath === '/student/dashboard') {
+                    isActive = urlHash
+                        ? currentHash === urlHash
+                        : currentHash !== 'exam';
+                } else {
+                    isActive = !urlHash || urlHash === currentHash;
+                }
+            } else if (
+                (url === '/teacher/dashboard#materials' && currentPath === '/teacher/material_upload')
                 || (url === '/teacher/submissions' && currentPath === '/teacher/grading')
-            );
+            ) {
+                isActive = true;
+            }
             if (isActive) a.classList.add('acg-active');
             side.append(a);
+            isFirstItem = false;
         }
     }
 })();
@@ -178,10 +198,12 @@
 
 addEventListener('hashchange', () => {
     if (location.pathname.replace(/\/+$/, '') !== '/student/dashboard') return;
+    const isExamHash = location.hash === '#exam';
     document.querySelectorAll('[data-acg-side] a').forEach(a => {
+        const href = a.getAttribute('href');
         a.classList.toggle(
             'acg-active',
-            a.getAttribute('href') === '/student/dashboard#' + (location.hash.slice(1) || 'practice')
+            isExamHash ? href === '/student/dashboard#exam' : href === '/student/dashboard'
         );
     });
 });

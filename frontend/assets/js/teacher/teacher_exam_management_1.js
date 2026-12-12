@@ -22,11 +22,52 @@ function formatExamTime(isoStr) {
     return ACG.formatLocalDateTime(isoStr);
 }
 
+function getExamStatusBadge(exam) {
+    if (exam.status === 'draft') {
+        return { label: '草稿', cls: 'exam-status-draft' };
+    }
+    const phase = ACG.getExamPhase(exam);
+    if (phase === 'upcoming') {
+        return { label: '尚未開始', cls: 'exam-status-upcoming' };
+    }
+    if (phase === 'active') {
+        return { label: '進行中', cls: 'exam-status-active' };
+    }
+    if (phase === 'ended') {
+        return { label: '已結束', cls: 'exam-status-ended' };
+    }
+    return { label: '已發布', cls: 'exam-status-published' };
+}
+
 function render() {
+    const kw = $('search').value.trim().toLowerCase();
+    const filterVal = $('filter').value;
+
     $('list').innerHTML = exams()
-        .filter(e => e.title.includes($('search').value) && (!$('filter').value || e.status === $('filter').value))
-        .map(e => `<tr><td>${esc(e.title)}</td><td>${e.questions.length}</td><td>${e.status === 'draft' ? '草稿' : '已發布'}</td><td>${esc(formatExamTime(e.start))} ~ ${esc(formatExamTime(e.end))}</td><td class="flex flex-wrap gap-2">${e.status === 'draft' ? `<a class="btn" href="/teacher/exam/create?uuid=${encodeURIComponent(e.uuid)}">編輯 / 發布</a>` : `<a class="btn" href="/exam/statistics?exam=${encodeURIComponent(e.uuid)}">成績統計與複核</a><a class="btn secondary" href="/teacher/ai/review?exam=${encodeURIComponent(e.uuid)}">AI 評斷</a>`}</td></tr>`)
-        .join('') || '<tr><td colspan="5">沒有符合的考試</td></tr>';
+        .filter(e =>
+            String(e.title || '').toLowerCase().includes(kw)
+            && (!filterVal || e.status === filterVal)
+        )
+        .map(e => {
+            const st = getExamStatusBadge(e);
+            const actionsHtml = e.status === 'draft'
+                ? `<a class="btn exam-action-btn" href="/teacher/exam/create?uuid=${encodeURIComponent(e.uuid)}">編輯 / 發布</a>`
+                : `<a class="btn exam-action-btn" href="/exam/statistics?exam=${encodeURIComponent(e.uuid)}">成績統計與複核</a>`
+                    + `<a class="btn secondary exam-action-btn" href="/teacher/ai/review?exam=${encodeURIComponent(e.uuid)}">AI 評斷</a>`;
+            return (
+                `<tr>`
+                + `<td class="exam-title-cell">${esc(e.title)}</td>`
+                + `<td class="exam-count-cell">${e.questions.length}</td>`
+                + `<td><span class="exam-status-badge ${st.cls}">${st.label}</span></td>`
+                + `<td><div class="exam-time-stack">`
+                + `<span class="exam-time-line">開始：${esc(formatExamTime(e.start))}</span>`
+                + `<span class="exam-time-line">結束：${esc(formatExamTime(e.end))}</span>`
+                + `</div></td>`
+                + `<td><div class="exam-actions-cell">${actionsHtml}</div></td>`
+                + `</tr>`
+            );
+        })
+        .join('') || '<tr><td colspan="5" class="exam-empty-row">沒有符合的考試</td></tr>';
 }
 
 Portal.request('/exams')

@@ -137,10 +137,7 @@ function renderExamGrades() {
         card.className = 'grade-card';
 
         const head = document.createElement('div');
-        head.className = 'grade-head';
-
-        const left = document.createElement('div');
-        left.className = 'grade-info-row';
+        head.className = 'grade-head is-exam-head';
 
         const title = document.createElement('div');
         title.className = 'grade-title';
@@ -158,7 +155,6 @@ function renderExamGrades() {
             line.textContent = lineText;
             times.append(line);
         }
-        left.append(title, times);
 
         const right = document.createElement('div');
         right.className = 'grade-actions flex flex-wrap items-center gap-2';
@@ -191,7 +187,7 @@ function renderExamGrades() {
         statLink.href = '/exam/statistics?exam=' + encodeURIComponent(exam.uuid);
 
         right.append(statusPill, toggleBtn, statLink);
-        head.append(left, right);
+        head.append(title, times, right);
         card.append(head);
 
         if (isOpen) {
@@ -255,6 +251,27 @@ function renderExamGrades() {
     }
 }
 
+async function fetchGradeSubmission(gradeUuid) {
+    codeCache.set(gradeUuid, { loading: true });
+    renderQuestionGrades();
+    try {
+        const res = await Portal.request('/grades/' + encodeURIComponent(gradeUuid) + '/submission');
+        codeCache.set(gradeUuid, {
+            loading: false,
+            hasSubmission: Boolean(res.has_submission),
+            code: res.data?.code ?? '',
+            language: res.data?.language ?? 'C/C++',
+            createdAt: res.data?.created_at ?? null,
+        });
+    } catch (err) {
+        codeCache.set(gradeUuid, {
+            loading: false,
+            error: err.message,
+        });
+    }
+    renderQuestionGrades();
+}
+
 async function toggleGradeCode(gradeUuid) {
     if (expandedGrades.has(gradeUuid)) {
         expandedGrades.delete(gradeUuid);
@@ -266,24 +283,7 @@ async function toggleGradeCode(gradeUuid) {
     renderQuestionGrades();
 
     if (!codeCache.has(gradeUuid)) {
-        codeCache.set(gradeUuid, { loading: true });
-        renderQuestionGrades();
-        try {
-            const res = await Portal.request('/grades/' + encodeURIComponent(gradeUuid) + '/submission');
-            codeCache.set(gradeUuid, {
-                loading: false,
-                hasSubmission: Boolean(res.has_submission),
-                code: res.data?.code ?? '',
-                language: res.data?.language ?? 'C/C++',
-                createdAt: res.data?.created_at ?? null,
-            });
-        } catch (err) {
-            codeCache.set(gradeUuid, {
-                loading: false,
-                error: err.message,
-            });
-        }
-        renderQuestionGrades();
+        await fetchGradeSubmission(gradeUuid);
     }
 }
 
@@ -316,10 +316,7 @@ function renderQuestionGrades() {
         card.className = 'grade-card';
 
         const head = document.createElement('div');
-        head.className = 'grade-head';
-
-        const left = document.createElement('div');
-        left.className = 'grade-info-row';
+        head.className = 'grade-head is-question-head';
 
         const title = document.createElement('div');
         title.className = 'grade-title';
@@ -334,7 +331,6 @@ function renderQuestionGrades() {
         updatedLine.className = 'grade-time-line';
         updatedLine.textContent = `更新：${ACG.formatLocalDateTime(g.updated_at || g.created_at)}`;
         times.append(createdLine, updatedLine);
-        left.append(title, times);
 
         const right = document.createElement('div');
         right.className = 'grade-actions flex flex-wrap items-center gap-2';
@@ -351,7 +347,7 @@ function renderQuestionGrades() {
         codeBtn.onclick = () => toggleGradeCode(g.uuid);
 
         right.append(pill, codeBtn);
-        head.append(left, right);
+        head.append(title, times, right);
         card.append(head);
 
         if (g.comment && g.comment.trim()) {
@@ -419,6 +415,12 @@ async function loadAllGrades() {
         renderKpis();
         renderExamGrades();
         renderQuestionGrades();
+        // Keep any user-expanded grade code panels open & reload their latest submission code
+        for (const openGradeUuid of expandedGrades) {
+            if (questionGrades.some(g => g.uuid === openGradeUuid) && !codeCache.has(openGradeUuid)) {
+                fetchGradeSubmission(openGradeUuid);
+            }
+        }
         $('statusMsg').textContent = `已同步最新成績（${ACG.formatLocalDateTime(new Date())}）`;
     } catch (e) {
         $('statusMsg').textContent = `成績載入失敗：${e.message}`;

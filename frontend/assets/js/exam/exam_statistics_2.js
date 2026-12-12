@@ -1,7 +1,10 @@
 // /exam/statistics - Clean structured grade report (never dumps raw JSON to students)
 const $ = id => document.getElementById(id);
-const teacher = ACG.user()?.role === 'teacher';
+const teacher = ['teacher', 'admin'].includes(ACG.user()?.role);
 let exams = [];
+// Persist user-expanded code <details> panels & selected rule highlights across 15s auto-refreshes
+const openCodeDetails = new Set();
+const selectedRuleKeys = new Map();
 
 const STATUS_META = {
     draft: { label: '作答中', badgeCls: 'badge-pending' },
@@ -117,11 +120,16 @@ function renderStudentCard(record, exam, maxScore) {
             qCard.append(qHead);
 
             const code = record.answers?.[i];
+            const panelKey = `${exam.uuid}:${record.uuid || record.user_uuid || 'me'}:${i}`;
             let detailsEl = null;
             let viewerEl = null;
             if (typeof code === 'string') {
                 detailsEl = document.createElement('details');
                 detailsEl.className = 'report-code-details';
+                // Restore previously opened state so periodic refreshes NEVER auto-collapse the code panel
+                if (openCodeDetails.has(panelKey)) {
+                    detailsEl.open = true;
+                }
                 const sum = document.createElement('summary');
                 sum.textContent = '檢視我提交的程式碼';
                 viewerEl = ACGCode.createViewer(code, {
@@ -135,7 +143,14 @@ function renderStudentCard(record, exam, maxScore) {
             const lineBinder = viewerEl
                 ? ACGCode.createLineBinder(viewerEl, {
                     onBeforeHighlight: () => {
-                        if (detailsEl && !detailsEl.open) detailsEl.open = true;
+                        if (detailsEl && !detailsEl.open) {
+                            detailsEl.open = true;
+                            openCodeDetails.add(panelKey);
+                        }
+                    },
+                    onSelectionChange: (selectedKey) => {
+                        if (selectedKey) selectedRuleKeys.set(panelKey, selectedKey);
+                        else selectedRuleKeys.delete(panelKey);
                     },
                 })
                 : null;
@@ -162,12 +177,12 @@ function renderStudentCard(record, exam, maxScore) {
                 errBody.textContent = compileErr.message;
                 errBox.append(errHead, errBody);
                 if (lineBinder && compileLines.length) {
-                    lineBinder.bind(errBox, compileLines, { badgeTarget: errHead });
+                    lineBinder.bind(errBox, compileLines, { mode: 'error', badgeTarget: errHead, key: 'compile' });
                 }
                 qCard.append(errBox);
             }
 
-            // Per-rule breakdown table (student-safe; clickable rows jump & highlight code lines)
+            // Per-rule breakdown table (supports both error_lines & positive highlight_lines)
             const breakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
             if (breakdown.length) {
                 const table = document.createElement('table');
@@ -177,7 +192,7 @@ function renderStudentCard(record, exam, maxScore) {
                 table.append(thead);
 
                 const tbody = document.createElement('tbody');
-                for (const b of breakdown) {
+                breakdown.forEach((b, bIdx) => {
                     const tr = document.createElement('tr');
                     const tdRule = document.createElement('td');
                     const isAuto = b.type === 'auto_test';
@@ -185,15 +200,16 @@ function renderStudentCard(record, exam, maxScore) {
                     pill.className = `report-rule-pill ${isAuto ? 'is-auto' : 'is-ai'}`;
                     pill.textContent = isAuto ? '自動測資' : 'AI 評斷';
                     const ruleTxt = document.createElement('span');
-                    ruleTxt.textContent = b.rule || `規則 ${(b.rule_index ?? 0) + 1}`;
+                    ruleTxt.textContent = b.rule || `規則 ${(b.rule_index ?? bIdx) + 1}`;
                     tdRule.append(pill, ruleTxt);
 
-                    const rowLines = ACGCode.sanitizeLineNumbers(b.error_lines);
-                    const effectiveLines = rowLines.length
-                        ? rowLines
-                        : (Number(b.earned_score) < Number(b.max_score) ? compileLines : []);
-                    if (lineBinder && effectiveLines.length) {
-                        lineBinder.bind(tr, effectiveLines, { badgeTarget: tdRule });
+                    const { lines: resolvedLines, mode: resolvedMode } = ACGCode.resolveRuleHighlight(b, compileLines);
+                    if (lineBinder && resolvedLines.length) {
+                        lineBinder.bind(tr, resolvedLines, {
+                            mode: resolvedMode,
+                            badgeTarget: tdRule,
+                            key: `rule:${b.rule_index ?? bIdx}`,
+                        });
                     }
 
                     const tdScore = document.createElement('td');
@@ -205,7 +221,7 @@ function renderStudentCard(record, exam, maxScore) {
 
                     tr.append(tdRule, tdScore, tdReason);
                     tbody.append(tr);
-                }
+                });
                 table.append(tbody);
                 qCard.append(table);
             }
@@ -219,9 +235,23 @@ function renderStudentCard(record, exam, maxScore) {
 
             if (detailsEl) {
                 if (lineBinder) {
+                    // Restore previously selected rule highlight when panel was already open
+                    const savedKey = selectedRuleKeys.get(panelKey);
+                    if (detailsEl.open) {
+                        if (savedKey) {
+                            lineBinder.selectByKey(savedKey, { scroll: false, triggerBefore: false });
+                        } else {
+                            lineBinder.selectFirst({ scroll: false, triggerBefore: false });
+                        }
+                    }
                     detailsEl.addEventListener('toggle', () => {
                         if (detailsEl.open) {
-                            lineBinder.selectFirst({ scroll: false, triggerBefore: false });
+                            openCodeDetails.add(panelKey);
+                            if (!selectedRuleKeys.has(panelKey)) {
+                                lineBinder.selectFirst({ scroll: false, triggerBefore: false });
+                            }
+                        } else {
+                            openCodeDetails.delete(panelKey);
                         }
                     });
                 }

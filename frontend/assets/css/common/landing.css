@@ -313,9 +313,11 @@ body.landing-body {
 
 .demo-code-box {
   position: relative;
-  min-height: 204px;
-  background: #020617;
+  height: 268px;
+  min-height: 268px;
+  background: #0b1120;
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
@@ -332,9 +334,30 @@ body.landing-body {
   color: #e2e8f0;
   background: transparent;
   overflow-x: auto;
+  overflow-y: hidden;
   white-space: pre;
-  min-height: 204px;
+  height: 268px;
+  min-height: 268px;
+  box-sizing: border-box;
 }
+
+/* Keep Monaco vs-dark syntax colors crisp inside the dark demo editor regardless of page theme */
+.demo-code-box .acg-tok-comment,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-comment  { color: #6a9955; font-style: italic; }
+.demo-code-box .acg-tok-string,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-string   { color: #ce9178; }
+.demo-code-box .acg-tok-preproc,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-preproc  { color: #c586c0; }
+.demo-code-box .acg-tok-control,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-control  { color: #c586c0; }
+.demo-code-box .acg-tok-keyword,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-keyword  { color: #569cd6; }
+.demo-code-box .acg-tok-type,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-type     { color: #4ec9b0; }
+.demo-code-box .acg-tok-number,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-number   { color: #b5cea8; }
+.demo-code-box .acg-tok-function,
+html[data-acg-theme="light"] .demo-code-box .acg-tok-function { color: #dcdcaa; }
 
 .demo-placeholder {
   position: absolute;
@@ -376,6 +399,7 @@ body.landing-body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 56px;
   padding: 11px 18px;
   background: rgba(15, 23, 42, 0.9);
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
@@ -420,6 +444,10 @@ body.landing-body {
 
 .score-pill {
   padding: 12px;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   border-radius: 12px;
   background: rgba(30, 41, 59, 0.78);
   border: 1px solid rgba(148, 163, 184, 0.22);
@@ -441,13 +469,16 @@ body.landing-body {
   display: block;
   font-size: 11px;
   color: #94a3b8;
+  white-space: nowrap;
 }
 
 .score-pill strong {
   display: block;
   margin-top: 4px;
-  font-size: 16px;
+  font-size: 14.5px;
+  line-height: 1.3;
   color: #f8fafc;
+  white-space: nowrap;
 }
 
 .score-pill.ok {
