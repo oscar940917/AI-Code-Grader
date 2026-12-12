@@ -24,6 +24,9 @@ require(['vs/editor/editor.main'], function () {
 });
 // 處理按下執行的邏輯
 async function runCode() {
+    if (exam && typeof window.runExamSandbox === 'function') {
+        return window.runExamSandbox();
+    }
     const runBtn = document.getElementById('run-btn');
     const outputDiv = document.getElementById('output');
     // 確認 Monaco Editor 是否載入完成

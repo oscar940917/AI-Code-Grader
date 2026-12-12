@@ -66,28 +66,30 @@ body, html {
     min-width: 0;
     border-right: 2px solid #333;
 }
-/* 右側輸出區 */
+/* 右側／下方輸出與考試測試區 */
 .output-container {
     flex: 1;
     min-width: 0;
-    background-color: #1e1e1e;
-    color: #00ff00;
-    padding: 20px;
+    background-color: #0f172a;
+    color: #e2e8f0;
+    padding: 0;
     box-sizing: border-box;
-    overflow-y: auto;
-}
-.output-container h3 {
-    color: #fff;
-    margin-top: 0;
-    border-bottom: 1px solid #555;
-    padding-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 #output {
     white-space: pre-wrap;
-    word-break: break-all;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     margin: 0;
-    font-family: monospace;
-    font-size: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    color: #86efac;
+    line-height: 1.5;
+}
+#output.is-error {
+    color: #fca5a5;
 }
 @media (max-width: 900px) {
     .problem-container {
