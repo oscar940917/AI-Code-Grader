@@ -15,8 +15,9 @@ export const PATH_ROOT_LOGS = path.resolve(PATH_ROOT, "../.logs");
 export const PATH_SANDBOX   = path.resolve(PATH_ROOT, "sandbox");
 export const PATH_ROUTES  = path.resolve(PATH_ROOT, "src/routes");
 export const PATH_SQL       = path.resolve(PATH_ROOT, "sql");
-export const PATH_SBM       = path.resolve(PATH_ROOT, '../data/submissions');
-export const PATH_MATERIALS = path.resolve(PATH_ROOT, '../data/materials/files');
+export const PATH_SBM             = path.resolve(PATH_ROOT, '../data/submissions');
+export const PATH_MATERIALS       = path.resolve(PATH_ROOT, '../data/materials/files');
+export const PATH_QUESTION_ASSETS = path.resolve(PATH_ROOT, '../data/questions/assets');
 
 // URL
 export const URL_ROUTES   = url.pathToFileURL(PATH_ROUTES).href;
@@ -37,6 +38,7 @@ export default {
   PATH_SQL,
   PATH_SBM,
   PATH_MATERIALS,
+  PATH_QUESTION_ASSETS,
 
   // URL
   URL_ROUTES,

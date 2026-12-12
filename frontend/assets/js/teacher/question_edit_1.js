@@ -10,6 +10,7 @@ let selectedUuid = new URLSearchParams(location.search).get('uuid') || '';
 let editTests = []; // [{ input, output, hidden }]
 let editRubrics = []; // [{ name, score }]
 let loadedFallbackTotal = 0;
+let descDesigner = null;
 
 function parseGrades(raw) {
     if (!raw) return {};
@@ -248,7 +249,14 @@ async function loadQuestionDetail(uuid) {
         const g = parseGrades(q.grades);
 
         $('title').value = q.title ?? '';
-        $('desc').value = q.description ?? '';
+        if (descDesigner) {
+            descDesigner.setValue(q.description ?? '');
+        } else {
+            $('desc').value = q.description ?? '';
+        }
+        if ($('isPublicToggle')) {
+            $('isPublicToggle').checked = q.is_public !== false;
+        }
         $('chapter').value = g.chapter ?? '';
         $('difficulty').value = g.difficulty ?? '';
         $('keywords').value = g.keywords ?? '';
@@ -296,7 +304,8 @@ $('downloadJsonBtn').addEventListener('click', () => {
     }
     const currentData = {
         title,
-        description: $('desc').value,
+        description: descDesigner ? descDesigner.getValue() : $('desc').value,
+        is_public: $('isPublicToggle') ? Boolean($('isPublicToggle').checked) : true,
         grades: {
             total: editRubrics.length ? undefined : loadedFallbackTotal,
             chapter: $('chapter').value.trim(),
@@ -321,9 +330,12 @@ $('editForm').addEventListener('submit', async (e) => {
     if (!selectedUuid) return;
 
     const title = $('title').value.trim();
-    const description = $('desc').value;
+    const description = descDesigner ? descDesigner.getValue() : $('desc').value;
     if (!title) {
         return setStatus('題目標題不可為空', true);
+    }
+    if (!description.trim()) {
+        return setStatus('題目敘述不可為空，請於視覺化設計器或 Raw HTML 中填入內容', true);
     }
 
     // auto-filter completely blank test rows & blank rubrics before sending PUT
@@ -348,6 +360,7 @@ $('editForm').addEventListener('submit', async (e) => {
     const payload = {
         title,
         description,
+        is_public: $('isPublicToggle') ? Boolean($('isPublicToggle').checked) : true,
         grades: {
             total,
             rules,
@@ -383,6 +396,15 @@ $('editForm').addEventListener('submit', async (e) => {
         $('saveBtn').disabled = false;
     }
 });
+
+// Mount shared WYSIWYG / No-Code Visual Designer before loading question detail
+if (window.QuestionDesigner && $('descDesignerMount') && $('desc')) {
+    descDesigner = window.QuestionDesigner.create({
+        mountEl: $('descDesignerMount'),
+        textareaEl: $('desc'),
+        getTests: () => editTests,
+    });
+}
 
 // initial bootstrap
 (async () => {

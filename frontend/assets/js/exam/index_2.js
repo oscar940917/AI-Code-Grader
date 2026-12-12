@@ -1,10 +1,43 @@
 const sel = document.getElementById('questionSelect');
 function setupExamSidebar() { document.body.classList.add('exam-workspace'); const side = document.getElementById('studentSidebar'); side.removeAttribute('data-acg-side'); side.replaceChildren(); const h = document.createElement('h3'); h.textContent = '考試題目'; side.append(h); exam.questions.forEach((q, i) => { const b = document.createElement('button'); b.className = 'exam-question'; b.dataset.q = i; b.onclick = () => { saveExamDraft(); qi = i; sel.value = i; loadQuestion(); }; side.append(b); }); refreshExamStatus(); document.getElementById('run-btn').hidden = true; }
-function loadQuestion() { let q = exam.questions[qi]; const panel = document.querySelector('.problem-container'); panel.replaceChildren(); for (const [tag, t] of [['h3', `第 ${qi + 1} 題：${q.title}`], ['p', `配分：${q.points} 分`], ['h4', '題目描述'], ['p', q.description], ['h4', '輸入格式'], ['pre', q.input || '—'], ['h4', '輸出格式'], ['pre', q.output || '—']]) {
-    const p = document.createElement(tag);
-    p.textContent = t;
-    panel.append(p);
-} refreshExamStatus(); editor.setValue(drafts[qi] ?? ACG.latest().find(s => s.examUuid === exam.uuid && s.student === ACG.user()?.uuid && s.q === qi)?.code ?? ''); }
+function loadQuestion() {
+    let q = exam.questions[qi];
+    const panel = document.querySelector('.problem-container');
+    panel.replaceChildren();
+
+    const h3 = document.createElement('h3');
+    h3.textContent = `第 ${qi + 1} 題：${q.title}`;
+    const ptsP = document.createElement('p');
+    ptsP.textContent = `配分：${q.points} 分`;
+    const descHead = document.createElement('h4');
+    descHead.textContent = '題目描述';
+    const descBox = document.createElement('div');
+    descBox.className = 'acg-q-rendered';
+    if (window.QuestionRenderer) {
+        window.QuestionRenderer.render(descBox, q.description);
+    } else {
+        descBox.textContent = q.description || '';
+    }
+    panel.append(h3, ptsP, descHead, descBox);
+
+    if (q.input && String(q.input).trim()) {
+        const inHead = document.createElement('h4');
+        inHead.textContent = '輸入格式';
+        const inPre = document.createElement('pre');
+        inPre.textContent = q.input;
+        panel.append(inHead, inPre);
+    }
+    if (q.output && String(q.output).trim()) {
+        const outHead = document.createElement('h4');
+        outHead.textContent = '輸出格式';
+        const outPre = document.createElement('pre');
+        outPre.textContent = q.output;
+        panel.append(outHead, outPre);
+    }
+
+    refreshExamStatus();
+    editor.setValue(drafts[qi] ?? ACG.latest().find(s => s.examUuid === exam.uuid && s.student === ACG.user()?.uuid && s.q === qi)?.code ?? '');
+}
 if (exam) {
     exam.questions.forEach((q, i) => sel.add(new Option(q.title, i)));
     sel.onchange = () => { if (!editor)

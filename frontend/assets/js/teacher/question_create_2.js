@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 let createTests = []; // [{ input, output, hidden }]
 let createRubrics = []; // [{ name, score }]
 let fallbackTotal = 0; // preserved if imported JSON specifies total without rubrics
+let descDesigner = null;
 
 function setStatus(msg, isError = false) {
     const el = $('status');
@@ -177,7 +178,14 @@ function applyImportedQuestion(data) {
     const g = data.grades || {};
 
     $('title').value = data.title ?? '';
-    $('desc').value = data.description ?? '';
+    if (descDesigner) {
+        descDesigner.setValue(data.description ?? '');
+    } else {
+        $('desc').value = data.description ?? '';
+    }
+    if ($('isPublicToggle')) {
+        $('isPublicToggle').checked = data.is_public !== false;
+    }
     $('chapter').value = g.chapter ?? '';
     setDifficultyValue(g.difficulty ?? '');
     $('keywords').value = g.keywords ?? '';
@@ -243,9 +251,12 @@ $('create').addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const title = $('title').value.trim();
-    const description = $('desc').value;
+    const description = descDesigner ? descDesigner.getValue() : $('desc').value;
     if (!title) {
         return setStatus('題目標題不可為空', true);
+    }
+    if (!description.trim()) {
+        return setStatus('題目敘述不可為空，請於視覺化設計器或 Raw HTML 中填入內容', true);
     }
 
     const cleanedTests = createTests
@@ -272,6 +283,7 @@ $('create').addEventListener('submit', async (e) => {
     const payload = {
         title,
         description,
+        is_public: $('isPublicToggle') ? Boolean($('isPublicToggle').checked) : true,
         grades: {
             total,
             rules,
@@ -304,6 +316,15 @@ $('create').addEventListener('submit', async (e) => {
         $('saveBtn').disabled = false;
     }
 });
+
+// Mount shared WYSIWYG / No-Code Visual Designer
+if (window.QuestionDesigner && $('descDesignerMount') && $('desc')) {
+    descDesigner = window.QuestionDesigner.create({
+        mountEl: $('descDesignerMount'),
+        textareaEl: $('desc'),
+        getTests: () => createTests,
+    });
+}
 
 // initial empty state render
 renderTests();

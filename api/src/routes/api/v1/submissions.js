@@ -31,6 +31,10 @@ const std_submissions_schema = z.object({
   user_uuid: z.string().uuid(),
   question_id: z.number(),
   question_uuid: z.string().uuid(),
+  exam_attempt_id: z.number().nullable().optional(),
+  exam_attempt_uuid: z.string().uuid().nullable().optional(),
+  exam_uuid: z.string().uuid().nullable().optional(),
+  exam_title: z.string().nullable().optional(),
   language: z.string(),
   file_path: z.string().uuid(),
   created_at: z.coerce.date()
@@ -38,12 +42,15 @@ const std_submissions_schema = z.object({
 
 const router = express.Router();
 
-// project only external UUIDs & public fields (never expose internal id/user_id/question_id/file_path)
+// project only external UUIDs & public fields (never expose internal id/user_id/question_id/exam_attempt_id/file_path)
 function toPublicSubmission(submission, code) {
   return {
     uuid: submission.uuid,
     user_uuid: submission.user_uuid,
     question_uuid: submission.question_uuid,
+    submission_type: submission.exam_attempt_id ? 'exam' : 'practice',
+    exam_uuid: submission.exam_uuid ?? null,
+    exam_title: submission.exam_title ?? null,
     language: submission.language,
     created_at: submission.created_at,
     code,
@@ -56,20 +63,25 @@ async function submissions_create(req, res) {
     const user_id = req.user._id;
     // data.created_at = new Date().toISOString();  // handle by database
 
-    // translate external question_uuid to internal question_id at DAL boundary
-    const [qRows] = await DB.query(DB.STMT.questions.resolve_id_by_uuid, [data.question_uuid]);
+    // translate external question_uuid to internal question_id & visibility at DAL boundary
+    const [qRows] = await DB.query(DB.STMT.questions.resolve_id_and_visibility_by_uuid, [data.question_uuid]);
     if (!qRows.length) {
       return res.status(404).json({
         success: false,
         message: 'Question not found.',
       });
     }
+    if (!qRows[0].is_public && req.user?.role !== Users.Roles.Admin) {
+      return res.status(403).json({
+        success: false,
+        message: '此題目目前僅限考試作答，無法於一般練習區提交',
+      });
+    }
     const question_id = qRows[0].id;
 
     await fs.mkdir(SBM_PATH, { recursive: true });
-    // pre-get
-    // if already exists, must use put/patch method to update
-    const [prows] = await DB.query(DB.STMT.submissions.get_by_sub, [user_id, question_id]);
+    // strictly check practice submissions (exam_attempt_id IS NULL) only, isolated from exams
+    const [prows] = await DB.query(DB.STMT.submissions.get_practice_by_sub, [user_id, question_id]);
     if (prows.length) {
       return res.status(409)
         .json({ success: false, message: 'Submission already exists.' });
@@ -83,12 +95,13 @@ async function submissions_create(req, res) {
       data.code,  // raw code
       { flag: 'wx', encoding: 'utf-8' }
     );
-    // save the state to database
+    // save practice submission (exam_attempt_id = NULL) to database
     try {
       await DB.query(DB.STMT.submissions.save, [
         submissionUuid,
         user_id,
         question_id,
+        null,           // exam_attempt_id = NULL => general practice submission
         data.language,
         fileUuid        // as filepath(`${SBM_PATH}/${fileUuid}.cpp`)
       ]);
@@ -170,9 +183,10 @@ async function readCodeFileSafe(fileUuid) {
   }
 }
 
-// list submissions with strict role split:
-// - admin sees all submissions (supports optional ?user_uuid=&question_uuid=&keyword= filters)
-// - member (student) strictly sees ONLY their own submissions
+// list submissions with strict role & scope split:
+// - default scope is 'practice' (exam_attempt_id IS NULL) so general practice queries never mix with exams
+// - admin may optionally pass ?scope=practice|exam|all plus ?user_uuid=&question_uuid=&keyword=
+// - member (student) strictly sees ONLY their own general practice submissions (exam_attempt_id IS NULL)
 async function submissions_list(req, res, next) {
   try {
     const isAdmin = req.user?.role === Users.Roles.Admin;
@@ -184,9 +198,18 @@ async function submissions_list(req, res, next) {
       });
     }
 
-    const [rows] = isAdmin
-      ? await DB.query(DB.STMT.submissions.get_all)
-      : await DB.query(DB.STMT.submissions.get_by_user, [req.user._id]);
+    const rawScope = typeof req.query?.scope === 'string' ? req.query.scope.trim().toLowerCase() : 'practice';
+    const scope = isAdmin && ['practice', 'exam', 'all'].includes(rawScope) ? rawScope : 'practice';
+
+    let rows;
+    if (isAdmin) {
+      const stmt = scope === 'all'
+        ? DB.STMT.submissions.get_all
+        : (scope === 'exam' ? DB.STMT.submissions.get_all_exam : DB.STMT.submissions.get_all_practice);
+      [rows] = await DB.query(stmt);
+    } else {
+      [rows] = await DB.query(DB.STMT.submissions.get_by_user_practice, [req.user._id]);
+    }
 
     const filterUserUuid = isAdmin && typeof req.query?.user_uuid === 'string' ? req.query.user_uuid.trim() : '';
     const filterQuestionUuid = typeof req.query?.question_uuid === 'string' ? req.query.question_uuid.trim() : '';
@@ -202,7 +225,7 @@ async function submissions_list(req, res, next) {
       return true;
     });
 
-    // attach code & never expose internal file_path
+    // attach code & never expose internal file_path or exam_attempt_id
     const data = await Promise.all(
       filteredRows.map(async (row) => ({
         uuid: row.uuid,
@@ -210,6 +233,9 @@ async function submissions_list(req, res, next) {
         username: row.username,
         question_uuid: row.question_uuid,
         question_title: row.question_title,
+        question_is_public: row.question_is_public === undefined ? true : Boolean(row.question_is_public),
+        submission_type: row.exam_attempt_id ? 'exam' : 'practice',
+        exam_uuid: row.exam_uuid || null,
         exam_title: row.exam_title || null,
         language: row.language,
         created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,

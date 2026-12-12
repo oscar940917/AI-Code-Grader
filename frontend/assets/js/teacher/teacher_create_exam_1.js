@@ -294,7 +294,11 @@ function renderSelectedList() {
         if (q?.description) {
             const desc = document.createElement('p');
             desc.className = 'text-xs text-slate-400 line-clamp-2';
-            desc.textContent = q.description;
+            const plainSummary = String(q.description)
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            desc.textContent = plainSummary;
             card.append(desc);
         }
 
