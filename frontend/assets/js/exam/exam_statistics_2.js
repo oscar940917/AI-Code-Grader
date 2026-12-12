@@ -129,10 +129,12 @@ function renderStudentCard(record, exam, maxScore) {
                 details.className = 'report-code-details';
                 const sum = document.createElement('summary');
                 sum.textContent = '檢視我提交的程式碼';
-                const pre = document.createElement('pre');
-                pre.className = 'report-code-pre';
-                pre.textContent = code.trim() ? code : '（本題未作答）';
-                details.append(sum, pre);
+                const viewer = ACGCode.createViewer(code, {
+                    language: 'C/C++',
+                    emptyText: '（本題未作答）',
+                    maxHeight: '320px',
+                });
+                details.append(sum, viewer);
                 qCard.append(details);
             }
 

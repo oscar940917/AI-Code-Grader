@@ -8,7 +8,7 @@
     const links = role === 'teacher'
         ? [
             ['/teacher/dashboard#materials', '講義與教材管理'],
-            ['', '題目專區'],
+            ['', '題目管理'],
             ['/teacher/questions/create', '新增題目'],
             ['/teacher/questions/edit', '更新題目'],
             ['/teacher/questions', '題庫查詢'],
