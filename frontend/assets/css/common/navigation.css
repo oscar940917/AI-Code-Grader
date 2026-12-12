@@ -296,7 +296,10 @@ body.acg-student-shell {
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
-    overflow: auto;
+    margin: 0;
+    align-self: stretch;
+    overflow-y: auto;
+    overflow-x: auto;
     box-sizing: border-box;
 }
 .acg-student-shell .acg-layout > .acg-editor-content {

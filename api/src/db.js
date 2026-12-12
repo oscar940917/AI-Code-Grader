@@ -120,7 +120,7 @@ WHERE uuid = ?;
     get_all: `
 SELECT uuid, title, description, grades, created_at
 FROM questions
-ORDER BY id DESC;
+ORDER BY created_at DESC, id DESC;
 `,
     update: `
 UPDATE questions

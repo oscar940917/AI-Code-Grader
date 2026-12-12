@@ -53,7 +53,7 @@ async function loadQuestionByUuid(uuid, { syncUrl = true } = {}) {
 
         loaded = q.uuid || cleanUuid;
         $('qid').value = loaded;
-        $('send').disabled = current?.role === 'teacher';
+        $('send').disabled = ['teacher', 'admin'].includes(current?.role);
         Portal.status('題目已載入');
 
         // keep browser URL synced so refreshing stays on the same question
@@ -98,7 +98,7 @@ $('file').onchange = async () => {
 
 $('submit').onsubmit = async (e) => {
     e.preventDefault();
-    if (current?.role === 'teacher' || !loaded || !$('code').value.trim() || !confirm('確認提交？')) {
+    if (['teacher', 'admin'].includes(current?.role) || !loaded || !$('code').value.trim() || !confirm('確認提交？')) {
         return;
     }
     $('send').disabled = true;
@@ -113,20 +113,22 @@ $('submit').onsubmit = async (e) => {
             Portal.status('本機展示：已暫存，未送伺服器');
         } else {
             const d = await Portal.request('/submissions', 'POST', payload);
+            window.markQuestionSubmitted?.(loaded);
             Portal.status('提交成功，UUID：' + d.uuid);
         }
     } catch (e) {
         Portal.status(e.message);
     } finally {
-        $('send').disabled = !loaded || current?.role === 'teacher';
+        $('send').disabled = !loaded || ['teacher', 'admin'].includes(current?.role);
     }
 };
 
-if (current?.role === 'teacher') $('submit').hidden = true;
+if (['teacher', 'admin'].includes(current?.role)) $('submit').hidden = true;
 
-// prioritize showing the question directly when URL specifies ?uuid=...; otherwise open selector drawer
+// prioritize showing the question directly when URL specifies ?uuid=...; keep picker collapsed by default
 const initialUuid = new URLSearchParams(location.search).get('uuid');
 if (initialUuid) {
+    closeQuestionPicker();
     $('qid').value = initialUuid;
     loadQuestionByUuid(initialUuid, { syncUrl: false });
 } else {

@@ -166,8 +166,8 @@ function renderExamGrades() {
 
         const toggleBtn = document.createElement('button');
         toggleBtn.type = 'button';
-        toggleBtn.className = 'secondary';
-        toggleBtn.textContent = isOpen ? '收合明細與程式碼' : '展開明細與程式碼';
+        toggleBtn.className = 'btn secondary';
+        toggleBtn.textContent = isOpen ? '隱藏細節' : '顯示細節';
         toggleBtn.onclick = () => {
             if (expandedExams.has(exam.uuid)) expandedExams.delete(exam.uuid);
             else expandedExams.add(exam.uuid);
@@ -226,12 +226,13 @@ function renderExamGrades() {
                     subCard.append(fb);
                 }
 
-                // submitted code
+                // submitted code with shared Monaco-styled C/C++ syntax highlighting
                 const code = attempt.answers?.[i] ?? '';
-                const pre = document.createElement('pre');
-                pre.className = 'code-viewer';
-                pre.textContent = code.trim() ? code : '（本題未作答）';
-                subCard.append(pre);
+                subCard.append(ACGCode.createViewer(code, {
+                    language: 'C/C++',
+                    emptyText: '（本題未作答）',
+                    maxHeight: '360px',
+                }));
 
                 detail.append(subCard);
             }
@@ -326,7 +327,7 @@ function renderQuestionGrades() {
 
         const codeBtn = document.createElement('button');
         codeBtn.type = 'button';
-        codeBtn.className = 'secondary';
+        codeBtn.className = 'btn secondary';
         codeBtn.textContent = isOpen ? '收合提交程式碼' : '檢視提交程式碼';
         codeBtn.onclick = () => toggleGradeCode(g.uuid);
 
@@ -343,18 +344,28 @@ function renderQuestionGrades() {
 
         if (isOpen) {
             const cached = codeCache.get(g.uuid);
-            const pre = document.createElement('pre');
-            pre.className = 'code-viewer';
             if (!cached || cached.loading) {
+                const pre = document.createElement('pre');
+                pre.className = 'code-viewer';
                 pre.textContent = '載入提交程式碼中...';
+                card.append(pre);
             } else if (cached.error) {
+                const pre = document.createElement('pre');
+                pre.className = 'code-viewer';
                 pre.textContent = `無法載入程式碼：${cached.error}`;
+                card.append(pre);
             } else if (!cached.hasSubmission) {
+                const pre = document.createElement('pre');
+                pre.className = 'code-viewer';
                 pre.textContent = '（無程式提交紀錄，此筆可能為教師手動補登成績）';
+                card.append(pre);
             } else {
-                pre.textContent = cached.code || '（提交內容為空）';
+                card.append(ACGCode.createViewer(cached.code || '', {
+                    language: cached.language || 'C/C++',
+                    emptyText: '（提交內容為空）',
+                    maxHeight: '360px',
+                }));
             }
-            card.append(pre);
         }
 
         container.append(card);

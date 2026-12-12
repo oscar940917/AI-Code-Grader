@@ -27,17 +27,32 @@
       <!-- Select existing question -->
       <section class="panel">
         <h2>選擇要編輯的題目</h2>
-        <div class="select-grid">
+        <div class="filter-grid">
           <div>
-            <label for="questionFilter">搜尋題庫</label>
+            <label for="questionFilter">搜尋題庫（標題／關鍵字）</label>
             <input id="questionFilter" placeholder="輸入題目標題、章節或關鍵字篩選"/>
           </div>
           <div>
-            <label for="questionSelect">選擇既有題目</label>
-            <select id="questionSelect">
-              <option value="">載入題庫中...</option>
+            <label for="chapterFilter">篩選章節</label>
+            <select id="chapterFilter">
+              <option value="">全部章節</option>
             </select>
           </div>
+          <div>
+            <label for="difficultyFilter">篩選難度</label>
+            <select id="difficultyFilter">
+              <option value="">全部難度</option>
+              <option>簡單</option>
+              <option>中等</option>
+              <option>困難</option>
+            </select>
+          </div>
+        </div>
+        <div class="mt-3">
+          <label for="questionSelect" style="margin-top:0">選擇既有題目</label>
+          <select id="questionSelect">
+            <option value="">載入題庫中...</option>
+          </select>
         </div>
         <p id="listStatus" class="text-xs text-slate-400 mt-2"></p>
       </section>

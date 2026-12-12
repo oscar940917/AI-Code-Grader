@@ -71,6 +71,7 @@ function renderList() {
         const isOpen = expandedSet.has(s.uuid);
         const toggleBtn = document.createElement('button');
         toggleBtn.type = 'button';
+        toggleBtn.className = 'btn primary';
         toggleBtn.textContent = isOpen ? '收合程式碼' : '檢視完整程式碼';
         toggleBtn.onclick = () => {
             if (expandedSet.has(s.uuid)) expandedSet.delete(s.uuid);
