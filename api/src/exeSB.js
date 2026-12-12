@@ -1,9 +1,14 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { exec } from 'child_process';
+import { spawn } from 'child_process';
 import { randomUUID } from 'node:crypto';
 
 import CONFIG from '../config.js';
+
+const DEFAULT_MAX_BUFFER = 1024 * 1024;
+const COMPILE_TIMEOUT_MS = 20000;
+const DOCKER_RUN_TIMEOUT_MS = 15000;
+const CASE_EXEC_TIMEOUT_SEC = 3;
 
 // detect when docker binary/daemon isn't available so we don't confuse it with student syntax errors
 function isDockerUnavailableError(err, stderr = '') {
@@ -20,122 +25,221 @@ function isDockerUnavailableError(err, stderr = '') {
 }
 
 // normalize CRLF vs LF and trailing blank lines for fair output comparison
-function normalizeOutput(text) {
+export function normalizeOutput(text) {
   return String(text ?? '').replace(/\r\n/g, '\n').trimEnd();
 }
 
-// promise wrapper for exec so compiling never blocks the Node event loop
-function execAsync(cmd, options = {}) {
-  return new Promise((resolve, reject) => {
-    exec(cmd, options, (error, stdout, stderr) => {
-      if (error) {
-        error.stdout = stdout;
-        error.stderr = stderr;
-        reject(error);
-        return;
-      }
-      resolve({ stdout: stdout || '', stderr: stderr || '' });
+// build docker run args for executing one compiled test case with -i attached stdin & in-container timeout
+export function buildDockerRunArgs(runDir) {
+  return [
+    'run',
+    '--rm',
+    '-i',
+    '--network', 'none',
+    '--memory=256m',
+    '-v', `${runDir}:/app:ro`,
+    'gcc:latest',
+    'timeout', '-k', '1', String(CASE_EXEC_TIMEOUT_SEC), '/app/solution',
+  ];
+}
+
+// direct spawn helper (no intermediate cmd.exe/sh shell) waiting strictly for stdio stream 'close'
+export function spawnProcess(bin, args, options = {}) {
+  const {
+    stdinText = undefined,
+    timeoutMs = DOCKER_RUN_TIMEOUT_MS,
+    maxBuffer = DEFAULT_MAX_BUFFER,
+  } = options;
+
+  return new Promise((resolve) => {
+    const child = spawn(bin, args, {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
     });
+
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let timedOut = false;
+    let settled = false;
+
+    const timer = timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // ignore kill race
+          }
+        }, timeoutMs)
+      : null;
+
+    const finish = (payload) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(payload);
+    };
+
+    if (child.stdout) {
+      child.stdout.on('data', (chunk) => {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        if (stdoutBytes < maxBuffer) {
+          const remain = maxBuffer - stdoutBytes;
+          stdoutChunks.push(buf.length <= remain ? buf : buf.subarray(0, remain));
+          stdoutBytes += Math.min(buf.length, remain);
+        }
+      });
+    }
+
+    if (child.stderr) {
+      child.stderr.on('data', (chunk) => {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        if (stderrBytes < maxBuffer) {
+          const remain = maxBuffer - stderrBytes;
+          stderrChunks.push(buf.length <= remain ? buf : buf.subarray(0, remain));
+          stderrBytes += Math.min(buf.length, remain);
+        }
+      });
+    }
+
+    child.on('error', (spawnError) => {
+      finish({
+        code: null,
+        signal: null,
+        timedOut,
+        stdout: Buffer.concat(stdoutChunks).toString('utf-8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf-8'),
+        spawnError,
+      });
+    });
+
+    // wait for 'close' (not 'exit') so stdout/stderr pipes are guaranteed fully drained
+    child.on('close', (code, signal) => {
+      finish({
+        code,
+        signal,
+        timedOut,
+        stdout: Buffer.concat(stdoutChunks).toString('utf-8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf-8'),
+        spawnError: null,
+      });
+    });
+
+    if (child.stdin) {
+      child.stdin.on('error', () => {});
+      if (stdinText !== undefined && stdinText !== null) {
+        const text = String(stdinText);
+        if (text.length > 0) {
+          child.stdin.write(text, 'utf-8');
+        }
+      }
+      child.stdin.end();
+    }
   });
 }
 
 /**
  *  SB(Docker) compile and test
  * @name exeSB_cpp
- * @param {obj} topic_cases{ input, output } topic cases
+ * @param {Array<{input: string, output: string}>} topic_cases topic cases
  * @param {string} inputCode raw code
- * @returns {obj} { status, results[], message }
+ * @returns {Promise<{status: string, results: Array, message?: string}>}
  */
-export async function exeSB_cpp(
-  topic_cases,  // []{ input, output } // standard
-  inputCode   // cpp in raw
-  // abandon // topicPath,  // .json    // topicPath: case[]{input,output}
-) {
+export async function exeSB_cpp(topic_cases, inputCode) {
   // use an isolated per-run folder so concurrent exam grading calls don't overwrite each other
   const runDir = path.join(CONFIG.PATH_SANDBOX, randomUUID());
   await fs.mkdir(runDir, { recursive: true });
 
   try {
-    // prepare file in SB folder
     const codePath = path.join(runDir, 'solution.cpp');
     await fs.writeFile(codePath, String(inputCode ?? ''), 'utf-8');
 
-    // Docker CMD prepare
-    const docker_CMD_compile =  // compile to /app/solution
-      `docker run --rm --network none --memory="256m" `
-      + `-v "${codePath}:/app/solution.cpp:ro" `
-      + `-v "${runDir}:/app" `
-      + `gcc:latest `
-      + `g++ /app/solution.cpp -o /app/solution`;
+    // compile inside isolated container without network access
+    const compileArgs = [
+      'run',
+      '--rm',
+      '--network', 'none',
+      '--memory=256m',
+      '-v', `${runDir}:/app`,
+      'gcc:latest',
+      'g++', '/app/solution.cpp', '-o', '/app/solution',
+    ];
 
-    // compile
-    // at /app/solution
-    try {
-      await execAsync(docker_CMD_compile, { timeout: 15000, maxBuffer: 1024 * 1024 });
-    } catch (cpl_err) {  // error
-      const errStderr = cpl_err?.stderr ? cpl_err.stderr.toString() : '';
-      if (isDockerUnavailableError(cpl_err, errStderr)) {
+    const compileRes = await spawnProcess('docker', compileArgs, {
+      timeoutMs: COMPILE_TIMEOUT_MS,
+    });
+
+    if (compileRes.spawnError || compileRes.timedOut || compileRes.code !== 0) {
+      const errStderr = compileRes.stderr || '';
+      if (isDockerUnavailableError(compileRes.spawnError, errStderr)) {
         return {
-          status: "UNAVAILABLE",
+          status: 'UNAVAILABLE',
           results: [],
-          message: errStderr || cpl_err?.message || "Docker sandbox unavailable",
+          message: errStderr || compileRes.spawnError?.message || 'Docker sandbox unavailable',
         };
       }
+      const msg = compileRes.timedOut
+        ? '編譯逾時（超過 20 秒）'
+        : (errStderr || compileRes.spawnError?.message || 'Compile failed');
       return {
-        status: "COMPILATION_ERROR",
+        status: 'COMPILATION_ERROR',
         results: [],
-        message: errStderr || cpl_err?.message || "Compile failed",
+        message: msg,
       };
     }
 
-
-    /**
-     * run case for test data
-     * @name runCase_cpp
-     * @param {string} input test data
-     * @returns Promise<obj{stdout, error}> // never reject w/o error
-     */
-    function runCase_cpp(input) {
-      return new Promise((resolve) => {
-        const docker_CMD_run =  // run /app/solution
-          `docker run --rm --network none --memory="256m" `
-          + `-v "${runDir}:/app" `
-          + `gcc:latest `
-          + `/app/solution`;
-
-        const child = exec(docker_CMD_run, { timeout: 3000, maxBuffer: 1024 * 1024 },
-          (error, stdout, stderr) => {
-            resolve({
-              stdout: stdout || "",
-              error: error ? (stderr || error.message) : null
-            });
-          });
-        if (child.stdin) {
-          child.stdin.on('error', () => {});
-          child.stdin.write(String(input ?? ""));
-          child.stdin.end();
-        }
+    async function runCase_cpp(input) {
+      const runArgs = buildDockerRunArgs(runDir);
+      const res = await spawnProcess('docker', runArgs, {
+        stdinText: String(input ?? ''),
+        timeoutMs: DOCKER_RUN_TIMEOUT_MS,
       });
-    };
 
-    // start testing cases
+      if (res.spawnError) {
+        return {
+          stdout: res.stdout || '',
+          error: res.stderr || res.spawnError.message,
+        };
+      }
+      if (res.timedOut || res.code === 124 || res.code === 137) {
+        return {
+          stdout: res.stdout || '',
+          error: `執行逾時或記憶體超限（上限 ${CASE_EXEC_TIMEOUT_SEC} 秒）`,
+        };
+      }
+      if (res.code !== 0) {
+        return {
+          stdout: res.stdout || '',
+          error: res.stderr.trim() || `程式異常結束（exit code ${res.code}）`,
+        };
+      }
+      return {
+        stdout: res.stdout || '',
+        error: null,
+      };
+    }
+
     const results = [];
     const cases = Array.isArray(topic_cases) ? topic_cases : [];
     for (let i = 0; i < cases.length; ++i) {
-      // cases[].input;
-      const run_res = await runCase_cpp(cases[i]?.input || "");
-      const expected = cases[i]?.output ?? "";
+      const caseInput = String(cases[i]?.input ?? '');
+      const expected = String(cases[i]?.output ?? '');
+      const run_res = await runCase_cpp(caseInput);
       const passed = !run_res.error && (normalizeOutput(run_res.stdout) === normalizeOutput(expected));
       results.push({
         id: i,
+        input: caseInput,
         passed,
         userOutput: run_res.stdout,
         standardOutput: expected,
-        error: run_res.error
+        error: run_res.error,
       });
     }
+
     return {
-      status: "SUCCESS",
+      status: 'SUCCESS',
       results,
     };
   } finally {
@@ -144,9 +248,11 @@ export async function exeSB_cpp(
       console.error('[SB] failed to clean up temp sandbox dir:', cleanErr?.message || cleanErr);
     });
   }
-};
-
+}
 
 export default {
   exeSB_cpp,
+  normalizeOutput,
+  buildDockerRunArgs,
+  spawnProcess,
 };

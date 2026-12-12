@@ -6,6 +6,7 @@
   <title>我的成績 | AI Code Grader</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/assets/css/student/student_grades_1.css"/>
+  <link rel="stylesheet" href="/assets/css/common/code_highlight.css"/>
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
   <script src="/assets/js/common/shared.js"></script>
   <script src="/assets/js/common/portal.js"></script>
@@ -23,7 +24,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <a class="btn secondary" href="/student/submissions">我的繳交紀錄</a>
-          <button type="button" id="refreshBtn" class="secondary">重新整理</button>
+          <button type="button" id="refreshBtn" class="btn secondary">重新整理</button>
         </div>
       </div>
 
@@ -32,7 +33,7 @@
         <div class="kpi-card"><span>正式測驗紀錄</span><strong id="kpiExams">0</strong></div>
         <div class="kpi-card"><span>題庫成績筆數</span><strong id="kpiGrades">0</strong></div>
         <div class="kpi-card"><span>題庫平均分數</span><strong id="kpiAvg" class="text-indigo-300">—</strong></div>
-        <div class="kpi-card"><span>及格率（≥ 60 分）</span><strong id="kpiPassRate" class="text-emerald-300">—</strong></div>
+        <div class="kpi-card"><span>及格率（≥ 60%）</span><strong id="kpiPassRate" class="text-emerald-300">—</strong></div>
       </div>
 
       <p id="statusMsg" class="text-sm text-blue-300 mb-4" role="status"></p>
@@ -59,6 +60,7 @@
       </section>
     </main>
   </div>
+  <script src="/assets/js/common/code_highlight.js"></script>
   <script src="/assets/js/student/student_grades_1.js"></script>
 </body>
 </html>

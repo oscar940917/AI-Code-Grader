@@ -1,7 +1,10 @@
 // /exam/statistics - Clean structured grade report (never dumps raw JSON to students)
 const $ = id => document.getElementById(id);
-const teacher = ACG.user()?.role === 'teacher';
+const teacher = ['teacher', 'admin'].includes(ACG.user()?.role);
 let exams = [];
+// Persist user-expanded code <details> panels & selected rule highlights across 15s auto-refreshes
+const openCodeDetails = new Set();
+const selectedRuleKeys = new Map();
 
 const STATUS_META = {
     draft: { label: '作答中', badgeCls: 'badge-pending' },
@@ -20,6 +23,144 @@ function getScoreTier(score, maxScore) {
     if (ratio >= 1) return 'full';
     if (ratio >= 0.7) return 'mid';
     return 'low';
+}
+
+function extractDisplayTestCases(item) {
+    if (Array.isArray(item?.test_cases) && item.test_cases.length) {
+        return item.test_cases.map((tc, idx) => ({
+            index: tc.index ?? (idx + 1),
+            input: String(tc.input ?? ''),
+            expected: String(tc.expected ?? ''),
+            actual: String(tc.actual ?? ''),
+            passed: Boolean(tc.passed),
+            error: tc.error || null,
+            hidden: false,
+        }));
+    }
+    const rawCases = item?.sandbox?.case_outputs;
+    if (Array.isArray(rawCases) && rawCases.length) {
+        return rawCases
+            .filter((tc) => teacher || !tc?.hidden)
+            .map((tc, idx) => ({
+                index: idx + 1,
+                input: String(tc.input ?? ''),
+                expected: String(tc.expected ?? tc.standardOutput ?? ''),
+                actual: String(tc.actual ?? tc.userOutput ?? ''),
+                passed: Boolean(tc.passed),
+                error: tc.error || null,
+                hidden: Boolean(tc.hidden),
+            }));
+    }
+    return [];
+}
+
+function renderTestCasesSection(item) {
+    const cases = extractDisplayTestCases(item);
+    const hiddenSummary = item?.hidden_tests_summary;
+    if (!cases.length && !(hiddenSummary && hiddenSummary.total > 0)) return null;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'report-tests-section';
+
+    const head = document.createElement('div');
+    head.className = 'report-tests-head';
+
+    const title = document.createElement('div');
+    title.className = 'report-tests-title';
+    title.textContent = '測資輸入與輸出比對';
+    head.append(title);
+
+    const pills = document.createElement('div');
+    pills.className = 'report-tests-pills';
+    if (cases.length) {
+        const passedCnt = cases.filter((c) => c.passed).length;
+        const p = document.createElement('span');
+        p.className = `report-test-summary-pill ${passedCnt === cases.length ? 'is-pass' : 'is-fail'}`;
+        p.textContent = `公開測資通過 ${passedCnt} / ${cases.length} 筆`;
+        pills.append(p);
+    }
+    if (!teacher && hiddenSummary && hiddenSummary.total > 0) {
+        const hp = document.createElement('span');
+        hp.className = `report-test-summary-pill ${hiddenSummary.passed === hiddenSummary.total ? 'is-pass' : 'is-fail'}`;
+        hp.textContent = `隱藏測資通過 ${hiddenSummary.passed} / ${hiddenSummary.total} 筆`;
+        pills.append(hp);
+    }
+    head.append(pills);
+    wrap.append(head);
+
+    if (cases.length) {
+        const list = document.createElement('div');
+        list.className = 'report-tests-list';
+
+        cases.forEach((tc) => {
+            const card = document.createElement('div');
+            card.className = `report-test-card ${tc.passed ? 'is-pass' : 'is-fail'}`;
+
+            const cHead = document.createElement('div');
+            cHead.className = 'report-test-card-head';
+
+            const cName = document.createElement('span');
+            cName.className = 'report-test-name';
+            cName.textContent = `測資 #${tc.index}`;
+            cHead.append(cName);
+
+            const badges = document.createElement('div');
+            badges.className = 'report-test-badges';
+            if (teacher && tc.hidden) {
+                const hTag = document.createElement('span');
+                hTag.className = 'report-test-badge is-hidden';
+                hTag.textContent = '隱藏測資';
+                badges.append(hTag);
+            }
+            const statusTag = document.createElement('span');
+            statusTag.className = `report-test-badge ${tc.passed ? 'is-pass' : 'is-fail'}`;
+            statusTag.textContent = tc.passed ? '通過 ✓' : '未通過 ✗';
+            badges.append(statusTag);
+            cHead.append(badges);
+            card.append(cHead);
+
+            const ioGrid = document.createElement('div');
+            ioGrid.className = 'report-test-io-grid';
+
+            const makeIoCol = (label, value, emptyHint) => {
+                const col = document.createElement('div');
+                col.className = 'report-test-io-col';
+                const lbl = document.createElement('div');
+                lbl.className = 'report-test-io-label';
+                lbl.textContent = label;
+                const pre = document.createElement('pre');
+                pre.className = 'report-test-io-pre';
+                if (value === '') {
+                    pre.classList.add('is-empty');
+                    pre.textContent = emptyHint;
+                } else {
+                    pre.textContent = value;
+                }
+                col.append(lbl, pre);
+                return col;
+            };
+
+            ioGrid.append(
+                makeIoCol('輸入 (stdin)', tc.input, '（無輸入）'),
+                makeIoCol('預期輸出 (expected)', tc.expected, '（空字串）'),
+                makeIoCol('實際輸出 (actual)', tc.actual, '（無輸出）')
+            );
+            card.append(ioGrid);
+
+            if (tc.error) {
+                const err = document.createElement('div');
+                err.className = 'report-test-err';
+                err.textContent = `執行錯誤：${tc.error}`;
+                card.append(err);
+            }
+
+            list.append(card);
+        });
+
+        wrap.append(list);
+    }
+
+    return wrap;
 }
 
 function renderStudentCard(record, exam, maxScore) {
@@ -116,6 +257,118 @@ function renderStudentCard(record, exam, maxScore) {
             }
             qCard.append(qHead);
 
+            const code = record.answers?.[i];
+            const panelKey = `${exam.uuid}:${record.uuid || record.user_uuid || 'me'}:${i}`;
+            let detailsEl = null;
+            let viewerEl = null;
+            if (typeof code === 'string') {
+                detailsEl = document.createElement('details');
+                detailsEl.className = 'report-code-details';
+                // Restore previously opened state so periodic refreshes NEVER auto-collapse the code panel
+                if (openCodeDetails.has(panelKey)) {
+                    detailsEl.open = true;
+                }
+                const sum = document.createElement('summary');
+                sum.textContent = '檢視我提交的程式碼';
+                viewerEl = ACGCode.createViewer(code, {
+                    language: 'C/C++',
+                    emptyText: '（本題未作答）',
+                    maxHeight: '320px',
+                });
+                detailsEl.append(sum, viewerEl);
+            }
+
+            const lineBinder = viewerEl
+                ? ACGCode.createLineBinder(viewerEl, {
+                    onBeforeHighlight: () => {
+                        if (detailsEl && !detailsEl.open) {
+                            detailsEl.open = true;
+                            openCodeDetails.add(panelKey);
+                        }
+                    },
+                    onSelectionChange: (selectedKey) => {
+                        if (selectedKey) selectedRuleKeys.set(panelKey, selectedKey);
+                        else selectedRuleKeys.delete(panelKey);
+                    },
+                })
+                : null;
+
+            // Compile error box (student-safe sanitized stderr + clickable error lines)
+            const compileErr = item?.compile_error || null;
+            const compileLines = compileErr
+                ? ACGCode.sanitizeLineNumbers(
+                    Array.isArray(compileErr.error_lines) && compileErr.error_lines.length
+                        ? compileErr.error_lines
+                        : ACGCode.extractCompileErrorLines(compileErr.message)
+                )
+                : [];
+            if (compileErr && compileErr.message) {
+                const errBox = document.createElement('div');
+                errBox.className = 'report-compile-error';
+                const errHead = document.createElement('div');
+                errHead.className = 'report-compile-head';
+                const errLbl = document.createElement('strong');
+                errLbl.textContent = '編譯錯誤訊息';
+                errHead.append(errLbl);
+                const errBody = document.createElement('div');
+                errBody.className = 'report-compile-body';
+                errBody.textContent = compileErr.message;
+                errBox.append(errHead, errBody);
+                if (lineBinder && compileLines.length) {
+                    lineBinder.bind(errBox, compileLines, { mode: 'error', badgeTarget: errHead, key: 'compile' });
+                }
+                qCard.append(errBox);
+            }
+
+            // Per-rule breakdown table (supports both error_lines & positive highlight_lines)
+            const breakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
+            if (breakdown.length) {
+                const table = document.createElement('table');
+                table.className = 'report-breakdown-table';
+                const thead = document.createElement('thead');
+                thead.innerHTML = '<tr><th>評分規則</th><th>得分</th><th>評語與修正建議</th></tr>';
+                table.append(thead);
+
+                const tbody = document.createElement('tbody');
+                breakdown.forEach((b, bIdx) => {
+                    const tr = document.createElement('tr');
+                    const tdRule = document.createElement('td');
+                    const isAuto = b.type === 'auto_test';
+                    const pill = document.createElement('span');
+                    pill.className = `report-rule-pill ${isAuto ? 'is-auto' : 'is-ai'}`;
+                    pill.textContent = isAuto ? '自動測資' : 'AI 評斷';
+                    const ruleTxt = document.createElement('span');
+                    ruleTxt.textContent = b.rule || `規則 ${(b.rule_index ?? bIdx) + 1}`;
+                    tdRule.append(pill, ruleTxt);
+
+                    const { lines: resolvedLines, mode: resolvedMode } = ACGCode.resolveRuleHighlight(b, compileLines);
+                    if (lineBinder && resolvedLines.length) {
+                        lineBinder.bind(tr, resolvedLines, {
+                            mode: resolvedMode,
+                            badgeTarget: tdRule,
+                            key: `rule:${b.rule_index ?? bIdx}`,
+                        });
+                    }
+
+                    const tdScore = document.createElement('td');
+                    tdScore.className = 'report-score-cell';
+                    tdScore.textContent = `${b.earned_score ?? 0} / ${b.max_score ?? 0}`;
+
+                    const tdReason = document.createElement('td');
+                    tdReason.textContent = b.reason || '—';
+
+                    tr.append(tdRule, tdScore, tdReason);
+                    tbody.append(tr);
+                });
+                table.append(tbody);
+                qCard.append(table);
+            }
+
+            const testsSection = renderTestCasesSection(item);
+            if (testsSection) {
+                qCard.append(testsSection);
+            }
+
             if (item?.feedback && String(item.feedback).trim()) {
                 const fb = document.createElement('div');
                 fb.className = 'report-q-feedback';
@@ -123,17 +376,29 @@ function renderStudentCard(record, exam, maxScore) {
                 qCard.append(fb);
             }
 
-            const code = record.answers?.[i];
-            if (typeof code === 'string') {
-                const details = document.createElement('details');
-                details.className = 'report-code-details';
-                const sum = document.createElement('summary');
-                sum.textContent = '檢視我提交的程式碼';
-                const pre = document.createElement('pre');
-                pre.className = 'report-code-pre';
-                pre.textContent = code.trim() ? code : '（本題未作答）';
-                details.append(sum, pre);
-                qCard.append(details);
+            if (detailsEl) {
+                if (lineBinder) {
+                    // Restore previously selected rule highlight when panel was already open
+                    const savedKey = selectedRuleKeys.get(panelKey);
+                    if (detailsEl.open) {
+                        if (savedKey) {
+                            lineBinder.selectByKey(savedKey, { scroll: false, triggerBefore: false });
+                        } else {
+                            lineBinder.selectFirst({ scroll: false, triggerBefore: false });
+                        }
+                    }
+                    detailsEl.addEventListener('toggle', () => {
+                        if (detailsEl.open) {
+                            openCodeDetails.add(panelKey);
+                            if (!selectedRuleKeys.has(panelKey)) {
+                                lineBinder.selectFirst({ scroll: false, triggerBefore: false });
+                            }
+                        } else {
+                            openCodeDetails.delete(panelKey);
+                        }
+                    });
+                }
+                qCard.append(detailsEl);
             }
 
             qList.append(qCard);

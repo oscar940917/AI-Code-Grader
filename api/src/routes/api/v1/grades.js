@@ -62,6 +62,25 @@ const grade_patch_schema = z.object({
 
 const router = express.Router();
 
+// resolve effective max score for a bank question (falls back to 100 for legacy total=0 questions)
+function resolveQuestionMaxScore(rawGrades) {
+  let parsed = rawGrades;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      parsed = null;
+    }
+  }
+  const total = Number(parsed?.total);
+  if (Number.isFinite(total) && total > 0) return total;
+  if (Array.isArray(parsed?.rubrics) && parsed.rubrics.length) {
+    const sum = parsed.rubrics.reduce((acc, r) => acc + Math.max(0, Number(r?.score) || 0), 0);
+    if (Number.isFinite(sum) && sum > 0) return sum;
+  }
+  return 100;
+}
+
 // project only public UUID fields (strip internal id/user_id/question_id)
 function toPublicGrade(row) {
   return {
@@ -72,6 +91,7 @@ function toPublicGrade(row) {
     question_title: row.question_title,
     submission_uuid: row.submission_uuid ?? null,
     score: row.score,
+    max_score: resolveQuestionMaxScore(row.question_grades),
     comment: row.comment ?? '',
     created_at: row.created_at,
     updated_at: row.updated_at ?? row.created_at,

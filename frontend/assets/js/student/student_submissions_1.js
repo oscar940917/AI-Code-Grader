@@ -71,6 +71,7 @@ function renderList() {
         const isOpen = expandedSet.has(s.uuid);
         const toggleBtn = document.createElement('button');
         toggleBtn.type = 'button';
+        toggleBtn.className = 'btn primary';
         toggleBtn.textContent = isOpen ? '收合程式碼' : '檢視完整程式碼';
         toggleBtn.onclick = () => {
             if (expandedSet.has(s.uuid)) expandedSet.delete(s.uuid);
@@ -88,10 +89,11 @@ function renderList() {
         card.append(head);
 
         if (isOpen) {
-            const pre = document.createElement('pre');
-            pre.className = 'code-viewer';
-            pre.textContent = s.code && s.code.trim() ? s.code : '（無程式碼內容）';
-            card.append(pre);
+            card.append(ACGCode.createViewer(s.code || '', {
+                language: s.language || 'C/C++',
+                emptyText: '（無程式碼內容）',
+                maxHeight: '360px',
+            }));
         }
 
         container.append(card);

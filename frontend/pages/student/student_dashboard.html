@@ -1,56 +1,121 @@
 <!DOCTYPE html>
-
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>AI Code Grader - 學生專區</title>
-<!-- 引入 Tailwind CSS -->
-<script src="https://cdn.tailwindcss.com"></script>
-<!-- 引入 Lucide Icons 圖標 -->
-<script src="https://unpkg.com/lucide@latest"></script>
-<script src="/assets/js/common/shared.js"></script><link href="/assets/css/common/navigation.css" rel="stylesheet"/><script defer="" src="/assets/js/common/navigation.js"></script></head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col" data-nav-role="student">
-<!-- 頂部導覽列 (Navbar) -->
-<header class="acg-top" data-acg-header></header>
-<!-- 主要內容區塊 -->
-<div class="acg-layout">
-<!-- 側邊欄導覽 -->
-<aside class="acg-side" data-acg-side></aside>
-<!-- 內容呈現區 -->
-<main class="flex-1 p-8 overflow-y-auto">
-<!-- 1. 課程講義 / PPT 頁面 -->
-<!-- 2. 線上程式練習頁面 -->
-<div class="space-y-6" id="tab-practice">
-<div>
-<h2 class="text-2xl font-bold mb-1">線上程式練習</h2>
-<p class="text-slate-400 text-sm">挑選 C++ 題目進行編寫，提交後系統將自動呼叫 AI 進行程式碼健檢與評分。</p>
-</div>
-<div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
-<div class="flex justify-between items-center mb-4">
-<div>
-<span class="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded">簡單</span>
-<h3 class="text-lg font-bold mt-1">P1. C++ 陣列最大值尋找</h3>
-</div>
-<span class="text-xs text-slate-400">狀態：<span class="text-green-400 font-semibold">已完成</span></span>
-</div>
-<p class="text-slate-300 text-sm mb-4">請寫一個 C++ 程式，接收一組整數陣列，並透過函式回傳其中的最大值。</p>
-<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition-all shadow-lg shadow-indigo-600/30" onclick="location.href='/student/exam'">
-                        進入作答
-                    </button>
-</div>
-</div>
-<!-- 3. 線上考試專區頁面 -->
-<div class="hidden space-y-6" id="tab-exam">
-<div>
-<h2 class="text-2xl font-bold mb-1">線上考試專區</h2>
-<p class="text-slate-400 text-sm">查看目前進行中或即將到期的 C++ 上機考試。</p>
-</div>
-<div id="liveExams"></div>
-</div>
-</main>
-</div>
-<!-- 介面互動 JavaScript -->
-<script src="/assets/js/student/student_dashboard_1.js"></script>
-<script src="/assets/js/student/student_dashboard_2.js"></script><script src="/assets/js/student/student_dashboard_3.js"></script></body>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>學生總覽 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="/assets/css/student/student_dashboard_1.css"/>
+  <link rel="stylesheet" href="/assets/css/common/navigation.css"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body class="min-h-screen flex flex-col" data-nav-role="student">
+  <header class="acg-top" data-acg-header=""></header>
+  <div class="acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9 overflow-y-auto">
+      <!-- Hero / Student Basic Info -->
+      <section class="dash-hero">
+        <div class="dash-hero-info">
+          <div class="dash-avatar" id="heroAvatar">學</div>
+          <div class="dash-hero-text">
+            <p class="dash-eyebrow">學生個人總覽儀表板</p>
+            <h1 class="dash-title" id="heroGreeting">歡迎回來</h1>
+            <p class="dash-sub" id="heroMeta">載入個人資料中...</p>
+          </div>
+        </div>
+        <div class="dash-hero-actions">
+          <a class="dash-btn primary" href="/questions">前往題庫練習</a>
+          <a class="dash-btn secondary" href="/student/exam">進入考試測驗</a>
+          <button type="button" id="refreshDashBtn" class="dash-btn secondary">重新整理</button>
+        </div>
+      </section>
+
+      <p id="dashStatus" class="dash-status" role="status"></p>
+
+      <!-- Core Learning KPIs -->
+      <section class="dash-kpi-grid" aria-label="核心學習指標">
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">已完成題數</span>
+          <strong class="dash-kpi-val is-indigo" id="kpiSolvedCount">0</strong>
+          <span class="dash-kpi-hint" id="kpiSolvedHint">累計繳交紀錄</span>
+        </div>
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">平均得分率</span>
+          <strong class="dash-kpi-val is-emerald" id="kpiAvgScore">—</strong>
+          <span class="dash-kpi-hint" id="kpiAvgHint">已確認測驗與題庫成績</span>
+        </div>
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">進行中測驗</span>
+          <strong class="dash-kpi-val is-amber" id="kpiActiveExams">0</strong>
+          <span class="dash-kpi-hint">目前可立即進入作答</span>
+        </div>
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">正式測驗場次</span>
+          <strong class="dash-kpi-val is-sky" id="kpiTotalExams">0</strong>
+          <span class="dash-kpi-hint">所有已發布測驗</span>
+        </div>
+      </section>
+
+      <!-- Main Two-Column Insights -->
+      <section class="dash-two-col">
+        <div class="dash-panel">
+          <div class="dash-panel-head">
+            <div>
+              <h2>近期考試提醒</h2>
+              <p class="dash-panel-sub">進行中與即將開始的線上測驗</p>
+            </div>
+            <a class="dash-panel-link" href="/student/exam">全部考試 →</a>
+          </div>
+          <div id="upcomingExamsList" class="dash-list"></div>
+        </div>
+
+        <div class="dash-panel">
+          <div class="dash-panel-head">
+            <div>
+              <h2>最新成績動態</h2>
+              <p class="dash-panel-sub">最近已確認的正式測驗與題庫評分</p>
+            </div>
+            <a class="dash-panel-link" href="/student/grades">全部成績 →</a>
+          </div>
+          <div id="recentGradesList" class="dash-list"></div>
+        </div>
+      </section>
+
+      <!-- Quick Navigation Cards -->
+      <section class="dash-quick-section">
+        <h2 class="dash-section-title">快速前往</h2>
+        <div class="dash-quick-grid">
+          <a class="dash-quick-card" href="/student/materials">
+            <div class="dash-quick-badge is-sky">學習</div>
+            <h3>課程講義</h3>
+            <p>瀏覽並下載教師上傳的課程簡報、範例與補充教材。</p>
+          </a>
+          <a class="dash-quick-card" href="/questions">
+            <div class="dash-quick-badge is-indigo">練習</div>
+            <h3>題庫練習</h3>
+            <p>線上撰寫 C++ 程式碼、試跑範例與自訂測資並正式繳交。</p>
+          </a>
+          <a class="dash-quick-card" href="/student/exam">
+            <div class="dash-quick-badge is-emerald">考試</div>
+            <h3>考試測驗</h3>
+            <p>查看所有進行中、即將開始與已結束的正式測驗清單。</p>
+          </a>
+          <a class="dash-quick-card" href="/student/grades">
+            <div class="dash-quick-badge is-amber">結果</div>
+            <h3>我的成績</h3>
+            <p>檢視歷次正式測驗與題庫得分、及格率與逐條評語回饋。</p>
+          </a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/js/student/student_dashboard_1.js"></script>
+  <script src="/assets/js/student/student_dashboard_2.js"></script>
+  <script src="/assets/js/student/student_dashboard_3.js"></script>
+</body>
 </html>

@@ -1,2 +1,136 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>新增題目 | AI Code Grader</title><link href="/assets/css/common/portal.css" rel="stylesheet"/><script src="/assets/js/common/shared.js"></script><script src="/assets/js/common/portal.js"></script><link href="/assets/css/common/navigation.css" rel="stylesheet"/><script defer="" src="/assets/js/common/navigation.js"></script></head><body data-nav-role="teacher"><div class="acg-top" data-acg-header=""></div><div class="acg-layout"><aside class="acg-side" data-acg-side=""></aside><div class="acg-content"><main><h1>新增題目</h1><form id="create"><label>題目名稱</label><input id="title" required=""/><label>題目描述</label><textarea id="desc" required="" rows="7"></textarea><label>章節</label><input id="chapter"/><label>難度</label><select id="difficulty"><option>簡單</option><option>中等</option><option>困難</option></select><label>關鍵字</label><input id="keywords" placeholder="以逗號分隔"/><button>建立題目</button></form><a hidden="" id="view">檢視新題目</a><p id="status" role="status"></p></main></div></div><script src="/assets/js/teacher/question_create_1.js"></script><script src="/assets/js/teacher/question_create_2.js"></script></body></html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>新增題目 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/css/teacher/question_edit_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="teacher">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <p class="text-blue-300 text-sm mb-1">出題與考試管理 · 建立全新題庫題目</p>
+          <h1 class="text-3xl font-bold">新增題目</h1>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a class="btn secondary" href="/teacher/questions">題庫查詢</a>
+          <a class="btn secondary" href="/teacher/questions/edit">更新既有題目</a>
+        </div>
+      </div>
+
+      <!-- Import Question JSON Panel -->
+      <section class="panel" aria-labelledby="importJsonHeading">
+        <div class="section-head" style="margin-bottom:8px">
+          <div>
+            <h2 id="importJsonHeading" style="margin:0">匯入題目 JSON（<code>.json</code>）</h2>
+            <p class="text-xs text-slate-400 mt-1">
+              上傳先前匯出的題目 JSON 檔案，驗證通過後將自動填入下方所有欄位供檢視與微調；檔案內既有 <code>id</code> / <code>uuid</code> 會一律忽略，確保建立為全新題目。
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input
+              type="file"
+              id="importJsonInput"
+              accept=".json,application/json"
+              class="sr-only"
+              aria-label="匯入題目 JSON 檔案"
+            />
+            <label for="importJsonInput" id="importJsonLabel" class="btn secondary" style="margin:0;cursor:pointer">
+              匯入題目 JSON（.json）
+            </label>
+          </div>
+        </div>
+        <p id="importStatus" class="text-sm mt-2" role="status" aria-live="polite"></p>
+      </section>
+
+      <!-- Full Create Form -->
+      <form id="create">
+        <section class="panel">
+          <h2>基本題目內容</h2>
+          <label for="title">題目標題</label>
+          <input id="title" required placeholder="例如：兩數相加"/>
+
+          <label for="desc">題目敘述</label>
+          <textarea id="desc" rows="6" required placeholder="請輸入完整題目說明與要求..."></textarea>
+
+          <div class="meta-grid">
+            <div>
+              <label for="chapter">章節</label>
+              <input id="chapter" placeholder="例如：Ch.2 迴圈與陣列"/>
+            </div>
+            <div>
+              <label for="difficulty">難度</label>
+              <select id="difficulty">
+                <option value="">未設定</option>
+                <option>簡單</option>
+                <option>中等</option>
+                <option>困難</option>
+              </select>
+            </div>
+            <div>
+              <label for="keywords">關鍵字（逗號分隔）</label>
+              <input id="keywords" placeholder="for, array, sum"/>
+            </div>
+          </div>
+
+          <div class="io-grid">
+            <div>
+              <label for="sampleInput">輸入說明 / 範例輸入</label>
+              <textarea id="sampleInput" rows="3" placeholder="例如：第一行輸入兩個整數 A 與 B"></textarea>
+            </div>
+            <div>
+              <label for="sampleOutput">輸出說明 / 範例輸出</label>
+              <textarea id="sampleOutput" rows="3" placeholder="例如：輸出 A + B 的總和並換行"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dynamic Test Cases (Sample + Hidden) -->
+        <section class="panel">
+          <div class="section-head">
+            <div>
+              <h2 style="margin:0">範例與隱藏測資（<code>tests</code>）</h2>
+              <p class="text-xs text-slate-400 mt-1">可動態新增、修改與刪除個別測資；送出時會自動過濾空白無效列。</p>
+            </div>
+            <button type="button" id="addTestBtn" class="secondary">＋ 新增測資</button>
+          </div>
+          <div id="testsList" class="dynamic-list"></div>
+        </section>
+
+        <!-- Dynamic Default Rubrics -->
+        <section class="panel">
+          <div class="section-head">
+            <div>
+              <h2 style="margin:0">預設評分規準（<code>grades.rubrics</code>）</h2>
+              <p class="text-xs text-slate-400 mt-1">將同步維護 <code>grades.rules</code> 與預設總分。</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="rubricTotalBadge" class="total-badge">預設總分：0 分</span>
+              <button type="button" id="addRubricBtn" class="secondary">＋ 新增規準</button>
+            </div>
+          </div>
+          <div id="rubricsList" class="dynamic-list"></div>
+        </section>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="submit" id="saveBtn">建立題目</button>
+          <a id="view" class="btn secondary hidden" href="/questions" target="_blank" rel="noopener">檢視新題目</a>
+        </div>
+        <p id="status" class="mt-4 text-sm" role="status" aria-live="polite"></p>
+      </form>
+    </main>
+  </div>
+  <script src="/assets/js/common/question_json.js"></script>
+  <script src="/assets/js/teacher/question_create_1.js"></script>
+  <script src="/assets/js/teacher/question_create_2.js"></script>
+</body>
+</html>
