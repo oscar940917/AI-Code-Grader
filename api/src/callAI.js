@@ -301,16 +301,17 @@ Return ONLY a raw, valid JSON object (no markdown fences, no extra text) followi
   - \`max_score\`: Integer extracted from the rule description.
   - \`earned_score\`: Integer score awarded for this specific rule (\`0 <= earned_score <= max_score\`).
   - \`reason\`: Concise Traditional Chinese justification for this rule's score.
+  - \`error_lines\`: Array of 1-based positive integer line numbers in \`numbered_code\` where the issue/deduction for this rule occurs (use \`[]\` when full marks or no specific line applies).
 - \`scores\`: An array of $N$ integers extracted directly from \`breakdown[*].earned_score\` in the exact same order.
 - \`total_score\`: The exact mathematical sum of \`scores\`.
 
 # OUTPUT EXAMPLE
 {
   "breakdown": [
-    { "rule_index": 0, "max_score": 20, "earned_score": 20, "reason": "正確使用標準輸入讀取兩個整數。" },
-    { "rule_index": 1, "max_score": 40, "earned_score": 40, "reason": "正確執行 a + b 整數加法運算。" },
-    { "rule_index": 2, "max_score": 20, "earned_score": 10, "reason": "有輸出結果，但結尾缺少換行符號。" },
-    { "rule_index": 3, "max_score": 20, "earned_score": 20, "reason": "語法正確，變數命名清晰且可正常編譯。" }
+    { "rule_index": 0, "max_score": 20, "earned_score": 20, "reason": "正確使用標準輸入讀取兩個整數。", "error_lines": [] },
+    { "rule_index": 1, "max_score": 40, "earned_score": 40, "reason": "正確執行 a + b 整數加法運算。", "error_lines": [] },
+    { "rule_index": 2, "max_score": 20, "earned_score": 10, "reason": "第 6 行有輸出結果，但結尾缺少換行符號。", "error_lines": [6] },
+    { "rule_index": 3, "max_score": 20, "earned_score": 20, "reason": "語法正確，變數命名清晰且可正常編譯。", "error_lines": [] }
   ],
   "scores": [20, 40, 10, 20],
   "total_score": 90
@@ -355,11 +356,17 @@ ${JSON.stringify({
       */
     ]
   };
+  const numbered_code = String(code ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line, idx) => `${idx + 1}: ${line}`)
+    .join('\n');
+
   const contents = [
     {
       role: 'user',
       parts: [{
-        text: JSON.stringify({ code })
+        text: JSON.stringify({ code, numbered_code })
       }]
     }
   ];

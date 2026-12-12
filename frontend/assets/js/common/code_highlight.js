@@ -136,6 +136,89 @@
         return highlightLines(source).join('\n');
     }
 
+    function sanitizeLineNumbers(rawLines) {
+        const src = Array.isArray(rawLines)
+            ? rawLines
+            : (rawLines !== undefined && rawLines !== null && rawLines !== '' ? [rawLines] : []);
+        const uniq = new Set();
+        for (const item of src) {
+            if (typeof item === 'boolean' || item === null || item === undefined) continue;
+            const n = Number(item);
+            if (Number.isInteger(n) && n >= 1) {
+                uniq.add(n);
+            }
+        }
+        return [...uniq].sort((a, b) => a - b);
+    }
+
+    // Frontend fallback parser for compiler stderr diagnostics (e.g. main.cpp:12:5: error:)
+    function extractCompileErrorLines(stderr) {
+        const text = String(stderr ?? '');
+        if (!text.trim()) return [];
+        const found = [];
+        const errorRegex = /(?:^|[\s"'`(\[])(?:[\w./\\-]+\.(?:cpp|cc|cxx|c|h|hpp)):(\d+)(?::\d+)?\s*:\s*(?:fatal\s+)?error\b/gim;
+        let m;
+        while ((m = errorRegex.exec(text)) !== null) {
+            found.push(Number(m[1]));
+        }
+        if (!found.length) {
+            const fallbackRegex = /\bmain\.(?:cpp|cc|c):(\d+)\b/gi;
+            while ((m = fallbackRegex.exec(text)) !== null) {
+                found.push(Number(m[1]));
+            }
+        }
+        return sanitizeLineNumbers(found);
+    }
+
+    function formatLineBadge(lines) {
+        const clean = sanitizeLineNumbers(lines);
+        if (!clean.length) return '';
+        if (clean.length <= 3) return `第 ${clean.join('、')} 行`;
+        return `第 ${clean.slice(0, 3).join('、')} 等 ${clean.length} 行`;
+    }
+
+    function clearViewerHighlights(viewer) {
+        if (!viewer || typeof viewer.querySelectorAll !== 'function') return;
+        viewer.querySelectorAll('.acg-code-line.is-error-line').forEach(el => {
+            el.classList.remove('is-error-line');
+        });
+    }
+
+    function highlightViewerLines(viewer, lines, options = {}) {
+        const { scroll = true } = options;
+        if (!viewer || typeof viewer.querySelectorAll !== 'function') return [];
+        clearViewerHighlights(viewer);
+
+        const clean = sanitizeLineNumbers(lines);
+        if (!clean.length) return [];
+
+        const matched = [];
+        let firstEl = null;
+        for (const lineNum of clean) {
+            const row = viewer.querySelector(`.acg-code-line[data-line="${lineNum}"]`);
+            if (row) {
+                row.classList.add('is-error-line');
+                matched.push(lineNum);
+                if (!firstEl) firstEl = row;
+            }
+        }
+
+        if (scroll && firstEl) {
+            const scrollBox = viewer.querySelector('.acg-code-scroll');
+            if (scrollBox && typeof scrollBox.scrollTo === 'function') {
+                const targetTop = Math.max(
+                    0,
+                    firstEl.offsetTop - Math.max(0, (scrollBox.clientHeight - firstEl.offsetHeight) / 2)
+                );
+                scrollBox.scrollTo({ top: targetTop, behavior: 'smooth' });
+            } else if (typeof firstEl.scrollIntoView === 'function') {
+                firstEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        return matched;
+    }
+
     async function copyToClipboard(text) {
         if (navigator?.clipboard?.writeText) {
             await navigator.clipboard.writeText(text);
@@ -164,6 +247,10 @@
         const raw = typeof code === 'string' ? code : '';
         const wrap = document.createElement('div');
         wrap.className = 'acg-code-viewer' + (className ? ` ${className}` : '');
+
+        // Instance methods for interactive error-line highlighting
+        wrap.highlightLines = (targetLines, opts) => highlightViewerLines(wrap, targetLines, opts);
+        wrap.clearHighlights = () => clearViewerHighlights(wrap);
 
         if (!raw.trim()) {
             const empty = document.createElement('div');
@@ -217,6 +304,7 @@
         for (let i = 0; i < lines.length; i++) {
             const row = document.createElement('div');
             row.className = 'acg-code-line';
+            row.dataset.line = String(i + 1);
 
             const ln = document.createElement('span');
             ln.className = 'acg-code-ln';
@@ -246,10 +334,102 @@
         return viewer;
     }
 
+    // Bind clickable rule rows & error boxes to a viewer instance with toggle & auto-highlight-first support
+    function createLineBinder(viewer, options = {}) {
+        const { onBeforeHighlight } = options;
+        let activeEl = null;
+        let firstEntry = null;
+
+        function deactivate() {
+            if (activeEl) {
+                activeEl.classList.remove('is-line-selected');
+                activeEl.setAttribute('aria-pressed', 'false');
+                activeEl = null;
+            }
+            if (viewer && typeof viewer.clearHighlights === 'function') {
+                viewer.clearHighlights();
+            }
+        }
+
+        function activate(el, lines, { scroll = true, triggerBefore = true } = {}) {
+            if (activeEl && activeEl !== el) {
+                activeEl.classList.remove('is-line-selected');
+                activeEl.setAttribute('aria-pressed', 'false');
+            }
+            activeEl = el;
+            el.classList.add('is-line-selected');
+            el.setAttribute('aria-pressed', 'true');
+            if (triggerBefore && typeof onBeforeHighlight === 'function') {
+                onBeforeHighlight();
+            }
+            if (viewer && typeof viewer.highlightLines === 'function') {
+                viewer.highlightLines(lines, { scroll });
+            }
+        }
+
+        function bind(el, rawLines, { badgeTarget = null } = {}) {
+            const lines = sanitizeLineNumbers(rawLines);
+            if (!el || !lines.length) return false;
+
+            el.classList.add('acg-line-clickable');
+            el.tabIndex = 0;
+            el.setAttribute('aria-pressed', 'false');
+            const badgeText = formatLineBadge(lines);
+            el.title = `點擊定位程式碼${badgeText}（再次點擊取消高亮）`;
+
+            if (badgeTarget) {
+                const badge = document.createElement('span');
+                badge.className = 'acg-line-badge';
+                badge.textContent = badgeText;
+                badgeTarget.append(badge);
+            }
+
+            const toggle = () => {
+                if (activeEl === el) {
+                    deactivate();
+                } else {
+                    activate(el, lines, { scroll: true, triggerBefore: true });
+                }
+            };
+
+            el.addEventListener('click', toggle);
+            el.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggle();
+                }
+            });
+
+            if (!firstEntry) {
+                firstEntry = { el, lines };
+            }
+            return true;
+        }
+
+        function selectFirst({ scroll = false, triggerBefore = false } = {}) {
+            if (!firstEntry || activeEl) return false;
+            activate(firstEntry.el, firstEntry.lines, { scroll, triggerBefore });
+            return true;
+        }
+
+        return {
+            bind,
+            selectFirst,
+            clear: deactivate,
+            hasItems: () => Boolean(firstEntry),
+        };
+    }
+
     const api = {
         tokenizeCpp,
         highlightLines,
         highlightHtml,
+        sanitizeLineNumbers,
+        extractCompileErrorLines,
+        formatLineBadge,
+        highlightErrorLines: highlightViewerLines,
+        clearHighlights: clearViewerHighlights,
+        createLineBinder,
         createViewer,
         renderInto,
     };

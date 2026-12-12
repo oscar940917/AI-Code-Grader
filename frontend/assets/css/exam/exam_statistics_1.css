@@ -276,6 +276,75 @@ main.exam-stat-main {
   line-height: 1.55;
 }
 
+.report-compile-error {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(153, 27, 27, 0.22);
+  border: 1px solid #b91c1c;
+  color: #fecaca;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.report-compile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.report-compile-body {
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.report-breakdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+
+.report-breakdown-table th,
+.report-breakdown-table td {
+  text-align: left;
+  padding: 7px 9px;
+  border-bottom: 1px solid #1e2d45;
+  vertical-align: top;
+}
+
+.report-breakdown-table th {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.report-score-cell {
+  white-space: nowrap;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.report-rule-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.report-rule-pill.is-ai {
+  background: rgba(99, 102, 241, 0.22);
+  color: #c7d2fe;
+}
+
+.report-rule-pill.is-auto {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
 .report-code-details {
   margin-top: 10px;
 }
@@ -339,6 +408,27 @@ main.exam-stat-main {
   background: #ffffff;
   border-color: #e2e8f0;
   color: #334155;
+}
+[data-acg-theme="light"] .report-compile-error {
+  background: #fef2f2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+[data-acg-theme="light"] .report-breakdown-table th,
+[data-acg-theme="light"] .report-breakdown-table td {
+  border-bottom-color: #e2e8f0;
+  color: #1e293b;
+}
+[data-acg-theme="light"] .report-score-cell {
+  color: #1d4ed8;
+}
+[data-acg-theme="light"] .report-rule-pill.is-ai {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+[data-acg-theme="light"] .report-rule-pill.is-auto {
+  background: #d1fae5;
+  color: #065f46;
 }
 [data-acg-theme="light"] .badge-confirmed,
 [data-acg-theme="light"] .tier-full {

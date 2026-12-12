@@ -116,6 +116,100 @@ function renderStudentCard(record, exam, maxScore) {
             }
             qCard.append(qHead);
 
+            const code = record.answers?.[i];
+            let detailsEl = null;
+            let viewerEl = null;
+            if (typeof code === 'string') {
+                detailsEl = document.createElement('details');
+                detailsEl.className = 'report-code-details';
+                const sum = document.createElement('summary');
+                sum.textContent = '檢視我提交的程式碼';
+                viewerEl = ACGCode.createViewer(code, {
+                    language: 'C/C++',
+                    emptyText: '（本題未作答）',
+                    maxHeight: '320px',
+                });
+                detailsEl.append(sum, viewerEl);
+            }
+
+            const lineBinder = viewerEl
+                ? ACGCode.createLineBinder(viewerEl, {
+                    onBeforeHighlight: () => {
+                        if (detailsEl && !detailsEl.open) detailsEl.open = true;
+                    },
+                })
+                : null;
+
+            // Compile error box (student-safe sanitized stderr + clickable error lines)
+            const compileErr = item?.compile_error || null;
+            const compileLines = compileErr
+                ? ACGCode.sanitizeLineNumbers(
+                    Array.isArray(compileErr.error_lines) && compileErr.error_lines.length
+                        ? compileErr.error_lines
+                        : ACGCode.extractCompileErrorLines(compileErr.message)
+                )
+                : [];
+            if (compileErr && compileErr.message) {
+                const errBox = document.createElement('div');
+                errBox.className = 'report-compile-error';
+                const errHead = document.createElement('div');
+                errHead.className = 'report-compile-head';
+                const errLbl = document.createElement('strong');
+                errLbl.textContent = '編譯錯誤訊息';
+                errHead.append(errLbl);
+                const errBody = document.createElement('div');
+                errBody.className = 'report-compile-body';
+                errBody.textContent = compileErr.message;
+                errBox.append(errHead, errBody);
+                if (lineBinder && compileLines.length) {
+                    lineBinder.bind(errBox, compileLines, { badgeTarget: errHead });
+                }
+                qCard.append(errBox);
+            }
+
+            // Per-rule breakdown table (student-safe; clickable rows jump & highlight code lines)
+            const breakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
+            if (breakdown.length) {
+                const table = document.createElement('table');
+                table.className = 'report-breakdown-table';
+                const thead = document.createElement('thead');
+                thead.innerHTML = '<tr><th>評分規則</th><th>得分</th><th>評語與修正建議</th></tr>';
+                table.append(thead);
+
+                const tbody = document.createElement('tbody');
+                for (const b of breakdown) {
+                    const tr = document.createElement('tr');
+                    const tdRule = document.createElement('td');
+                    const isAuto = b.type === 'auto_test';
+                    const pill = document.createElement('span');
+                    pill.className = `report-rule-pill ${isAuto ? 'is-auto' : 'is-ai'}`;
+                    pill.textContent = isAuto ? '自動測資' : 'AI 評斷';
+                    const ruleTxt = document.createElement('span');
+                    ruleTxt.textContent = b.rule || `規則 ${(b.rule_index ?? 0) + 1}`;
+                    tdRule.append(pill, ruleTxt);
+
+                    const rowLines = ACGCode.sanitizeLineNumbers(b.error_lines);
+                    const effectiveLines = rowLines.length
+                        ? rowLines
+                        : (Number(b.earned_score) < Number(b.max_score) ? compileLines : []);
+                    if (lineBinder && effectiveLines.length) {
+                        lineBinder.bind(tr, effectiveLines, { badgeTarget: tdRule });
+                    }
+
+                    const tdScore = document.createElement('td');
+                    tdScore.className = 'report-score-cell';
+                    tdScore.textContent = `${b.earned_score ?? 0} / ${b.max_score ?? 0}`;
+
+                    const tdReason = document.createElement('td');
+                    tdReason.textContent = b.reason || '—';
+
+                    tr.append(tdRule, tdScore, tdReason);
+                    tbody.append(tr);
+                }
+                table.append(tbody);
+                qCard.append(table);
+            }
+
             if (item?.feedback && String(item.feedback).trim()) {
                 const fb = document.createElement('div');
                 fb.className = 'report-q-feedback';
@@ -123,19 +217,15 @@ function renderStudentCard(record, exam, maxScore) {
                 qCard.append(fb);
             }
 
-            const code = record.answers?.[i];
-            if (typeof code === 'string') {
-                const details = document.createElement('details');
-                details.className = 'report-code-details';
-                const sum = document.createElement('summary');
-                sum.textContent = '檢視我提交的程式碼';
-                const viewer = ACGCode.createViewer(code, {
-                    language: 'C/C++',
-                    emptyText: '（本題未作答）',
-                    maxHeight: '320px',
-                });
-                details.append(sum, viewer);
-                qCard.append(details);
+            if (detailsEl) {
+                if (lineBinder) {
+                    detailsEl.addEventListener('toggle', () => {
+                        if (detailsEl.open) {
+                            lineBinder.selectFirst({ scroll: false, triggerBefore: false });
+                        }
+                    });
+                }
+                qCard.append(detailsEl);
             }
 
             qList.append(qCard);

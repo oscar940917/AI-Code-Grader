@@ -81,6 +81,68 @@ button.acg-code-copy.is-copied {
     background: rgba(255, 255, 255, 0.04);
 }
 
+.acg-code-line.is-error-line {
+    background: rgba(239, 68, 68, 0.22);
+    transition: background-color 0.18s ease;
+}
+
+.acg-code-line.is-error-line:hover {
+    background: rgba(239, 68, 68, 0.3);
+}
+
+.acg-code-line.is-error-line .acg-code-ln {
+    box-shadow: inset 4px 0 0 #f97316;
+    background: rgba(249, 115, 22, 0.22);
+    color: #fdba74;
+    font-weight: 700;
+}
+
+.acg-code-line.is-error-line .acg-code-text {
+    background: rgba(239, 68, 68, 0.12);
+}
+
+/* Shared clickable error-line badge & interactive rule affordance */
+.acg-line-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(249, 115, 22, 0.2);
+    border: 1px solid rgba(251, 146, 60, 0.55);
+    color: #fdba74;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.acg-line-clickable {
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.acg-line-clickable:hover {
+    background: rgba(249, 115, 22, 0.12) !important;
+}
+
+.acg-line-clickable:focus-visible {
+    outline: 2px solid #fb923c;
+    outline-offset: -2px;
+}
+
+.acg-line-clickable.is-line-selected {
+    background: rgba(239, 68, 68, 0.18) !important;
+    box-shadow: inset 3px 0 0 #f97316;
+}
+
+.acg-line-clickable.is-line-selected .acg-line-badge {
+    background: #ea580c;
+    border-color: #fb923c;
+    color: #ffffff;
+}
+
 .acg-code-ln {
     display: table-cell;
     width: 1%;
@@ -154,6 +216,46 @@ html[data-acg-theme="light"] button.acg-code-copy.is-copied {
 
 html[data-acg-theme="light"] .acg-code-line:hover {
     background: rgba(15, 23, 42, 0.035);
+}
+
+html[data-acg-theme="light"] .acg-code-line.is-error-line {
+    background: rgba(239, 68, 68, 0.14);
+}
+
+html[data-acg-theme="light"] .acg-code-line.is-error-line:hover {
+    background: rgba(239, 68, 68, 0.2);
+}
+
+html[data-acg-theme="light"] .acg-code-line.is-error-line .acg-code-ln {
+    box-shadow: inset 4px 0 0 #ea580c;
+    background: rgba(234, 88, 12, 0.16);
+    color: #b91c1c;
+    font-weight: 700;
+}
+
+html[data-acg-theme="light"] .acg-code-line.is-error-line .acg-code-text {
+    background: rgba(239, 68, 68, 0.08);
+}
+
+html[data-acg-theme="light"] .acg-line-badge {
+    background: #fff7ed;
+    border-color: #f97316;
+    color: #c2410c;
+}
+
+html[data-acg-theme="light"] .acg-line-clickable:hover {
+    background: #fff7ed !important;
+}
+
+html[data-acg-theme="light"] .acg-line-clickable.is-line-selected {
+    background: #fef2f2 !important;
+    box-shadow: inset 3px 0 0 #ea580c;
+}
+
+html[data-acg-theme="light"] .acg-line-clickable.is-line-selected .acg-line-badge {
+    background: #ea580c;
+    border-color: #c2410c;
+    color: #ffffff;
 }
 
 html[data-acg-theme="light"] .acg-code-ln {
