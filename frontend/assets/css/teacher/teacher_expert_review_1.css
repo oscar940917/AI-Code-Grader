@@ -361,7 +361,160 @@
     color: #94a3b8;
 }
 
+/* Structured failure diagnosis & single-AI adopt/publish controls */
+.expert-diag-card {
+    margin-top: 12px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: rgba(153, 27, 27, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    color: #fecaca;
+}
+
+.expert-diag-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.expert-diag-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #fecaca;
+}
+
+.expert-failed-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(239, 68, 68, 0.28);
+    border: 1px solid rgba(248, 113, 113, 0.6);
+    color: #fee2e2;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.expert-ok-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.22);
+    border: 1px solid rgba(52, 211, 153, 0.55);
+    color: #a7f3d0;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.expert-diag-summary {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #fecaca;
+}
+
+.expert-tech-details {
+    margin-top: 8px;
+}
+
+.expert-tech-details summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fca5a5;
+    user-select: none;
+}
+
+.expert-tech-body {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: #fca5a5;
+}
+
+.expert-visual-details {
+    margin-top: 14px;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.45);
+    padding: 12px 16px;
+}
+
+.expert-visual-details > summary {
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    color: #93c5fd;
+    user-select: none;
+}
+
+.expert-adopt-btn {
+    background: linear-gradient(135deg, #059669, #10b981) !important;
+    border: 1px solid #34d399 !important;
+    color: #ffffff !important;
+}
+
+.expert-adopt-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #047857, #059669) !important;
+}
+
+.expert-retry-btn {
+    background: #334155 !important;
+    border: 1px solid #475569 !important;
+    color: #f8fafc !important;
+}
+
+.expert-retry-btn:hover:not(:disabled) {
+    background: #475569 !important;
+}
+
 /* Light theme readability */
+html[data-acg-theme="light"] .expert-diag-card {
+    background: #fef2f2;
+    border-color: #ef4444;
+    color: #991b1b;
+}
+html[data-acg-theme="light"] .expert-diag-title,
+html[data-acg-theme="light"] .expert-diag-summary,
+html[data-acg-theme="light"] .expert-tech-details summary {
+    color: #991b1b;
+}
+html[data-acg-theme="light"] .expert-failed-pill {
+    background: #fee2e2;
+    border-color: #ef4444;
+    color: #b91c1c;
+}
+html[data-acg-theme="light"] .expert-ok-pill {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
+}
+html[data-acg-theme="light"] .expert-tech-body {
+    background: #ffffff;
+    border-color: #fecaca;
+    color: #7f1d1d;
+}
+html[data-acg-theme="light"] .expert-visual-details {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+html[data-acg-theme="light"] .expert-visual-details > summary {
+    color: #1d4ed8;
+}
+html[data-acg-theme="light"] .expert-retry-btn {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
 html[data-acg-theme="light"] .expert-card,
 html[data-acg-theme="light"] .expert-empty {
     background: #ffffff;

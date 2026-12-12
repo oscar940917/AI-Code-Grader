@@ -5,6 +5,56 @@ let currentExam = null;
 let attemptRecords = [];
 let seq = 0;
 const retryingUsers = new Set();
+const publishingUsers = new Set();
+
+function getAttemptModelTotal(resultObj, modelKey) {
+    if (!resultObj || typeof resultObj !== 'object') return null;
+    if (resultObj[modelKey] !== null && resultObj[modelKey] !== undefined && Number.isFinite(Number(resultObj[modelKey]))) {
+        return Math.round(Number(resultObj[modelKey]) * 100) / 100;
+    }
+    const items = Array.isArray(resultObj.items) ? resultObj.items : [];
+    let sum = 0;
+    let valid = 0;
+    for (const item of items) {
+        const t = getModelTotal(item?.[modelKey]);
+        if (t !== null) {
+            sum += t;
+            valid += 1;
+        }
+    }
+    return valid > 0 ? Math.round(sum * 100) / 100 : null;
+}
+
+async function adoptSingleModelAndPublish(examUuid, record, modelKey, customScore) {
+    const label = modelKey === 'gpt' ? 'GPT' : 'Gemini';
+    publishingUsers.add(record.user_uuid);
+    drawCurrentExam();
+    $('status').textContent = `正在採計 ${record.username} 的 ${label} 結果並發布...`;
+    try {
+        const body = { adopt_model: modelKey };
+        if (customScore !== undefined && customScore !== null && customScore !== '') {
+            body.score = Number(customScore);
+        }
+        const res = await Portal.request(
+            '/exams/' + encodeURIComponent(examUuid) + '/review/' + encodeURIComponent(record.user_uuid),
+            'POST',
+            body
+        );
+        if (res.data) {
+            upsertAttemptRecord(record.user_uuid, { ...res.data, _error: null });
+        } else {
+            await render();
+            return;
+        }
+        $('status').textContent = `已採計 ${record.username} 的 ${label} 結果並發布（${res.score} 分）`;
+    } catch (err) {
+        alert(err.message);
+        $('status').textContent = `發布失敗：${err.message}`;
+    } finally {
+        publishingUsers.delete(record.user_uuid);
+        drawCurrentExam();
+    }
+}
 
 const reviewOnly = location.pathname.replace(/\/+$/, '') === '/teacher/expert/review';
 
@@ -465,22 +515,58 @@ function drawCurrentExam() {
         }
 
         if (r.status === 'failed') {
-            const errLines = [r._error || result.error || '雙 AI 評分失敗'];
-            if (Array.isArray(result.errors) && result.errors.length) {
-                errLines.push(...result.errors);
-            }
-            const errBox = document.createElement('div');
-            errBox.className = 'expert-error-alert';
-            errBox.textContent = errLines.join('\n');
-            section.append(errBox);
+            const gptTotal = getAttemptModelTotal(result, 'gpt');
+            const gemTotal = getAttemptModelTotal(result, 'gemini');
 
-            if (result.gpt != null || result.gemini != null) {
+            const diag = document.createElement('div');
+            diag.className = 'expert-diag-card';
+            const diagHead = document.createElement('div');
+            diagHead.className = 'expert-diag-head';
+            const diagTitle = document.createElement('span');
+            diagTitle.className = 'expert-diag-title';
+            diagTitle.textContent = '模型執行診斷';
+            const gptPill = document.createElement('span');
+            gptPill.className = gptTotal !== null ? 'expert-ok-pill' : 'expert-failed-pill';
+            gptPill.textContent = gptTotal !== null ? `GPT 成功（${fmtNum(gptTotal)} 分）` : 'GPT 失敗';
+            const gemPill = document.createElement('span');
+            gemPill.className = gemTotal !== null ? 'expert-ok-pill' : 'expert-failed-pill';
+            gemPill.textContent = gemTotal !== null ? `Gemini 成功（${fmtNum(gemTotal)} 分）` : 'Gemini 失敗';
+            diagHead.append(diagTitle, gptPill, gemPill);
+            diag.append(diagHead);
+
+            const diagSum = document.createElement('p');
+            diagSum.className = 'expert-diag-summary';
+            diagSum.textContent = r._error || result.error || '雙 AI 評分失敗，可採計已成功之單一模型結果直接發布或單筆重試。';
+            diag.append(diagSum);
+
+            const techLines = [];
+            if (Array.isArray(result.errors) && result.errors.length) techLines.push(...result.errors);
+            if (Array.isArray(result.items)) {
+                result.items.forEach((it, idx) => {
+                    if (it?.errors?.gpt) techLines.push(`第 ${idx + 1} 題 GPT：${it.errors.gpt}`);
+                    if (it?.errors?.gemini) techLines.push(`第 ${idx + 1} 題 Gemini：${it.errors.gemini}`);
+                });
+            }
+            if (techLines.length) {
+                const techDetails = document.createElement('details');
+                techDetails.className = 'expert-tech-details';
+                const techSum = document.createElement('summary');
+                techSum.textContent = `檢視技術錯誤細節（${techLines.length} 筆）`;
+                const techBody = document.createElement('div');
+                techBody.className = 'expert-tech-body';
+                techBody.textContent = [...new Set(techLines)].join('\n');
+                techDetails.append(techSum, techBody);
+                diag.append(techDetails);
+            }
+            section.append(diag);
+
+            if (gptTotal !== null || gemTotal !== null) {
                 const metricsDiv = document.createElement('div');
                 metricsDiv.className = 'metrics';
                 metricsDiv.style.marginTop = '12px';
                 metricsDiv.append(
-                    buildMetricCard('GPT 總分', result.gpt != null ? `${fmtNum(Number(result.gpt))} / ${max}` : '失敗'),
-                    buildMetricCard('Gemini 總分', result.gemini != null ? `${fmtNum(Number(result.gemini))} / ${max}` : '失敗')
+                    buildMetricCard('GPT 總分', gptTotal !== null ? `${fmtNum(gptTotal)} / ${max}` : '失敗'),
+                    buildMetricCard('Gemini 總分', gemTotal !== null ? `${fmtNum(gemTotal)} / ${max}` : '失敗')
                 );
                 section.append(metricsDiv);
             }
@@ -489,10 +575,57 @@ function drawCurrentExam() {
 
             const bar = document.createElement('div');
             bar.className = 'expert-decision-bar';
+            const isBusy = retryingUsers.has(r.user_uuid) || publishingUsers.has(r.user_uuid);
+
+            const survivingModels = [];
+            if (gptTotal !== null) survivingModels.push({ key: 'gpt', label: 'GPT', score: gptTotal });
+            if (gemTotal !== null) survivingModels.push({ key: 'gemini', label: 'Gemini', score: gemTotal });
+
+            if (survivingModels.length > 0) {
+                const firstModel = survivingModels[0];
+                const field = document.createElement('div');
+                field.className = 'expert-decision-field';
+                const inputId = `expert-adopt-score-${r.user_uuid}`;
+                const lbl = document.createElement('label');
+                lbl.htmlFor = inputId;
+                lbl.textContent = `單模型定案分數（預設 ${firstModel.label}：${fmtNum(firstModel.score)} 分，可微調）`;
+                const input = document.createElement('input');
+                input.id = inputId;
+                input.type = 'number';
+                input.min = 0;
+                input.max = max;
+                input.step = 'any';
+                input.value = String(Math.min(max, Math.max(0, firstModel.score)));
+                field.append(lbl, input);
+                bar.append(field);
+
+                for (const m of survivingModels) {
+                    const adoptBtn = document.createElement('button');
+                    adoptBtn.type = 'button';
+                    adoptBtn.className = 'expert-adopt-btn';
+                    adoptBtn.disabled = isBusy;
+                    adoptBtn.textContent = publishingUsers.has(r.user_uuid)
+                        ? '發布中...'
+                        : `採計 ${m.label} 結果並發布（${fmtNum(m.score)} 分）`;
+                    adoptBtn.onclick = () => {
+                        if (input.value === '' || !input.checkValidity()) {
+                            return alert(`請輸入 0 ～ ${max} 之間的有效分數`);
+                        }
+                        const targetScore = survivingModels.length === 1 ? Number(input.value) : m.score;
+                        if (!confirm(`確定要採計 ${m.label} 結果並以 ${targetScore} 分發布給 ${r.username} 查看嗎？`)) {
+                            return;
+                        }
+                        adoptSingleModelAndPublish(e.uuid, r, m.key, targetScore);
+                    };
+                    bar.append(adoptBtn);
+                }
+            }
+
             const b = document.createElement('button');
             b.type = 'button';
+            b.className = 'expert-retry-btn';
             b.textContent = retryingUsers.has(r.user_uuid) ? '重試中...' : '單筆重試';
-            b.disabled = retryingUsers.has(r.user_uuid);
+            b.disabled = isBusy;
             b.onclick = async () => {
                 $('status').textContent = `正在重試 ${r.username} 的評分...`;
                 try {
