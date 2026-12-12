@@ -360,9 +360,10 @@ async function readSubmissionCode(fileUuid) {
   }
 }
 
-// load a single student's answers for an exam from the unified submissions table (by internal IDs)
-async function loadUserExamAnswers(examId, userId) {
-  const [rows] = await DB.query(DB.STMT.submissions.get_by_exam_user, [userId, examId]);
+// load a single student's answers strictly for a specific exam_attempt_id (never loads practice submissions!)
+async function loadUserExamAnswers(examId, examAttemptId) {
+  if (!examAttemptId) return {};
+  const [rows] = await DB.query(DB.STMT.submissions.get_by_exam_attempt, [examAttemptId, examId]);
   const answers = {};
   for (const row of rows) {
     answers[row.order_index] = await readSubmissionCode(row.file_path);
@@ -723,7 +724,8 @@ async function exams_get(req, res) {
       examData._id,
       req.user._id,
     ]);
-    const answers = await loadUserExamAnswers(examData._id, req.user._id);
+    const attemptId = attemptRows[0]?.id ?? null;
+    const answers = await loadUserExamAnswers(examData._id, attemptId);
 
     return res.status(200).json({
       success: true,
@@ -777,14 +779,16 @@ async function exams_saveAnswer(req, res) {
         throw createHttpError('已繳卷或逾時', 400);
       }
 
-      // check if this student already has a submission row for this question (using internal IDs)
-      const [existingSubs] = await tx.query(DB.STMT.submissions.get_by_sub, [
+      const attemptId = attemptRows[0].id;
+      // check if this student already has a submission row strictly bound to THIS exam_attempt_id
+      const [existingSubs] = await tx.query(DB.STMT.submissions.get_by_attempt_question, [
         req.user._id,
         targetQuestion._id,
+        attemptId,
       ]);
 
       if (existingSubs.length) {
-        // overwrite existing submission file so we dont leak orphan files on disk
+        // overwrite existing exam submission file so we dont leak orphan files on disk
         const existingPath = path.join(SBM_PATH, `${existingSubs[0].file_path}.cpp`);
         await fs.writeFile(existingPath, code, { encoding: 'utf-8' });
       } else {
@@ -797,6 +801,7 @@ async function exams_saveAnswer(req, res) {
             submissionUuid,
             req.user._id,
             targetQuestion._id,
+            attemptId,
             'C/C++',
             fileUuid,
           ]);
@@ -1102,7 +1107,7 @@ async function exams_results(req, res) {
         examData._id,
         req.user._id,
       ]);
-      const studentAnswers = await loadUserExamAnswers(examData._id, req.user._id);
+      const studentAnswers = await loadUserExamAnswers(examData._id, attemptRows[0]?.id ?? null);
       answersByUser = new Map([[req.user._id, studentAnswers]]);
     }
 
@@ -1242,7 +1247,7 @@ async function exams_review(req, res) {
       examData._id,
       targetUserId,
     ]);
-    const studentAnswers = await loadUserExamAnswers(examData._id, targetUserId);
+    const studentAnswers = await loadUserExamAnswers(examData._id, updatedRows[0]?.id ?? currentAttempt.id);
     const updatedRow = updatedRows[0];
     const responseData = updatedRow
       ? {
@@ -2112,7 +2117,12 @@ function formatRerunSummaryMessage(rerunSummary) {
 async function evaluateExamAttempt(examData, userId, userUuid = null, options = {}) {
   const existingResult = options.existingResult || null;
   const forceAll = Boolean(options.forceAll);
-  const answers = await loadUserExamAnswers(examData._id, userId);
+  let attemptId = options.attemptId ?? null;
+  if (!attemptId) {
+    const [attRows] = await DB.query(DB.STMT.exam_attempts.get_by_exam_user, [examData._id, userId]);
+    attemptId = attRows[0]?.id ?? null;
+  }
+  const answers = await loadUserExamAnswers(examData._id, attemptId);
   const items = [];
   const rerunSummary = [];
   const failedModelsSet = new Set();
@@ -2289,6 +2299,7 @@ async function exams_regrade(req, res) {
       targetUserId,
     ]);
     const existingResult = preRows.length ? parseJsonField(preRows[0].result) : null;
+    const targetAttemptId = preRows[0]?.id ?? null;
 
     // claim attempt for regrading so worker wont collide with this request
     const [claim] = await DB.query(DB.STMT.exam_attempts.claim_for_regrade, [
@@ -2304,6 +2315,7 @@ async function exams_regrade(req, res) {
       evalOutcome = await evaluateExamAttempt(examData, targetUserId, targetUserUuid, {
         existingResult,
         forceAll,
+        attemptId: targetAttemptId,
       });
     } catch (err) {
       console.error('[EXAM] Single regrade error:', err.message);
@@ -2324,7 +2336,7 @@ async function exams_regrade(req, res) {
       examData._id,
       targetUserId,
     ]);
-    const answers = await loadUserExamAnswers(examData._id, targetUserId);
+    const answers = await loadUserExamAnswers(examData._id, attemptRows[0]?.id ?? targetAttemptId);
     const attempt = attemptRows[0];
     const dto = attempt
       ? {
@@ -2394,7 +2406,9 @@ async function runGradingWorker() {
 
       try {
         const examData = await loadExamById(attempt.exam_id);
-        await evaluateExamAttempt(examData, attempt.user_id, attempt.user_uuid);
+        await evaluateExamAttempt(examData, attempt.user_id, attempt.user_uuid, {
+          attemptId: attempt.id,
+        });
       } catch (gradeErr) {
         console.error('[EXAM] Automatic grading failed:', gradeErr.message);
         await writeGradingErrorLog({

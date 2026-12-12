@@ -437,7 +437,7 @@ async function loadQuestionByUuid(uuid, { syncUrl = true } = {}) {
   updateActionButtons();
   $('title').textContent = '載入中...';
   $('questionMeta').textContent = '';
-  $('description').textContent = '';
+  $('description').replaceChildren();
   $('rubrics').textContent = '';
   $('rubricsWrap').hidden = true;
   if ($('runResultArea')) {
@@ -462,7 +462,11 @@ async function loadQuestionByUuid(uuid, { syncUrl = true } = {}) {
       g?.keywords ? `關鍵字：${g.keywords}` : '',
     ].filter(Boolean);
     $('questionMeta').textContent = metaParts.join(' · ');
-    $('description').textContent = q.description;
+    if (window.QuestionRenderer) {
+      window.QuestionRenderer.render($('description'), q.description);
+    } else {
+      $('description').textContent = q.description;
+    }
 
     const rules = Array.isArray(g?.rules) ? g.rules : [];
     if (rules.length) {

@@ -6,7 +6,11 @@
   <title>題目檢視與程式練習 | AI Code Grader</title>
   <link href="/assets/css/common/portal.css" rel="stylesheet"/>
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <link href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" rel="stylesheet"/>
+  <link href="/assets/css/common/question_renderer.css" rel="stylesheet"/>
   <link href="/assets/css/student/question_1.css" rel="stylesheet"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script src="/assets/js/common/shared.js"></script>
   <script src="/assets/js/common/portal.js"></script>
   <script defer src="/assets/js/common/navigation.js"></script>
@@ -25,7 +29,7 @@
         <section id="questionCard">
           <h2 id="title">請選擇題目</h2>
           <p id="questionMeta" class="q-meta"></p>
-          <pre id="description"></pre>
+          <div id="description" class="acg-q-rendered"></div>
           <div id="rubricsWrap" hidden>
             <h3>評分規準</h3>
             <pre id="rubrics"></pre>
@@ -152,6 +156,7 @@
   </section>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+  <script src="/assets/js/common/question_renderer.js"></script>
   <script src="/assets/js/student/question_1.js"></script>
   <script src="/assets/js/student/question_2.js"></script>
   <script src="/assets/js/student/question_3.js"></script>

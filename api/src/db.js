@@ -100,16 +100,16 @@ ORDER BY u.username ASC, u.id ASC;
   },
   questions: {
     create: `
-INSERT INTO questions (uuid, title, description, grades)
-VALUES (?, ?, ?, ?);
+INSERT INTO questions (uuid, title, description, grades, is_public)
+VALUES (?, ?, ?, ?, ?);
 `,
     get: `
-SELECT id, uuid, title, description, grades, created_at
+SELECT id, uuid, title, description, grades, is_public, created_at
 FROM questions
 WHERE id = ?;
 `,
     get_by_uuid: `
-SELECT id, uuid, title, description, grades, created_at
+SELECT id, uuid, title, description, grades, is_public, created_at
 FROM questions
 WHERE uuid = ?;
 `,
@@ -117,14 +117,29 @@ WHERE uuid = ?;
 SELECT id FROM questions
 WHERE uuid = ?;
 `,
+    resolve_id_and_visibility_by_uuid: `
+SELECT id, is_public FROM questions
+WHERE uuid = ?;
+`,
     get_all: `
-SELECT uuid, title, description, grades, created_at
+SELECT uuid, title, description, grades, is_public, created_at
 FROM questions
+ORDER BY created_at DESC, id DESC;
+`,
+    get_all_public: `
+SELECT uuid, title, description, grades, is_public, created_at
+FROM questions
+WHERE is_public = 1
 ORDER BY created_at DESC, id DESC;
 `,
     update: `
 UPDATE questions
-SET title = ?, description = ?, grades = ?
+SET title = ?, description = ?, grades = ?, is_public = ?
+WHERE id = ?;
+`,
+    update_visibility: `
+UPDATE questions
+SET is_public = ?
 WHERE id = ?;
 `,
     delete: `
@@ -134,8 +149,8 @@ WHERE id = ?;
   },
   submissions: {
     save: `
-INSERT INTO submissions (uuid, user_id, question_id, language, file_path)
-VALUES (?, ?, ?, ?, ?);
+INSERT INTO submissions (uuid, user_id, question_id, exam_attempt_id, language, file_path)
+VALUES (?, ?, ?, ?, ?, ?);
 `,
     get: `
 SELECT
@@ -145,12 +160,18 @@ SELECT
   u.uuid AS user_uuid,
   s.question_id,
   q.uuid AS question_uuid,
+  s.exam_attempt_id,
+  ea.uuid AS exam_attempt_uuid,
+  e.uuid AS exam_uuid,
+  e.title AS exam_title,
   s.language,
   s.file_path,
   s.created_at
 FROM submissions s
 JOIN users u ON u.id = s.user_id
 JOIN questions q ON q.id = s.question_id
+LEFT JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+LEFT JOIN exams e ON e.id = ea.exam_id
 WHERE s.id = ?;
 `,
     get_by_uuid: `
@@ -161,12 +182,18 @@ SELECT
   u.uuid AS user_uuid,
   s.question_id,
   q.uuid AS question_uuid,
+  s.exam_attempt_id,
+  ea.uuid AS exam_attempt_uuid,
+  e.uuid AS exam_uuid,
+  e.title AS exam_title,
   s.language,
   s.file_path,
   s.created_at
 FROM submissions s
 JOIN users u ON u.id = s.user_id
 JOIN questions q ON q.id = s.question_id
+LEFT JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+LEFT JOIN exams e ON e.id = ea.exam_id
 WHERE s.uuid = ?;
 `,
     get_all: `
@@ -174,22 +201,61 @@ SELECT
   s.uuid,
   u.uuid AS user_uuid,
   q.uuid AS question_uuid,
+  q.is_public AS question_is_public,
+  s.exam_attempt_id,
+  e.uuid AS exam_uuid,
+  e.title AS exam_title,
   s.language,
   s.file_path,
   s.created_at,
   u.username,
-  q.title AS question_title,
-  (
-    SELECT e.title
-    FROM exam_questions eq
-    JOIN exams e ON e.id = eq.exam_id
-    WHERE eq.question_id = s.question_id
-    ORDER BY e.created_at DESC, e.id DESC
-    LIMIT 1
-  ) AS exam_title
+  q.title AS question_title
 FROM submissions s
 JOIN users u ON u.id = s.user_id
 JOIN questions q ON q.id = s.question_id
+LEFT JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+LEFT JOIN exams e ON e.id = ea.exam_id
+ORDER BY s.id DESC;
+`,
+    get_all_practice: `
+SELECT
+  s.uuid,
+  u.uuid AS user_uuid,
+  q.uuid AS question_uuid,
+  q.is_public AS question_is_public,
+  s.exam_attempt_id,
+  NULL AS exam_uuid,
+  NULL AS exam_title,
+  s.language,
+  s.file_path,
+  s.created_at,
+  u.username,
+  q.title AS question_title
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+WHERE s.exam_attempt_id IS NULL
+ORDER BY s.id DESC;
+`,
+    get_all_exam: `
+SELECT
+  s.uuid,
+  u.uuid AS user_uuid,
+  q.uuid AS question_uuid,
+  q.is_public AS question_is_public,
+  s.exam_attempt_id,
+  e.uuid AS exam_uuid,
+  e.title AS exam_title,
+  s.language,
+  s.file_path,
+  s.created_at,
+  u.username,
+  q.title AS question_title
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+JOIN exams e ON e.id = ea.exam_id
 ORDER BY s.id DESC;
 `,
     get_by_user: `
@@ -197,41 +263,63 @@ SELECT
   s.uuid,
   u.uuid AS user_uuid,
   q.uuid AS question_uuid,
+  q.is_public AS question_is_public,
+  s.exam_attempt_id,
+  e.uuid AS exam_uuid,
+  e.title AS exam_title,
   s.language,
   s.file_path,
   s.created_at,
   u.username,
-  q.title AS question_title,
-  (
-    SELECT e.title
-    FROM exam_questions eq
-    JOIN exams e ON e.id = eq.exam_id
-    WHERE eq.question_id = s.question_id
-    ORDER BY e.created_at DESC, e.id DESC
-    LIMIT 1
-  ) AS exam_title
+  q.title AS question_title
 FROM submissions s
 JOIN users u ON u.id = s.user_id
 JOIN questions q ON q.id = s.question_id
+LEFT JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+LEFT JOIN exams e ON e.id = ea.exam_id
 WHERE s.user_id = ?
+ORDER BY s.id DESC;
+`,
+    get_by_user_practice: `
+SELECT
+  s.uuid,
+  u.uuid AS user_uuid,
+  q.uuid AS question_uuid,
+  q.is_public AS question_is_public,
+  s.exam_attempt_id,
+  NULL AS exam_uuid,
+  NULL AS exam_title,
+  s.language,
+  s.file_path,
+  s.created_at,
+  u.username,
+  q.title AS question_title
+FROM submissions s
+JOIN users u ON u.id = s.user_id
+JOIN questions q ON q.id = s.question_id
+WHERE s.user_id = ? AND s.exam_attempt_id IS NULL
 ORDER BY s.id DESC;
 `,
     get_by_qid: `
 SELECT * FROM submissions
-WHERE question_id = ?;
+WHERE question_id = ? AND exam_attempt_id IS NULL;
 `,
-    get_by_sub: `
+    get_practice_by_sub: `
 SELECT * FROM submissions
-WHERE user_id = ? AND question_id = ?;
+WHERE user_id = ? AND question_id = ? AND exam_attempt_id IS NULL;
+`,
+    get_by_attempt_question: `
+SELECT * FROM submissions
+WHERE user_id = ? AND question_id = ? AND exam_attempt_id = ?;
 `,
     get_latest_by_sub: `
 SELECT uuid, language, file_path, created_at
 FROM submissions
 WHERE user_id = ? AND question_id = ?
-ORDER BY created_at DESC, id DESC
+ORDER BY (exam_attempt_id IS NULL) DESC, created_at DESC, id DESC
 LIMIT 1;
 `,
-    get_by_exam_user: `
+    get_by_exam_attempt: `
 SELECT
   eq.order_index,
   eq.question_id,
@@ -243,7 +331,7 @@ SELECT
 FROM exam_questions eq
 JOIN submissions s
   ON s.question_id = eq.question_id
-  AND s.user_id = ?
+  AND s.exam_attempt_id = ?
 WHERE eq.exam_id = ?
 ORDER BY eq.order_index ASC;
 `,
@@ -251,17 +339,21 @@ ORDER BY eq.order_index ASC;
 SELECT
   eq.order_index,
   eq.question_id,
-  s.user_id,
+  ea.user_id,
+  ea.id AS exam_attempt_id,
   s.id AS submission_id,
   s.uuid AS submission_uuid,
   s.file_path,
   s.language,
   s.created_at
-FROM exam_questions eq
+FROM exam_attempts ea
+JOIN exam_questions eq
+  ON eq.exam_id = ea.exam_id
 JOIN submissions s
   ON s.question_id = eq.question_id
-WHERE eq.exam_id = ?
-ORDER BY s.user_id ASC, eq.order_index ASC;
+  AND s.exam_attempt_id = ea.id
+WHERE ea.exam_id = ?
+ORDER BY ea.user_id ASC, eq.order_index ASC;
 `,
   },
   jobs: {
@@ -323,7 +415,7 @@ SELECT
     SELECT s.uuid
     FROM submissions s
     WHERE s.user_id = g.user_id AND s.question_id = g.question_id
-    ORDER BY s.created_at DESC, s.id DESC
+    ORDER BY (s.exam_attempt_id IS NULL) DESC, s.created_at DESC, s.id DESC
     LIMIT 1
   ) AS submission_uuid
 FROM grades g
@@ -350,7 +442,7 @@ SELECT
     SELECT s.uuid
     FROM submissions s
     WHERE s.user_id = g.user_id AND s.question_id = g.question_id
-    ORDER BY s.created_at DESC, s.id DESC
+    ORDER BY (s.exam_attempt_id IS NULL) DESC, s.created_at DESC, s.id DESC
     LIMIT 1
   ) AS submission_uuid
 FROM grades g
@@ -374,7 +466,7 @@ SELECT
     SELECT s.uuid
     FROM submissions s
     WHERE s.user_id = g.user_id AND s.question_id = g.question_id
-    ORDER BY s.created_at DESC, s.id DESC
+    ORDER BY (s.exam_attempt_id IS NULL) DESC, s.created_at DESC, s.id DESC
     LIMIT 1
   ) AS submission_uuid
 FROM grades g
@@ -635,6 +727,7 @@ ORDER BY a.updated_at DESC;
 `,
     get_results_by_exam_user: `
 SELECT
+  a.id,
   a.uuid,
   a.exam_id,
   e.uuid AS exam_uuid,
@@ -745,6 +838,123 @@ class Database {
       if (!examQCols.length) {
         await this.pool.execute("ALTER TABLE exam_questions ADD COLUMN grading_rules JSON NULL AFTER points");
         console.log("[DB] Added missing column exam_questions.grading_rules");
+      }
+
+      // idempotent migration for questions.is_public & questions.description MEDIUMTEXT
+      const [questionCols] = await this.pool.execute(
+        `SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'questions'
+         AND COLUMN_NAME IN ('is_public', 'description')`
+      );
+      const questionColMap = new Map(questionCols.map((row) => [row.COLUMN_NAME, String(row.DATA_TYPE || '').toLowerCase()]));
+      if (!questionColMap.has("is_public")) {
+        await this.pool.execute(
+          "ALTER TABLE questions ADD COLUMN is_public TINYINT(1) NOT NULL DEFAULT 1 AFTER grades"
+        );
+        console.log("[DB] Added missing column questions.is_public");
+      }
+      if (questionColMap.get("description") === "text") {
+        await this.pool.execute("ALTER TABLE questions MODIFY COLUMN description MEDIUMTEXT NOT NULL");
+        console.log("[DB] Upgraded questions.description to MEDIUMTEXT");
+      }
+
+      // idempotent migration for submissions practice vs exam_attempt_id isolation
+      const [subCols] = await this.pool.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'submissions'
+         AND COLUMN_NAME IN ('exam_attempt_id', 'attempt_scope_key')`
+      );
+      const existingSubCols = new Set(subCols.map((row) => row.COLUMN_NAME));
+      if (!existingSubCols.has("exam_attempt_id")) {
+        await this.pool.execute(
+          "ALTER TABLE submissions ADD COLUMN exam_attempt_id INT NULL DEFAULT NULL AFTER question_id"
+        );
+        console.log("[DB] Added missing column submissions.exam_attempt_id");
+      }
+      if (!existingSubCols.has("attempt_scope_key")) {
+        await this.pool.execute(
+          "ALTER TABLE submissions ADD COLUMN attempt_scope_key INT GENERATED ALWAYS AS (IFNULL(exam_attempt_id, 0)) STORED AFTER exam_attempt_id"
+        );
+        console.log("[DB] Added missing generated column submissions.attempt_scope_key");
+      }
+
+      // inspect existing indexes on submissions before touching unique constraints
+      const [subStats] = await this.pool.execute(
+        `SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
+         FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'submissions'
+         ORDER BY INDEX_NAME, SEQ_IN_INDEX`
+      );
+      const subIndexMap = new Map();
+      for (const row of subStats) {
+        if (!subIndexMap.has(row.INDEX_NAME)) {
+          subIndexMap.set(row.INDEX_NAME, { nonUnique: Number(row.NON_UNIQUE), cols: [] });
+        }
+        subIndexMap.get(row.INDEX_NAME).cols.push(row.COLUMN_NAME);
+      }
+
+      // guard: only add uq_submissions_user_question_scope if absent, deduplicating any anomalous duplicates first
+      if (!subIndexMap.has("uq_submissions_user_question_scope")) {
+        const [dedupRes] = await this.pool.execute(
+          `DELETE s1 FROM submissions s1
+           INNER JOIN submissions s2
+             ON s1.user_id = s2.user_id
+             AND s1.question_id = s2.question_id
+             AND s1.attempt_scope_key = s2.attempt_scope_key
+             AND s1.id < s2.id`
+        );
+        if (dedupRes?.affectedRows > 0) {
+          console.warn(`[DB] Cleaned ${dedupRes.affectedRows} duplicate submission row(s) before adding scoped unique key`);
+        }
+        await this.pool.execute(
+          "ALTER TABLE submissions ADD UNIQUE KEY uq_submissions_user_question_scope (user_id, question_id, attempt_scope_key)"
+        );
+        console.log("[DB] Added unique index submissions.uq_submissions_user_question_scope");
+      }
+
+      if (!subIndexMap.has("idx_submissions_exam_attempt")) {
+        await this.pool.execute(
+          "ALTER TABLE submissions ADD INDEX idx_submissions_exam_attempt (exam_attempt_id)"
+        );
+        console.log("[DB] Added index submissions.idx_submissions_exam_attempt");
+      }
+
+      // safely drop legacy UNIQUE(user_id, question_id) now that uq_submissions_user_question_scope covers user_id FK
+      for (const [idxName, info] of subIndexMap.entries()) {
+        if (idxName === "PRIMARY" || idxName === "uq_submissions_user_question_scope") continue;
+        if (info.nonUnique === 0 && info.cols.length === 2 && info.cols[0] === "user_id" && info.cols[1] === "question_id") {
+          const safeIdx = idxName.replace(/`/g, "``");
+          await this.pool.execute(`ALTER TABLE submissions DROP INDEX \`${safeIdx}\``);
+          console.log(`[DB] Dropped legacy unique index submissions.${idxName}`);
+        }
+      }
+
+      // idempotent FK constraint for submissions.exam_attempt_id -> exam_attempts(id)
+      const [subFks] = await this.pool.execute(
+        `SELECT CONSTRAINT_NAME
+         FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'submissions'
+           AND COLUMN_NAME = 'exam_attempt_id'
+           AND REFERENCED_TABLE_NAME = 'exam_attempts'`
+      );
+      if (!subFks.length) {
+        const [orphanRes] = await this.pool.execute(
+          `UPDATE submissions s
+           LEFT JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+           SET s.exam_attempt_id = NULL
+           WHERE s.exam_attempt_id IS NOT NULL AND ea.id IS NULL`
+        );
+        if (orphanRes?.affectedRows > 0) {
+          console.warn(`[DB] Nullified ${orphanRes.affectedRows} orphaned submission exam_attempt_id reference(s)`);
+        }
+        await this.pool.execute(
+          `ALTER TABLE submissions
+           ADD CONSTRAINT fk_submissions_exam_attempt
+           FOREIGN KEY (exam_attempt_id) REFERENCES exam_attempts(id)
+           ON DELETE RESTRICT`
+        );
+        console.log("[DB] Added foreign key submissions.fk_submissions_exam_attempt");
       }
 
       // Explicit opt-in for local development only. Never reset existing accounts.
