@@ -1,1 +1,84 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>考試成績分析 | AI Code Grader</title><link rel="stylesheet" href="/assets/css/common/portal.css"><link rel="stylesheet" href="/assets/css/common/navigation.css"><link rel="stylesheet" href="/assets/css/common/teacher_exam_view.css"><script src="/assets/js/common/shared.js"></script><script src="/assets/js/common/portal.js"></script><script defer src="/assets/js/common/navigation.js"></script></head><body data-nav-role="teacher"><header class="acg-top" data-acg-header></header><div class="acg-layout"><aside class="acg-side" data-acg-side></aside><main class="acg-content exam-view"><h1>考試成績分析</h1><div class="tools"><div><label for="exams">選擇考試</label><select id="exams"></select></div><button id="refresh" type="button">重新整理</button><button id="regradeAll" type="button">全部重新評分</button></div><div id="stats"></div><div id="rows"></div><p id="status" role="status"></p></main></div><script src="/assets/js/teacher/teacher_analytics_1.js"></script></body></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>考試成績分析 | AI Code Grader</title>
+  <link rel="stylesheet" href="/assets/css/common/portal.css"/>
+  <link rel="stylesheet" href="/assets/css/common/navigation.css"/>
+  <link rel="stylesheet" href="/assets/css/common/teacher_exam_view.css"/>
+  <link rel="stylesheet" href="/assets/css/common/code_highlight.css"/>
+  <link rel="stylesheet" href="/assets/css/teacher/teacher_expert_review_1.css"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="teacher">
+  <header class="acg-top" data-acg-header></header>
+  <div class="acg-layout">
+    <aside class="acg-side" data-acg-side></aside>
+    <main class="acg-content exam-view">
+      <div class="analytics-page-head">
+        <h1>考試成績分析</h1>
+        <div class="analytics-head-actions">
+          <button id="refresh" type="button">重新整理</button>
+          <button id="regradeAll" type="button">全部重新評分</button>
+        </div>
+      </div>
+
+      <!-- Paginated Exam Selector Table with Collapsible Filter & Sort -->
+      <section class="analytics-exam-panel" id="examPickerSection">
+        <div class="analytics-exam-panel-head">
+          <div class="analytics-exam-title-wrap">
+            <h2>選擇考試</h2>
+            <span id="examListMeta" class="analytics-count-pill">載入中...</span>
+          </div>
+          <details class="analytics-filter-details" id="examFilterDetails">
+            <summary>篩選與排序測驗</summary>
+            <div class="analytics-filter-controls">
+              <div class="analytics-filter-field">
+                <label for="examSearch">關鍵字搜尋</label>
+                <input id="examSearch" type="search" placeholder="搜尋測驗標題..."/>
+              </div>
+              <div class="analytics-filter-field">
+                <label for="examSort">排序方式</label>
+                <select id="examSort">
+                  <option value="newest">最新建立優先（預設）</option>
+                  <option value="oldest">最舊建立優先</option>
+                  <option value="title">測驗標題排序</option>
+                </select>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="analytics-table-wrap">
+          <table class="analytics-exam-table" id="examTable">
+            <thead>
+              <tr>
+                <th>測驗名稱</th>
+                <th>題數 / 滿分</th>
+                <th>測驗時間</th>
+                <th>檢視狀態</th>
+              </tr>
+            </thead>
+            <tbody id="examTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="analytics-pagination" id="examPagination">
+          <button type="button" id="examPrevPage" class="analytics-page-btn">← 上一頁</button>
+          <span id="examPageInfo" class="analytics-page-info">第 1 / 1 頁</span>
+          <button type="button" id="examNextPage" class="analytics-page-btn">下一頁 →</button>
+        </div>
+      </section>
+
+      <div id="stats"></div>
+      <div id="rows" class="expert-rows"></div>
+      <p id="status" role="status"></p>
+    </main>
+  </div>
+  <script src="/assets/js/common/code_highlight.js"></script>
+  <script src="/assets/js/teacher/teacher_analytics_1.js"></script>
+</body>
+</html>

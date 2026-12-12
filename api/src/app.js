@@ -64,7 +64,7 @@ const PAGE_ROUTES = Object.freeze({
   '/student/materials': { file: 'pages/student/student_materials.html', roles: MEMBER_ONLY },
   '/student/submissions': { file: 'pages/student/student_submissions.html', roles: MEMBER_ONLY },
   '/student/grades': { file: 'pages/student/student_grades.html', roles: MEMBER_ONLY },
-  '/student/exam': { file: 'pages/exam/index.html', roles: MEMBER_ONLY },
+  '/student/exam': { file: 'pages/student/student_exam_list.html', examFile: 'pages/exam/index.html', roles: MEMBER_ONLY },
   '/student/exam/entry': { file: 'pages/exam/exam_entry.html', roles: MEMBER_ONLY },
   '/student/exam/practice': { file: 'pages/exam/exam.html', roles: MEMBER_ONLY },
 
@@ -97,7 +97,9 @@ app.use((req, res, next) => {
     if (!route.roles.includes(req.user.role)) {
       return res.status(403).send('Forbidden');
     }
-    return res.sendFile(route.file, { root: frontendRoot });
+    const hasExamQuery = typeof req.query?.exam === 'string' && req.query.exam.trim().length > 0;
+    const targetFile = (route.examFile && hasExamQuery) ? route.examFile : route.file;
+    return res.sendFile(targetFile, { root: frontendRoot });
   });
 });
 

@@ -209,8 +209,12 @@ function renderTable() {
                     el('span', `語言：${cached.data.language || 'C/C++'} · 提交 UUID：${cached.data.submission_uuid}`),
                     el('span', `提交時間：${formatTime(cached.data.created_at)}`)
                 );
-                const pre = el('pre', cached.data.code, 'code-viewer');
-                accBox.append(meta, pre);
+                const viewer = ACGCode.createViewer(cached.data.code || '', {
+                    language: cached.data.language || 'C/C++',
+                    emptyText: '（提交內容為空）',
+                    maxHeight: '360px',
+                });
+                accBox.append(meta, viewer);
             }
         }
 

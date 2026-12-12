@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>考試測驗 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/css/student/student_exam_list_1.css"/>
+  <link rel="stylesheet" href="/assets/css/common/navigation.css"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="student">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <div class="exam-list-topbar">
+        <div>
+          <p class="exam-list-eyebrow">線上程式測驗 · 查看進行中、即將開始與已結束考試</p>
+          <h1 class="exam-list-title">考試測驗</h1>
+        </div>
+        <div class="exam-list-top-actions">
+          <a class="exam-btn secondary" href="/student/grades">我的成績</a>
+          <button type="button" id="refreshExamsBtn" class="exam-btn secondary">重新整理</button>
+        </div>
+      </div>
+
+      <div class="exam-kpi-grid">
+        <div class="exam-kpi-card"><span>進行中測驗</span><strong id="kpiActive" class="kpi-emerald">0</strong></div>
+        <div class="exam-kpi-card"><span>尚未開始</span><strong id="kpiUpcoming" class="kpi-amber">0</strong></div>
+        <div class="exam-kpi-card"><span>已結束測驗</span><strong id="kpiEnded" class="kpi-slate">0</strong></div>
+        <div class="exam-kpi-card"><span>已作答／出分</span><strong id="kpiAttempted" class="kpi-indigo">0</strong></div>
+      </div>
+
+      <section class="exam-toolbar">
+        <div class="exam-filter-tabs" id="phaseTabs" role="tablist" aria-label="篩選測驗階段">
+          <button type="button" class="exam-tab is-active" data-phase="all">全部</button>
+          <button type="button" class="exam-tab" data-phase="active">進行中</button>
+          <button type="button" class="exam-tab" data-phase="upcoming">尚未開始</button>
+          <button type="button" class="exam-tab" data-phase="ended">已結束</button>
+        </div>
+        <div class="exam-search-wrap">
+          <input type="search" id="examSearchInput" class="exam-search-input" placeholder="搜尋測驗名稱..."/>
+          <span id="examCountHint" class="exam-count-hint"></span>
+        </div>
+      </section>
+
+      <p id="statusMsg" class="exam-status-msg" role="status"></p>
+
+      <div id="examCardsContainer" class="exam-cards-grid"></div>
+    </main>
+  </div>
+  <script src="/assets/js/student/student_exam_list_1.js"></script>
+</body>
+</html>

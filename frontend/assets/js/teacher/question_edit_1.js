@@ -1,5 +1,5 @@
 // /teacher/questions/edit - Edit existing bank questions (title, description, sample/hidden tests, rubrics)
-if (ACG.user()?.role !== 'teacher') {
+if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');
 }
 
@@ -9,6 +9,7 @@ let allQuestions = [];
 let selectedUuid = new URLSearchParams(location.search).get('uuid') || '';
 let editTests = []; // [{ input, output, hidden }]
 let editRubrics = []; // [{ name, score }]
+let loadedFallbackTotal = 0;
 
 function parseGrades(raw) {
     if (!raw) return {};
@@ -182,11 +183,34 @@ function renderRubrics() {
     });
 }
 
+function populateChapterFilter() {
+    const select = $('chapterFilter');
+    if (!select) return;
+    const prev = select.value;
+    const chapters = [...new Set(
+        allQuestions
+            .map(q => String(q.grades?.chapter ?? '').trim())
+            .filter(Boolean)
+    )];
+    select.replaceChildren(new Option('全部章節', ''));
+    for (const ch of chapters) {
+        select.add(new Option(ch, ch));
+    }
+    if (prev && chapters.includes(prev)) {
+        select.value = prev;
+    }
+}
+
 function renderQuestionDropdown() {
     const keyword = $('questionFilter').value.trim().toLowerCase();
+    const chapter = $('chapterFilter')?.value || '';
+    const difficulty = $('difficultyFilter')?.value || '';
+
     const filtered = allQuestions.filter(q => {
-        if (!keyword) return true;
         const g = q.grades || {};
+        if (chapter && String(g.chapter ?? '').trim() !== chapter) return false;
+        if (difficulty && String(g.difficulty ?? '').trim() !== difficulty) return false;
+        if (!keyword) return true;
         return [q.title, g.chapter, g.difficulty, g.keywords]
             .join(' ')
             .toLowerCase()
@@ -198,7 +222,8 @@ function renderQuestionDropdown() {
     select.add(new Option(filtered.length ? '— 請選擇題目 —' : '沒有符合的題目', ''));
     for (const q of filtered) {
         const ch = q.grades?.chapter ? `[${q.grades.chapter}] ` : '';
-        select.add(new Option(`${ch}${q.title}`, q.uuid));
+        const diff = q.grades?.difficulty ? ` (${q.grades.difficulty})` : '';
+        select.add(new Option(`${ch}${q.title}${diff}`, q.uuid));
     }
     if (selectedUuid && filtered.some(q => q.uuid === selectedUuid)) {
         select.value = selectedUuid;
@@ -238,6 +263,7 @@ async function loadQuestionDetail(uuid) {
             }))
             : [];
         editRubrics = extractRubrics(g);
+        loadedFallbackTotal = editRubrics.length ? 0 : Math.max(0, Math.round(Number(g.total) || 0));
 
         renderTests();
         renderRubrics();
@@ -250,6 +276,8 @@ async function loadQuestionDetail(uuid) {
 }
 
 $('questionFilter').addEventListener('input', renderQuestionDropdown);
+$('chapterFilter').addEventListener('change', renderQuestionDropdown);
+$('difficultyFilter').addEventListener('change', renderQuestionDropdown);
 $('questionSelect').addEventListener('change', () => loadQuestionDetail($('questionSelect').value));
 $('addTestBtn').addEventListener('click', () => {
     editTests.push({ input: '', output: '', hidden: false });
@@ -258,6 +286,34 @@ $('addTestBtn').addEventListener('click', () => {
 $('addRubricBtn').addEventListener('click', () => {
     editRubrics.push({ name: '', score: 0 });
     renderRubrics();
+});
+
+$('downloadJsonBtn').addEventListener('click', () => {
+    if (!selectedUuid) return;
+    const title = $('title').value.trim();
+    if (!title) {
+        return setStatus('題目標題不可為空，請先填入標題再下載 JSON。', true);
+    }
+    const currentData = {
+        title,
+        description: $('desc').value,
+        grades: {
+            total: editRubrics.length ? undefined : loadedFallbackTotal,
+            chapter: $('chapter').value.trim(),
+            difficulty: $('difficulty').value,
+            keywords: $('keywords').value.trim(),
+            input: $('sampleInput').value,
+            output: $('sampleOutput').value,
+            rubrics: editRubrics,
+            tests: editTests,
+        },
+    };
+    try {
+        const { filename } = QuestionJson.download(currentData);
+        setStatus(`已下載題目 JSON：${filename}`);
+    } catch (err) {
+        setStatus(`下載 JSON 失敗：${err.message}`, true);
+    }
 });
 
 $('editForm').addEventListener('submit', async (e) => {
@@ -318,6 +374,7 @@ $('editForm').addEventListener('submit', async (e) => {
         editRubrics = cleanedRubrics;
         renderTests();
         renderRubrics();
+        populateChapterFilter();
         renderQuestionDropdown();
         setStatus(`題目「${updated.title}」已成功更新（已同步 ${cleanedTests.length} 筆有效測資與 ${cleanedRubrics.length} 條規準）。`);
     } catch (err) {
@@ -332,6 +389,7 @@ $('editForm').addEventListener('submit', async (e) => {
     try {
         const res = await Portal.request('/questions');
         allQuestions = (res.data || []).map(q => ({ ...q, grades: parseGrades(q.grades) }));
+        populateChapterFilter();
         renderQuestionDropdown();
         if (selectedUuid && allQuestions.some(q => q.uuid === selectedUuid)) {
             await loadQuestionDetail(selectedUuid);

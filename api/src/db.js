@@ -120,7 +120,7 @@ WHERE uuid = ?;
     get_all: `
 SELECT uuid, title, description, grades, created_at
 FROM questions
-ORDER BY id DESC;
+ORDER BY created_at DESC, id DESC;
 `,
     update: `
 UPDATE questions
@@ -314,6 +314,7 @@ SELECT
   g.question_id,
   q.uuid AS question_uuid,
   q.title AS question_title,
+  q.grades AS question_grades,
   g.score,
   g.comment,
   g.created_at,
@@ -340,6 +341,7 @@ SELECT
   g.question_id,
   q.uuid AS question_uuid,
   q.title AS question_title,
+  q.grades AS question_grades,
   g.score,
   g.comment,
   g.created_at,
@@ -363,6 +365,7 @@ SELECT
   u.username,
   q.uuid AS question_uuid,
   q.title AS question_title,
+  q.grades AS question_grades,
   g.score,
   g.comment,
   g.created_at,
@@ -655,8 +658,8 @@ WHERE exam_id = ? AND user_id = ? AND status = 'failed';
 `,
     confirm_review: `
 UPDATE exam_attempts
-SET score = ?, status = 'confirmed'
-WHERE exam_id = ? AND user_id = ? AND status = 'review';
+SET score = ?, result = COALESCE(?, result), status = 'confirmed'
+WHERE exam_id = ? AND user_id = ? AND status IN ('review', 'failed');
 `,
   },
 };

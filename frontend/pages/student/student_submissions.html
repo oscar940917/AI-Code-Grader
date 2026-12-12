@@ -6,6 +6,7 @@
   <title>我的繳交紀錄 | AI Code Grader</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/assets/css/student/student_submissions_1.css"/>
+  <link rel="stylesheet" href="/assets/css/common/code_highlight.css"/>
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
   <script src="/assets/js/common/shared.js"></script>
   <script src="/assets/js/common/portal.js"></script>
@@ -23,7 +24,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <a class="btn secondary" href="/student/grades">檢視我的成績</a>
-          <button type="button" id="refreshBtn" class="secondary">重新整理</button>
+          <button type="button" id="refreshBtn" class="btn secondary">重新整理</button>
         </div>
       </div>
 
@@ -37,6 +38,7 @@
       <section id="submissionsList" class="submissions-list"></section>
     </main>
   </div>
+  <script src="/assets/js/common/code_highlight.js"></script>
   <script src="/assets/js/student/student_submissions_1.js"></script>
 </body>
 </html>

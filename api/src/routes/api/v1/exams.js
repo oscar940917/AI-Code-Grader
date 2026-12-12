@@ -842,6 +842,131 @@ async function exams_finish(req, res) {
   }
 }
 
+// format source code with 1-based line numbers so AI models cite exact error_lines reliably
+export function formatNumberedCode(code) {
+  return String(code ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line, idx) => `${idx + 1}: ${line}`)
+    .join('\n');
+}
+
+// sanitize error line numbers into a sorted, deduplicated array of positive 1-based integers
+export function sanitizeErrorLines(rawLines, maxLineCount = Infinity) {
+  const source = Array.isArray(rawLines)
+    ? rawLines
+    : (rawLines !== undefined && rawLines !== null && rawLines !== '' ? [rawLines] : []);
+  const upper = Number.isInteger(maxLineCount) && maxLineCount > 0 ? maxLineCount : Infinity;
+  const uniq = new Set();
+  for (const item of source) {
+    if (typeof item === 'boolean' || item === null || item === undefined) continue;
+    const n = Number(item);
+    if (Number.isInteger(n) && n >= 1 && n <= upper) {
+      uniq.add(n);
+    }
+  }
+  return [...uniq].sort((a, b) => a - b);
+}
+
+// extract 1-based compile error line numbers from g++/clang stderr (e.g. main.cpp:12:5: error:)
+export function extractCompileErrorLines(stderr, maxLineCount = Infinity) {
+  const text = String(stderr ?? '');
+  if (!text.trim()) return [];
+  const found = [];
+  const errorRegex = /(?:^|[\s"'`(\[])(?:[\w./\\-]+\.(?:cpp|cc|cxx|c|h|hpp)):(\d+)(?::\d+)?\s*:\s*(?:fatal\s+)?error\b/gim;
+  let m;
+  while ((m = errorRegex.exec(text)) !== null) {
+    found.push(Number(m[1]));
+  }
+  if (!found.length) {
+    const fallbackRegex = /\bmain\.(?:cpp|cc|c):(\d+)\b/gi;
+    while ((m = fallbackRegex.exec(text)) !== null) {
+      found.push(Number(m[1]));
+    }
+  }
+  return sanitizeErrorLines(found, maxLineCount);
+}
+
+// compute a single model's total score across attempt result (returns null if model has no valid score)
+export function computeSingleModelTotal(resultObj, modelKey) {
+  if (!resultObj || typeof resultObj !== 'object' || !['gpt', 'gemini'].includes(modelKey)) {
+    return null;
+  }
+  if (resultObj[modelKey] !== null && resultObj[modelKey] !== undefined && Number.isFinite(Number(resultObj[modelKey]))) {
+    return Math.round(Number(resultObj[modelKey]) * 100) / 100;
+  }
+  const items = Array.isArray(resultObj.items) ? resultObj.items : [];
+  let sum = 0;
+  let validCount = 0;
+  for (const item of items) {
+    const modelData = item?.[modelKey];
+    const rawTotal = modelData?.total ?? modelData?.total_score;
+    if (rawTotal !== null && rawTotal !== undefined && Number.isFinite(Number(rawTotal))) {
+      sum += Number(rawTotal);
+      validCount += 1;
+    }
+  }
+  return validCount > 0 ? Math.round(sum * 100) / 100 : null;
+}
+
+// merge dual-AI per-rule breakdown into a student-safe array without exposing model names or score diffs
+// when adoptedModel ('gpt' | 'gemini') is specified, prioritize that adopted model's breakdown
+function buildStudentBreakdown(rawItem, adoptedModel = null) {
+  const preferred = adoptedModel && Array.isArray(rawItem?.[adoptedModel]?.breakdown)
+    ? rawItem[adoptedModel].breakdown
+    : null;
+  const gptList = preferred
+    ? preferred
+    : (Array.isArray(rawItem?.gpt?.breakdown) ? rawItem.gpt.breakdown : []);
+  const gemList = preferred
+    ? []
+    : (Array.isArray(rawItem?.gemini?.breakdown) ? rawItem.gemini.breakdown : []);
+  const count = Math.max(gptList.length, gemList.length);
+  if (!count) return [];
+
+  const result = [];
+  for (let idx = 0; idx < count; idx++) {
+    const g1 = gptList.find((b) => Number(b?.rule_index) === idx) ?? gptList[idx] ?? null;
+    const g2 = gemList.find((b) => Number(b?.rule_index) === idx) ?? gemList[idx] ?? null;
+    const primary = g1 || g2;
+    if (!primary) continue;
+
+    const s1 = g1 && Number.isFinite(Number(g1.earned_score)) ? Number(g1.earned_score) : null;
+    const s2 = g2 && Number.isFinite(Number(g2.earned_score)) ? Number(g2.earned_score) : null;
+    let earnedScore = 0;
+    if (s1 !== null && s2 !== null) {
+      earnedScore = Math.round(((s1 + s2) / 2) * 10) / 10;
+    } else if (s1 !== null) {
+      earnedScore = s1;
+    } else if (s2 !== null) {
+      earnedScore = s2;
+    }
+
+    const mergedErrorLines = sanitizeErrorLines([
+      ...(Array.isArray(g1?.error_lines) ? g1.error_lines : []),
+      ...(Array.isArray(g2?.error_lines) ? g2.error_lines : []),
+    ]);
+
+    const mergedHighlightLines = sanitizeErrorLines([
+      ...(Array.isArray(g1?.highlight_lines) ? g1.highlight_lines : (Array.isArray(g1?.matched_lines) ? g1.matched_lines : [])),
+      ...(Array.isArray(g2?.highlight_lines) ? g2.highlight_lines : (Array.isArray(g2?.matched_lines) ? g2.matched_lines : [])),
+    ]);
+
+    const reason = String(g1?.reason || g2?.reason || '').trim();
+    result.push({
+      rule_index: primary.rule_index ?? idx,
+      type: primary.type === 'auto_test' ? 'auto_test' : 'ai',
+      rule: String(primary.rule || `規則 ${idx + 1}`),
+      max_score: Math.max(0, Number(primary.max_score) || 0),
+      earned_score: earnedScore,
+      reason,
+      error_lines: mergedErrorLines,
+      highlight_lines: mergedHighlightLines,
+    });
+  }
+  return result;
+}
+
 // sanitize exam_attempts.result for students so internal dual-AI fields (gpt/gemini/diff/errors) never leak
 export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
   const maxScore = (examData?.questions || []).reduce((sum, q) => sum + Number(q.points || 0), 0);
@@ -849,6 +974,9 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
     return null;
   }
 
+  const adoptedModel = rawResult.adopted_model === 'gpt' || rawResult.adopted_model === 'gemini'
+    ? rawResult.adopted_model
+    : null;
   const rawItems = Array.isArray(rawResult.items) ? rawResult.items : [];
   const questions = Array.isArray(examData?.questions) ? examData.questions : [];
   const count = Math.max(questions.length, rawItems.length);
@@ -860,16 +988,65 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
     let questionScore = null;
     const gptTotal = rawItem?.gpt?.total;
     const geminiTotal = rawItem?.gemini?.total;
+    const adoptedTotal = adoptedModel ? rawItem?.[adoptedModel]?.total : null;
 
-    if (Number.isFinite(Number(gptTotal)) && Number.isFinite(Number(geminiTotal))) {
+    if (adoptedModel && adoptedTotal !== null && adoptedTotal !== undefined && Number.isFinite(Number(adoptedTotal))) {
+      questionScore = Number(adoptedTotal);
+    } else if (Number.isFinite(Number(gptTotal)) && Number.isFinite(Number(geminiTotal))) {
       questionScore = Math.round(((Number(gptTotal) + Number(geminiTotal)) / 2) * 10) / 10;
-    } else if (Number.isFinite(Number(gptTotal))) {
+    } else if (gptTotal !== null && gptTotal !== undefined && Number.isFinite(Number(gptTotal))) {
       questionScore = Number(gptTotal);
-    } else if (Number.isFinite(Number(geminiTotal))) {
+    } else if (geminiTotal !== null && geminiTotal !== undefined && Number.isFinite(Number(geminiTotal))) {
       questionScore = Number(geminiTotal);
     }
 
-    const feedback = String(rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
+    const adoptedFeedback = adoptedModel ? rawItem?.[adoptedModel]?.feedback : '';
+    const feedback = String(adoptedFeedback || rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
+    const breakdown = buildStudentBreakdown(rawItem, adoptedModel);
+    const compileErrorLines = rawItem?.sandbox?.status === 'COMPILATION_ERROR'
+      ? sanitizeErrorLines(
+          Array.isArray(rawItem.sandbox.error_lines) && rawItem.sandbox.error_lines.length
+            ? rawItem.sandbox.error_lines
+            : extractCompileErrorLines(rawItem.sandbox.stderr)
+        )
+      : [];
+    const compileError = rawItem?.sandbox?.status === 'COMPILATION_ERROR'
+      ? {
+          message: String(rawItem.sandbox.stderr || '編譯失敗').trim().slice(0, 1200),
+          error_lines: compileErrorLines,
+        }
+      : null;
+
+    const aggregatedErrorLines = sanitizeErrorLines([
+      ...compileErrorLines,
+      ...breakdown.flatMap((b) => b.error_lines),
+    ]);
+    const aggregatedHighlightLines = sanitizeErrorLines(
+      breakdown.flatMap((b) => b.highlight_lines)
+    );
+
+    const rawCaseOutputs = Array.isArray(rawItem?.sandbox?.case_outputs)
+      ? rawItem.sandbox.case_outputs
+      : [];
+    // Strictly strip hidden test cases (hidden === true) before sending to student clients
+    const publicTestCases = rawCaseOutputs
+      .filter((c) => !c?.hidden)
+      .map((c, cIdx) => ({
+        index: Number.isInteger(c?.index) ? c.index : cIdx,
+        input: String(c?.input ?? ''),
+        expected: String(c?.expected ?? ''),
+        actual: String(c?.actual ?? ''),
+        passed: Boolean(c?.passed),
+        error: c?.error ?? null,
+      }));
+    const hiddenCases = rawCaseOutputs.filter((c) => Boolean(c?.hidden));
+    const hiddenTestsSummary = hiddenCases.length
+      ? {
+          total: hiddenCases.length,
+          passed: hiddenCases.filter((c) => Boolean(c?.passed)).length,
+        }
+      : null;
+
     items.push({
       question_index: i,
       question_uuid: q?.uuid || null,
@@ -877,6 +1054,12 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
       max_points: Number(q?.points) || 0,
       score: questionScore,
       feedback,
+      breakdown,
+      test_cases: publicTestCases,
+      hidden_tests_summary: hiddenTestsSummary,
+      compile_error: compileError,
+      error_lines: aggregatedErrorLines,
+      highlight_lines: aggregatedHighlightLines,
     });
   }
 
@@ -975,26 +1158,121 @@ async function exams_review(req, res) {
       throw createHttpError('找不到該學生', 404);
     }
 
-    const { score, retry } = req.body ?? {};
+    const { score, retry, adopt_model: adoptModel } = req.body ?? {};
     const maxScore = examData.questions.reduce((sum, q) => sum + Number(q.points), 0);
 
     if (retry) {
       await DB.query(DB.STMT.exam_attempts.retry_failed, [examData._id, targetUserId]);
-    } else {
-      if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > maxScore) {
-        throw createHttpError('分數超出範圍', 400);
-      }
-      await DB.query(DB.STMT.exam_attempts.confirm_review, [score, examData._id, targetUserId]);
+      return res.status(200).json({ success: true });
     }
 
-    return res.status(200).json({ success: true });
+    const [attemptRows] = await DB.query(DB.STMT.exam_attempts.get_by_exam_user, [
+      examData._id,
+      targetUserId,
+    ]);
+    if (!attemptRows.length) {
+      throw createHttpError('找不到該學生的作答紀錄', 404);
+    }
+
+    const currentAttempt = attemptRows[0];
+    if (!['review', 'failed'].includes(currentAttempt.status)) {
+      throw createHttpError('此筆作答目前狀態無法進行複核或單模型發布', 400);
+    }
+
+    const existingResult = parseJsonField(currentAttempt.result) || {};
+    let chosenModel = null;
+    let modelScore = null;
+
+    if (adoptModel !== undefined && adoptModel !== null && adoptModel !== '') {
+      if (!['gpt', 'gemini'].includes(adoptModel)) {
+        throw createHttpError('不支援的模型名稱（僅允許 gpt 或 gemini）', 400);
+      }
+      modelScore = computeSingleModelTotal(existingResult, adoptModel);
+      if (modelScore === null) {
+        throw createHttpError(`指定的模型（${adoptModel.toUpperCase()}）尚無有效評分結果可採計`, 400);
+      }
+      chosenModel = adoptModel;
+    } else if (currentAttempt.status === 'failed') {
+      // Auto-detect surviving single model when teacher confirms a failed attempt directly
+      const gptOnly = computeSingleModelTotal(existingResult, 'gpt');
+      const gemOnly = computeSingleModelTotal(existingResult, 'gemini');
+      if (gptOnly !== null && gemOnly === null) {
+        chosenModel = 'gpt';
+        modelScore = gptOnly;
+      } else if (gemOnly !== null && gptOnly === null) {
+        chosenModel = 'gemini';
+        modelScore = gemOnly;
+      }
+    }
+
+    let finalScore;
+    if (score !== undefined && score !== null && score !== '') {
+      const parsedScore = Number(score);
+      if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > maxScore) {
+        throw createHttpError('分數超出範圍', 400);
+      }
+      finalScore = Math.round(parsedScore * 100) / 100;
+    } else if (modelScore !== null) {
+      finalScore = Math.round(Math.min(maxScore, Math.max(0, modelScore)) * 100) / 100;
+    } else {
+      throw createHttpError('分數超出範圍', 400);
+    }
+
+    const nextResult = {
+      ...existingResult,
+      max: Number.isFinite(Number(existingResult.max)) ? Number(existingResult.max) : maxScore,
+      confirmed_manually: true,
+    };
+    if (chosenModel) {
+      nextResult.adopted_model = chosenModel;
+      delete nextResult.error;
+    }
+
+    const [updateRes] = await DB.query(DB.STMT.exam_attempts.confirm_review, [
+      finalScore,
+      JSON.stringify(nextResult),
+      examData._id,
+      targetUserId,
+    ]);
+    if (!updateRes.affectedRows) {
+      throw createHttpError('無法更新此筆作答狀態，請重新整理後再試', 409);
+    }
+
+    const [updatedRows] = await DB.query(DB.STMT.exam_attempts.get_results_by_exam_user, [
+      examData._id,
+      targetUserId,
+    ]);
+    const studentAnswers = await loadUserExamAnswers(examData._id, targetUserId);
+    const updatedRow = updatedRows[0];
+    const responseData = updatedRow
+      ? {
+          uuid: updatedRow.uuid,
+          exam_uuid: updatedRow.exam_uuid,
+          user_uuid: updatedRow.user_uuid,
+          username: updatedRow.username,
+          status: updatedRow.status,
+          result: parseJsonField(updatedRow.result),
+          score: updatedRow.score,
+          created_at: updatedRow.created_at,
+          updated_at: updatedRow.updated_at,
+          answers: studentAnswers,
+        }
+      : null;
+
+    return res.status(200).json({
+      success: true,
+      adopted_model: chosenModel,
+      score: finalScore,
+      data: responseData,
+    });
   } catch (err) {
     return handleExamError(err, res, `/api/v1/exams/${req.params?.uuid}/review/${req.params?.userUuid}`);
   }
 }
 
 // build a deterministic 0-score result with per-rule breakdown (e.g. empty code or partial credit off)
-function buildZeroResult(effectiveRules, feedback) {
+function buildZeroResult(effectiveRules, feedback, errorLines = []) {
+  const cleanedLines = sanitizeErrorLines(errorLines);
   const breakdown = effectiveRules.map((r, idx) => ({
     rule_index: idx,
     type: r.type || 'ai',
@@ -1002,6 +1280,8 @@ function buildZeroResult(effectiveRules, feedback) {
     max_score: Math.max(0, Number(r.points) || 0),
     earned_score: 0,
     reason: feedback,
+    error_lines: cleanedLines,
+    highlight_lines: [],
   }));
   return {
     breakdown,
@@ -1014,10 +1294,12 @@ function buildZeroResult(effectiveRules, feedback) {
 
 // normalize & clamp raw JSON returned by GPT or Gemini against effective AI rules
 // strictly clamps each rule's earned_score to [0, max_score] and recomputes total_score on backend
-export function normalizeAiGradingResult(raw, effectiveRules) {
+export function normalizeAiGradingResult(raw, effectiveRules, options = {}) {
   const ruleCount = effectiveRules.length;
   const rawBreakdown = Array.isArray(raw?.breakdown) ? raw.breakdown : null;
   const rawScores = Array.isArray(raw?.scores) ? raw.scores : null;
+  const maxLineCount = options.maxLineCount;
+  const fallbackErrorLines = sanitizeErrorLines(options.fallbackErrorLines, maxLineCount);
 
   const hasMatchingBreakdown = rawBreakdown && rawBreakdown.length === ruleCount;
   const hasMatchingScores = rawScores && rawScores.length === ruleCount;
@@ -1043,6 +1325,14 @@ export function normalizeAiGradingResult(raw, effectiveRules) {
     // clamp strictly into [0, maxScore] so an AI hallucination can never exceed rule points or go negative
     const clampedEarned = Math.round(Math.min(maxScore, Math.max(0, candidate)) * 100) / 100;
     const reason = String(entry?.reason ?? '').trim();
+    let errorLines = sanitizeErrorLines(entry?.error_lines, maxLineCount);
+    if (!errorLines.length && clampedEarned < maxScore && fallbackErrorLines.length) {
+      errorLines = fallbackErrorLines;
+    }
+    const highlightLines = sanitizeErrorLines(
+      entry?.highlight_lines ?? entry?.matched_lines,
+      maxLineCount
+    );
 
     breakdown.push({
       rule_index: ruleDef.origIndex !== undefined ? ruleDef.origIndex : i,
@@ -1051,6 +1341,8 @@ export function normalizeAiGradingResult(raw, effectiveRules) {
       max_score: maxScore,
       earned_score: clampedEarned,
       reason,
+      error_lines: errorLines,
+      highlight_lines: highlightLines,
     });
   }
 
@@ -1072,7 +1364,7 @@ export function normalizeAiGradingResult(raw, effectiveRules) {
 }
 
 // merge auto_test breakdown items and AI breakdown items back into original rule order
-function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult, aiFeedbackOverride = '') {
+export function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult, aiFeedbackOverride = '', sandboxSummary = null) {
   const aiMap = new Map();
   if (aiResult && Array.isArray(aiResult.breakdown)) {
     for (const item of aiResult.breakdown) {
@@ -1082,23 +1374,31 @@ function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult, aiFee
 
   const merged = effectiveRules.map((r, idx) => {
     if (r.type === 'auto_test') {
-      return autoBreakdownMap.get(idx) || {
+      const existing = autoBreakdownMap.get(idx);
+      if (existing) return existing;
+      const maxScore = Math.max(0, Number(r.points ?? r.max_score) || 0);
+      const passedBySandbox = sandboxSummary?.status === 'PASSED';
+      return {
         rule_index: idx,
         type: 'auto_test',
         rule: r.rule,
-        max_score: Math.max(0, Number(r.points) || 0),
-        earned_score: 0,
-        passed: false,
-        reason: '自動測資未通過',
+        max_score: maxScore,
+        earned_score: passedBySandbox ? maxScore : 0,
+        passed: passedBySandbox,
+        reason: passedBySandbox ? '測資比對通過' : '自動測資未通過',
+        error_lines: [],
+        highlight_lines: [],
       };
     }
     return aiMap.get(idx) || {
       rule_index: idx,
       type: 'ai',
       rule: r.rule,
-      max_score: Math.max(0, Number(r.points) || 0),
+      max_score: Math.max(0, Number(r.points ?? r.max_score) || 0),
       earned_score: 0,
       reason: aiFeedbackOverride || '無 AI 評分結果',
+      error_lines: [],
+      highlight_lines: [],
     };
   });
 
@@ -1126,15 +1426,18 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
   const testCases = Array.isArray(overrideTestCases)
     ? overrideTestCases
     : (Array.isArray(question.tests) ? question.tests : []);
+  const codeLineCount = String(code ?? '').replace(/\r\n?/g, '\n').split('\n').length;
   try {
     const sb = await exeSB_cpp(testCases, code);
     if (sb.status === 'COMPILATION_ERROR') {
+      const stderrText = sb.message || 'Compile failed';
       return {
         status: 'COMPILATION_ERROR',
         compiled: false,
         passed: 0,
         total: testCases.length,
-        stderr: sb.message || 'Compile failed',
+        stderr: stderrText,
+        error_lines: extractCompileErrorLines(stderrText, codeLineCount),
         failed_cases: [],
         case_results: [],
       };
@@ -1146,6 +1449,7 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
         passed: 0,
         total: testCases.length,
         stderr: '',
+        error_lines: [],
         note: sb.message || 'Docker sandbox unavailable',
         failed_cases: [],
         case_results: [],
@@ -1158,10 +1462,20 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
       .filter((r) => !r.passed)
       .map((r) => ({
         index: r.id,
+        input: r.input ?? '',
         expected: r.standardOutput ?? '',
         actual: r.userOutput ?? '',
         error: r.error ?? null,
       }));
+    const caseOutputs = results.map((r, idx) => ({
+      index: r.id,
+      input: r.input ?? '',
+      expected: r.standardOutput ?? '',
+      actual: r.userOutput ?? '',
+      passed: Boolean(r.passed),
+      hidden: Boolean(testCases[idx]?.hidden),
+      error: r.error ?? null,
+    }));
 
     let status = 'COMPILED_NO_TESTS';
     if (results.length > 0) {
@@ -1174,7 +1488,9 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
       passed: passedCount,
       total: results.length,
       stderr: '',
+      error_lines: [],
       failed_cases: failedCases,
+      case_outputs: caseOutputs,
       case_results: results,
     };
   } catch (sbErr) {
@@ -1184,6 +1500,7 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
       passed: 0,
       total: testCases.length,
       stderr: '',
+      error_lines: [],
       note: sbErr?.message || 'Sandbox execution error',
       failed_cases: [],
       case_results: [],
@@ -1191,14 +1508,26 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
   }
 }
 
-// build auto_test breakdown map (origIndex -> breakdown entry) from sandbox case results
-function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
+// build auto_test breakdown map (origIndex -> breakdown entry) from sandbox case results or persisted case_outputs
+export function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
   const map = new Map();
+  const compileLines = sandboxSummary?.status === 'COMPILATION_ERROR'
+    ? sanitizeErrorLines(
+        Array.isArray(sandboxSummary.error_lines) && sandboxSummary.error_lines.length
+          ? sandboxSummary.error_lines
+          : extractCompileErrorLines(sandboxSummary.stderr)
+      )
+    : [];
+
+  const casesList = Array.isArray(sandboxSummary?.case_results) && sandboxSummary.case_results.length
+    ? sandboxSummary.case_results
+    : (Array.isArray(sandboxSummary?.case_outputs) ? sandboxSummary.case_outputs : []);
+
   for (let idx = 0; idx < autoTestRules.length; idx++) {
     const ruleDef = autoTestRules[idx];
-    const maxScore = Math.max(0, Number(ruleDef.points) || 0);
+    const maxScore = Math.max(0, Number(ruleDef.points ?? ruleDef.max_score) || 0);
 
-    if (sandboxSummary.status === 'COMPILATION_ERROR') {
+    if (sandboxSummary?.status === 'COMPILATION_ERROR') {
       map.set(ruleDef.origIndex, {
         rule_index: ruleDef.origIndex,
         type: 'auto_test',
@@ -1207,11 +1536,13 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
         earned_score: 0,
         passed: false,
         reason: `編譯失敗：${sandboxSummary.stderr || 'Compile failed'}`,
+        error_lines: compileLines,
+        highlight_lines: [],
       });
       continue;
     }
 
-    if (sandboxSummary.status === 'UNAVAILABLE') {
+    if (sandboxSummary?.status === 'UNAVAILABLE') {
       map.set(ruleDef.origIndex, {
         rule_index: ruleDef.origIndex,
         type: 'auto_test',
@@ -1220,17 +1551,22 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
         earned_score: 0,
         passed: false,
         reason: `沙盒未啟動，無法執行自動測資（${sandboxSummary.note || 'Docker unavailable'}）`,
+        error_lines: [],
+        highlight_lines: [],
       });
       continue;
     }
 
-    const caseRes = sandboxSummary.case_results?.[idx];
-    const passed = Boolean(caseRes?.passed);
+    const caseRes = casesList[idx] ?? null;
+    const passed = caseRes
+      ? Boolean(caseRes.passed)
+      : (sandboxSummary?.status === 'PASSED');
+    const actualOut = caseRes ? (caseRes.userOutput ?? caseRes.actual ?? '') : '';
     let reason = '測資比對通過';
     if (!passed) {
       reason = caseRes?.error
         ? `執行錯誤：${caseRes.error}`
-        : `輸出不符（預期：${JSON.stringify(ruleDef.expected_output)}，實際：${JSON.stringify(caseRes?.userOutput ?? '')}）`;
+        : `輸出不符（預期：${JSON.stringify(ruleDef.expected_output)}，實際：${JSON.stringify(actualOut)}）`;
     }
     map.set(ruleDef.origIndex, {
       rule_index: ruleDef.origIndex,
@@ -1240,20 +1576,50 @@ function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
       earned_score: passed ? maxScore : 0,
       passed,
       reason,
+      error_lines: [],
+      highlight_lines: [],
     });
   }
   return map;
 }
 
-// extract previously computed auto_test breakdown entries from an existing item (for surgical partial regrade)
-function extractPrevAutoTestMap(prevItem) {
+// extract previously computed auto_test breakdown entries (independent of whether gpt/gemini succeeded!)
+export function extractPrevAutoTestMap(prevItem, autoTestRules = []) {
   const map = new Map();
-  const sampleBreakdown = prevItem?.gpt?.breakdown || prevItem?.gemini?.breakdown || [];
-  for (const entry of sampleBreakdown) {
+  const candidates = Array.isArray(prevItem?.auto_test_breakdown) && prevItem.auto_test_breakdown.length
+    ? prevItem.auto_test_breakdown
+    : (prevItem?.gpt?.breakdown || prevItem?.gemini?.breakdown || []);
+
+  for (const entry of candidates) {
     if (entry?.type === 'auto_test' && Number.isInteger(entry.rule_index)) {
       map.set(entry.rule_index, entry);
     }
   }
+
+  // If both GPT & Gemini failed previously so neither saved breakdown, reconstruct cleanly from sandbox summary
+  if (autoTestRules.length > 0 && map.size < autoTestRules.length && prevItem?.sandbox) {
+    const reconstructed = buildAutoTestBreakdownMap(autoTestRules, prevItem.sandbox);
+    for (const [k, v] of reconstructed.entries()) {
+      if (!map.has(k)) {
+        map.set(k, v);
+      }
+    }
+  }
+
+  // Re-sync max_score & earned_score against current rule points so 0/0 drift never occurs
+  for (const ruleDef of autoTestRules) {
+    const existing = map.get(ruleDef.origIndex);
+    if (!existing) continue;
+    const maxScore = Math.max(0, Number(ruleDef.points ?? ruleDef.max_score) || 0);
+    const passed = Boolean(existing.passed);
+    map.set(ruleDef.origIndex, {
+      ...existing,
+      rule: ruleDef.rule || existing.rule,
+      max_score: maxScore,
+      earned_score: passed ? maxScore : 0,
+    });
+  }
+
   return map;
 }
 
@@ -1354,34 +1720,42 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
     };
   }
 
-  // run sandbox if auto_test needs execution OR if we don't have a reusable sandbox result yet
+  // run sandbox if auto_test needs execution OR if previous auto_test breakdown cannot be fully reconstructed
   let sandboxSummary;
   let autoBreakdownMap;
   let rerunAutoTest = false;
 
-  if (!forceAll && prevItem?.sandbox && prevHasAutoTest) {
+  const candidatePrevAutoMap = (!forceAll && prevItem?.sandbox && prevHasAutoTest)
+    ? extractPrevAutoTestMap(prevItem, autoTestRules)
+    : new Map();
+  const hasCompletePrevAutoMap = autoTestRules.length === 0 || candidatePrevAutoMap.size === autoTestRules.length;
+
+  if (!forceAll && prevItem?.sandbox && prevHasAutoTest && hasCompletePrevAutoMap) {
     sandboxSummary = prevItem.sandbox;
-    autoBreakdownMap = extractPrevAutoTestMap(prevItem);
+    autoBreakdownMap = candidatePrevAutoMap;
   } else {
     rerunAutoTest = true;
     const casesToRun = autoTestRules.length > 0
-      ? autoTestRules.map((r) => ({ input: r.stdin || '', output: r.expected_output || '' }))
+      ? autoTestRules.map((r) => ({ input: r.stdin || '', output: r.expected_output || '', hidden: false }))
       : null;
     const rawSandbox = await runQuestionSandbox(question, code, casesToRun);
     autoBreakdownMap = buildAutoTestBreakdownMap(autoTestRules, rawSandbox);
-    // strip bulky case_results before saving into DB JSON
+    // strip bulky case_results before saving into DB JSON (keep compact case_outputs)
     const { case_results: _discardCases, ...cleanSandbox } = rawSandbox;
     sandboxSummary = cleanSandbox;
   }
 
+  const savedAutoTestBreakdown = [...autoBreakdownMap.values()];
+
   // pure auto_test question: NEVER call GPT or Gemini to save API calls & cost!
   if (aiRules.length === 0) {
-    const autoOnlyResult = mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, null, '');
+    const autoOnlyResult = mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, null, '', sandboxSummary);
     return {
       gpt: autoOnlyResult,
       gemini: autoOnlyResult,
       errors: {},
       sandbox: sandboxSummary,
+      auto_test_breakdown: savedAutoTestBreakdown,
       partial_cap_applied: false,
       score_cap: null,
       auto_test_done: sandboxSummary.status !== 'UNAVAILABLE',
@@ -1398,7 +1772,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
   // if partial credit is disabled for compile errors, award explicit 0 score with clear reason (not failed)
   if (sandboxSummary.status === 'COMPILATION_ERROR' && !aiConfig.allow_partial_on_compile_error) {
     const reason = `程式編譯失敗（本測驗未開啟編譯失敗部分給分），依規則給予 0 分。\n編譯器輸出：\n${sandboxSummary.stderr}`;
-    const zeroResult = buildZeroResult(effectiveRules, reason);
+    const zeroResult = buildZeroResult(effectiveRules, reason, sandboxSummary.error_lines);
     return {
       gpt: zeroResult,
       gemini: zeroResult,
@@ -1476,9 +1850,20 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
     },
   };
 
+  const codeLineCount = String(code ?? '').replace(/\r\n?/g, '\n').split('\n').length;
+  const fallbackCompileLines = sandboxSummary.status === 'COMPILATION_ERROR'
+    ? sanitizeErrorLines(
+        Array.isArray(sandboxSummary.error_lines) && sandboxSummary.error_lines.length
+          ? sandboxSummary.error_lines
+          : extractCompileErrorLines(sandboxSummary.stderr, codeLineCount),
+        codeLineCount
+      )
+    : [];
+
   const gptRequestObj = {
     question: questionForAI,
     code,
+    numbered_code: formatNumberedCode(code),
     sandbox_result: sandboxSummary,
     partial_credit_policy: partialCreditPolicy,
   };
@@ -1516,7 +1901,10 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
       }
       let normalized;
       try {
-        normalized = normalizeAiGradingResult(parsed, aiRules);
+        normalized = normalizeAiGradingResult(parsed, aiRules, {
+          maxLineCount: codeLineCount,
+          fallbackErrorLines: fallbackCompileLines,
+        });
       } catch (valErr) {
         errorType = 'AI_VALIDATION_ERROR';
         throw valErr;
@@ -1537,7 +1925,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
       });
 
       return autoTestRules.length > 0
-        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized)
+        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized, '', sandboxSummary)
         : normalized;
     } catch (err) {
       if (err?.name === 'AbortError' || controller.signal.aborted) {
@@ -1586,7 +1974,10 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
       }
       let normalized;
       try {
-        normalized = normalizeAiGradingResult(parsed, aiRules);
+        normalized = normalizeAiGradingResult(parsed, aiRules, {
+          maxLineCount: codeLineCount,
+          fallbackErrorLines: fallbackCompileLines,
+        });
       } catch (valErr) {
         errorType = 'AI_VALIDATION_ERROR';
         throw valErr;
@@ -1607,7 +1998,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
       });
 
       return autoTestRules.length > 0
-        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized)
+        ? mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, normalized, '', sandboxSummary)
         : normalized;
     } catch (err) {
       if (err?.errorType) {
@@ -1681,6 +2072,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
     gemini,
     errors,
     sandbox: sandboxSummary,
+    auto_test_breakdown: savedAutoTestBreakdown,
     partial_cap_applied: shouldCapPartial,
     score_cap: scoreCap,
     auto_test_done: sandboxSummary.status !== 'UNAVAILABLE',

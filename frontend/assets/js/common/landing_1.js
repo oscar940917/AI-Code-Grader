@@ -57,6 +57,7 @@
     if (!stage || !cursor || !codeBox || !codeText || !runBtn) return;
 
     const SAMPLE_CODE = [
+        '// 讀取兩個整數並輸出總和',
         '#include <iostream>',
         'using namespace std;',
         '',
@@ -112,8 +113,16 @@
         return true;
     }
 
+    function renderHighlightedDemoCode(rawCode) {
+        if (window.ACGCode?.highlightHtml) {
+            codeText.innerHTML = window.ACGCode.highlightHtml(rawCode);
+        } else {
+            codeText.textContent = rawCode;
+        }
+    }
+
     function resetStage() {
-        codeText.textContent = '';
+        codeText.innerHTML = '';
         placeholder.classList.remove('is-hidden');
         codeBox.classList.remove('is-focused');
         runBtn.classList.remove('is-pressed', 'is-running');
@@ -146,10 +155,12 @@
             stageStatus.textContent = 'solution.cpp · 正在撰寫 C++';
             if (!(await wait(260, token))) return;
 
-            // Step 2: Human-paced typing into the code editor
+            // Step 2: Human-paced typing into the code editor with live ACGCode syntax highlighting
+            let typed = '';
             for (let i = 0; i < SAMPLE_CODE.length; i++) {
                 const ch = SAMPLE_CODE[i];
-                codeText.textContent += ch;
+                typed += ch;
+                renderHighlightedDemoCode(typed);
                 const delay = ch === '\n'
                     ? 135
                     : (ch === ' ' ? 22 : (28 + (i * 17) % 34));

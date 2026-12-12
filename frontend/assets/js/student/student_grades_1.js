@@ -31,23 +31,87 @@ function getScoreTierClass(score, maxScore = 100) {
     return 'pill-low';
 }
 
+// resolve max score for a formal exam attempt
+function getExamMaxScore(exam, attempt) {
+    const resultMax = attempt?.result?.max;
+    if (resultMax !== null && resultMax !== undefined && resultMax !== '') {
+        const m = Number(resultMax);
+        if (Number.isFinite(m)) return m;
+    }
+    return (exam?.questions || []).reduce((sum, q) => sum + Number(q?.points || 0), 0);
+}
+
+// resolve max score for a question bank grade (fallback 100 when omitted)
+function getQuestionGradeMaxScore(g) {
+    const raw = g?.max_score ?? g?.maxScore ?? g?.question_max_score ?? 100;
+    const m = Number(raw);
+    return Number.isFinite(m) ? m : 0;
+}
+
+// check whether a record has finite numeric score and positive maxScore
+function isValidScoredItem(score, maxScore) {
+    if (score === null || score === undefined || score === '') return false;
+    if (maxScore === null || maxScore === undefined || maxScore === '') return false;
+    const s = Number(score);
+    const m = Number(maxScore);
+    return Number.isFinite(s) && Number.isFinite(m) && m > 0;
+}
+
+// percentage-based pass check: (score / maxScore) * 100 >= 60 with maxScore > 0
+function isPassingScore(score, maxScore) {
+    if (!isValidScoredItem(score, maxScore)) return false;
+    return (Number(score) / Number(maxScore)) * 100 >= 60;
+}
+
+// compute pass rate across confirmed formal exams + valid question bank grades (zero-division safe)
+function calculatePassRateSummary(examCards, qGrades) {
+    const validItems = [];
+
+    for (const entry of (examCards || [])) {
+        const attempt = entry?.attempt;
+        const exam = entry?.exam;
+        // exclude failed / review / grading / queued / draft attempts
+        if (!attempt || attempt.status !== 'confirmed') continue;
+        const maxScore = getExamMaxScore(exam, attempt);
+        if (!isValidScoredItem(attempt.score, maxScore)) continue;
+        validItems.push({ score: Number(attempt.score), maxScore });
+    }
+
+    for (const g of (qGrades || [])) {
+        if (!g) continue;
+        if (g.status && g.status !== 'confirmed') continue;
+        const maxScore = getQuestionGradeMaxScore(g);
+        if (!isValidScoredItem(g.score, maxScore)) continue;
+        validItems.push({ score: Number(g.score), maxScore });
+    }
+
+    if (!validItems.length) {
+        return { totalCount: 0, passedCount: 0, passRate: null };
+    }
+
+    const passedCount = validItems.filter(item => isPassingScore(item.score, item.maxScore)).length;
+    const passRate = Math.round((passedCount / validItems.length) * 100);
+    return { totalCount: validItems.length, passedCount, passRate };
+}
+
 function renderKpis() {
     $('kpiExams').textContent = String(examGradeCards.length);
     $('kpiGrades').textContent = String(questionGrades.length);
 
-    if (!questionGrades.length) {
+    const validQuestionScores = questionGrades
+        .filter(g => g && (!g.status || g.status === 'confirmed') && isValidScoredItem(g.score, getQuestionGradeMaxScore(g)))
+        .map(g => Number(g.score));
+
+    if (!validQuestionScores.length) {
         $('kpiAvg').textContent = '—';
-        $('kpiPassRate').textContent = '—';
-        return;
+    } else {
+        const total = validQuestionScores.reduce((sum, s) => sum + s, 0);
+        const avg = Math.round((total / validQuestionScores.length) * 10) / 10;
+        $('kpiAvg').textContent = `${avg} 分`;
     }
 
-    const total = questionGrades.reduce((sum, g) => sum + Number(g.score || 0), 0);
-    const avg = Math.round((total / questionGrades.length) * 10) / 10;
-    const passed = questionGrades.filter(g => Number(g.score) >= 60).length;
-    const passRate = Math.round((passed / questionGrades.length) * 100);
-
-    $('kpiAvg').textContent = `${avg} 分`;
-    $('kpiPassRate').textContent = `${passRate}%`;
+    const { passRate } = calculatePassRateSummary(examGradeCards, questionGrades);
+    $('kpiPassRate').textContent = passRate === null ? '—' : `${passRate}%`;
 }
 
 function renderExamGrades() {
@@ -65,8 +129,7 @@ function renderExamGrades() {
 
     for (const entry of examGradeCards) {
         const { exam, attempt } = entry;
-        const maxScore = attempt?.result?.max
-            ?? (exam.questions || []).reduce((s, q) => s + Number(q.points || 0), 0);
+        const maxScore = getExamMaxScore(exam, attempt);
         const stInfo = EXAM_STATUS_LABEL[attempt.status] || { text: attempt.status, cls: 'pill-neutral' };
         const isOpen = expandedExams.has(exam.uuid);
 
@@ -74,20 +137,27 @@ function renderExamGrades() {
         card.className = 'grade-card';
 
         const head = document.createElement('div');
-        head.className = 'grade-head';
+        head.className = 'grade-head is-exam-head';
 
-        const left = document.createElement('div');
         const title = document.createElement('div');
         title.className = 'grade-title';
         title.textContent = exam.title;
 
-        const meta = document.createElement('div');
-        meta.className = 'grade-meta';
-        meta.textContent = `考試時間：${ACG.formatLocalDateTime(exam.start)} ～ ${ACG.formatLocalDateTime(exam.end)} · 更新：${ACG.formatLocalDateTime(attempt.updated_at)}`;
-        left.append(title, meta);
+        const times = document.createElement('div');
+        times.className = 'grade-times';
+        for (const lineText of [
+            `開始：${ACG.formatLocalDateTime(exam.start)}`,
+            `結束：${ACG.formatLocalDateTime(exam.end)}`,
+            `更新：${ACG.formatLocalDateTime(attempt.updated_at)}`,
+        ]) {
+            const line = document.createElement('div');
+            line.className = 'grade-time-line';
+            line.textContent = lineText;
+            times.append(line);
+        }
 
         const right = document.createElement('div');
-        right.className = 'flex flex-wrap items-center gap-2';
+        right.className = 'grade-actions flex flex-wrap items-center gap-2';
 
         const statusPill = document.createElement('span');
         if (attempt.status === 'failed') {
@@ -103,8 +173,8 @@ function renderExamGrades() {
 
         const toggleBtn = document.createElement('button');
         toggleBtn.type = 'button';
-        toggleBtn.className = 'secondary';
-        toggleBtn.textContent = isOpen ? '收合明細與程式碼' : '展開明細與程式碼';
+        toggleBtn.className = 'btn secondary';
+        toggleBtn.textContent = isOpen ? '隱藏細節' : '顯示細節';
         toggleBtn.onclick = () => {
             if (expandedExams.has(exam.uuid)) expandedExams.delete(exam.uuid);
             else expandedExams.add(exam.uuid);
@@ -117,7 +187,7 @@ function renderExamGrades() {
         statLink.href = '/exam/statistics?exam=' + encodeURIComponent(exam.uuid);
 
         right.append(statusPill, toggleBtn, statLink);
-        head.append(left, right);
+        head.append(title, times, right);
         card.append(head);
 
         if (isOpen) {
@@ -163,12 +233,13 @@ function renderExamGrades() {
                     subCard.append(fb);
                 }
 
-                // submitted code
+                // submitted code with shared Monaco-styled C/C++ syntax highlighting
                 const code = attempt.answers?.[i] ?? '';
-                const pre = document.createElement('pre');
-                pre.className = 'code-viewer';
-                pre.textContent = code.trim() ? code : '（本題未作答）';
-                subCard.append(pre);
+                subCard.append(ACGCode.createViewer(code, {
+                    language: 'C/C++',
+                    emptyText: '（本題未作答）',
+                    maxHeight: '360px',
+                }));
 
                 detail.append(subCard);
             }
@@ -178,6 +249,27 @@ function renderExamGrades() {
 
         container.append(card);
     }
+}
+
+async function fetchGradeSubmission(gradeUuid) {
+    codeCache.set(gradeUuid, { loading: true });
+    renderQuestionGrades();
+    try {
+        const res = await Portal.request('/grades/' + encodeURIComponent(gradeUuid) + '/submission');
+        codeCache.set(gradeUuid, {
+            loading: false,
+            hasSubmission: Boolean(res.has_submission),
+            code: res.data?.code ?? '',
+            language: res.data?.language ?? 'C/C++',
+            createdAt: res.data?.created_at ?? null,
+        });
+    } catch (err) {
+        codeCache.set(gradeUuid, {
+            loading: false,
+            error: err.message,
+        });
+    }
+    renderQuestionGrades();
 }
 
 async function toggleGradeCode(gradeUuid) {
@@ -191,24 +283,7 @@ async function toggleGradeCode(gradeUuid) {
     renderQuestionGrades();
 
     if (!codeCache.has(gradeUuid)) {
-        codeCache.set(gradeUuid, { loading: true });
-        renderQuestionGrades();
-        try {
-            const res = await Portal.request('/grades/' + encodeURIComponent(gradeUuid) + '/submission');
-            codeCache.set(gradeUuid, {
-                loading: false,
-                hasSubmission: Boolean(res.has_submission),
-                code: res.data?.code ?? '',
-                language: res.data?.language ?? 'C/C++',
-                createdAt: res.data?.created_at ?? null,
-            });
-        } catch (err) {
-            codeCache.set(gradeUuid, {
-                loading: false,
-                error: err.message,
-            });
-        }
-        renderQuestionGrades();
+        await fetchGradeSubmission(gradeUuid);
     }
 }
 
@@ -241,33 +316,38 @@ function renderQuestionGrades() {
         card.className = 'grade-card';
 
         const head = document.createElement('div');
-        head.className = 'grade-head';
+        head.className = 'grade-head is-question-head';
 
-        const left = document.createElement('div');
         const title = document.createElement('div');
         title.className = 'grade-title';
         title.textContent = g.question_title || `題目 (${g.question_uuid.slice(0, 8)})`;
 
-        const meta = document.createElement('div');
-        meta.className = 'grade-meta';
-        meta.textContent = `登錄／更新時間：${ACG.formatLocalDateTime(g.updated_at || g.created_at)}`;
-        left.append(title, meta);
+        const times = document.createElement('div');
+        times.className = 'grade-times';
+        const createdLine = document.createElement('div');
+        createdLine.className = 'grade-time-line';
+        createdLine.textContent = `登錄：${ACG.formatLocalDateTime(g.created_at)}`;
+        const updatedLine = document.createElement('div');
+        updatedLine.className = 'grade-time-line';
+        updatedLine.textContent = `更新：${ACG.formatLocalDateTime(g.updated_at || g.created_at)}`;
+        times.append(createdLine, updatedLine);
 
         const right = document.createElement('div');
-        right.className = 'flex flex-wrap items-center gap-2';
+        right.className = 'grade-actions flex flex-wrap items-center gap-2';
 
+        const maxScore = getQuestionGradeMaxScore(g);
         const pill = document.createElement('span');
-        pill.className = `score-pill ${getScoreTierClass(g.score, 100)}`;
-        pill.textContent = `${g.score} / 100`;
+        pill.className = `score-pill ${getScoreTierClass(g.score, maxScore)}`;
+        pill.textContent = maxScore > 0 ? `${g.score} / ${maxScore}` : `${g.score}`;
 
         const codeBtn = document.createElement('button');
         codeBtn.type = 'button';
-        codeBtn.className = 'secondary';
+        codeBtn.className = 'btn secondary';
         codeBtn.textContent = isOpen ? '收合提交程式碼' : '檢視提交程式碼';
         codeBtn.onclick = () => toggleGradeCode(g.uuid);
 
         right.append(pill, codeBtn);
-        head.append(left, right);
+        head.append(title, times, right);
         card.append(head);
 
         if (g.comment && g.comment.trim()) {
@@ -279,18 +359,28 @@ function renderQuestionGrades() {
 
         if (isOpen) {
             const cached = codeCache.get(g.uuid);
-            const pre = document.createElement('pre');
-            pre.className = 'code-viewer';
             if (!cached || cached.loading) {
+                const pre = document.createElement('pre');
+                pre.className = 'code-viewer';
                 pre.textContent = '載入提交程式碼中...';
+                card.append(pre);
             } else if (cached.error) {
+                const pre = document.createElement('pre');
+                pre.className = 'code-viewer';
                 pre.textContent = `無法載入程式碼：${cached.error}`;
+                card.append(pre);
             } else if (!cached.hasSubmission) {
+                const pre = document.createElement('pre');
+                pre.className = 'code-viewer';
                 pre.textContent = '（無程式提交紀錄，此筆可能為教師手動補登成績）';
+                card.append(pre);
             } else {
-                pre.textContent = cached.code || '（提交內容為空）';
+                card.append(ACGCode.createViewer(cached.code || '', {
+                    language: cached.language || 'C/C++',
+                    emptyText: '（提交內容為空）',
+                    maxHeight: '360px',
+                }));
             }
-            card.append(pre);
         }
 
         container.append(card);
@@ -325,6 +415,12 @@ async function loadAllGrades() {
         renderKpis();
         renderExamGrades();
         renderQuestionGrades();
+        // Keep any user-expanded grade code panels open & reload their latest submission code
+        for (const openGradeUuid of expandedGrades) {
+            if (questionGrades.some(g => g.uuid === openGradeUuid) && !codeCache.has(openGradeUuid)) {
+                fetchGradeSubmission(openGradeUuid);
+            }
+        }
         $('statusMsg').textContent = `已同步最新成績（${ACG.formatLocalDateTime(new Date())}）`;
     } catch (e) {
         $('statusMsg').textContent = `成績載入失敗：${e.message}`;
