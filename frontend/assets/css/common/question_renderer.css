@@ -149,22 +149,43 @@
 
 /* LaTeX block */
 .acg-q-rendered .acg-q-latex[data-display-mode="block"] {
-    padding: 10px 14px;
+    padding: 12px 14px;
     border-radius: 10px;
     background: rgba(15, 23, 42, 0.52);
     border: 1px solid rgba(99, 102, 241, 0.32);
+    max-width: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
     text-align: center;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
 }
 
 .acg-q-rendered .acg-q-latex-formula {
+    max-width: 100%;
+    padding: 4px 2px;
     overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
 }
 
 .acg-q-rendered .katex-display {
     margin: 0.35em 0;
+    padding: 4px 2px;
+    max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.acg-q-rendered .acg-q-latex::-webkit-scrollbar,
+.acg-q-rendered .acg-q-latex-formula::-webkit-scrollbar,
+.acg-q-rendered .katex-display::-webkit-scrollbar {
+    display: none;
+    height: 0;
+    width: 0;
 }
 
 /* I/O Example Test Cards */
