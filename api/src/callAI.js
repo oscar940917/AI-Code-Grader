@@ -36,7 +36,7 @@ function getAiClient() {
  */
 export async function callAI(systemInstruction, contents, options = {}) {
   const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_AI_TIMEOUT_MS;
-  const model = options.model || process.env.GEMINI_MODEL || 'gemini-3.6-flash'; // || 'gemini-3.1-flash-lite'
+  const model = options.model || process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite' || 'gemini-3.6-flash'; // || 'gemini-3.1-flash-lite'
   const controller = new AbortController();
   const startedAt = Date.now();
   let timer = null;

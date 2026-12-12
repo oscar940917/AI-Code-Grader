@@ -658,8 +658,8 @@ WHERE exam_id = ? AND user_id = ? AND status = 'failed';
 `,
     confirm_review: `
 UPDATE exam_attempts
-SET score = ?, status = 'confirmed'
-WHERE exam_id = ? AND user_id = ? AND status = 'review';
+SET score = ?, result = COALESCE(?, result), status = 'confirmed'
+WHERE exam_id = ? AND user_id = ? AND status IN ('review', 'failed');
 `,
   },
 };

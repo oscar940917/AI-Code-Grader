@@ -1,6 +1,37 @@
 const $ = id => document.getElementById(id);
 let data = [];
-const expandedUuids = new Set();
+
+async function copyTextToClipboard(text) {
+    const str = String(text ?? '');
+    if (navigator?.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(str);
+            return true;
+        } catch {
+            // Fall through to execCommand fallback for non-HTTPS intranet contexts
+        }
+    }
+    const ta = document.createElement('textarea');
+    ta.value = str;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try {
+        ok = document.execCommand('copy');
+    } finally {
+        ta.remove();
+    }
+    if (!ok) {
+        throw new Error('瀏覽器未允許存取剪貼簿');
+    }
+    return true;
+}
 
 function parseKeywords(raw) {
     return String(raw ?? '')
@@ -138,22 +169,33 @@ function render() {
         $('pick').add(new Option(q.title, q.uuid));
         const tr = $('list').insertRow();
 
-        // 1. UUID cell: collapsed to first 8 chars by default, click to toggle full UUID
+        // 1. UUID cell: compact 8-char display; click copies full 36-char UUID with instant feedback
         const uuidTd = tr.insertCell();
         const uuidBtn = document.createElement('button');
         uuidBtn.type = 'button';
-        const isExpanded = expandedUuids.has(q.uuid);
-        uuidBtn.className = 'q-uuid-btn' + (isExpanded ? ' is-expanded' : '');
-        const shortUuid = String(q.uuid || '').length > 8
-            ? `${String(q.uuid).slice(0, 8)}...`
-            : String(q.uuid || '');
-        uuidBtn.textContent = isExpanded ? q.uuid : shortUuid;
-        uuidBtn.title = isExpanded ? '點擊收合 UUID' : `點擊展開完整 UUID：${q.uuid}`;
-        uuidBtn.setAttribute('aria-expanded', String(isExpanded));
-        uuidBtn.onclick = () => {
-            if (expandedUuids.has(q.uuid)) expandedUuids.delete(q.uuid);
-            else expandedUuids.add(q.uuid);
-            render();
+        uuidBtn.className = 'q-uuid-btn';
+        const fullUuid = String(q.uuid || '');
+        const shortUuid = fullUuid.length > 8 ? `${fullUuid.slice(0, 8)}...` : fullUuid;
+        uuidBtn.textContent = shortUuid;
+        uuidBtn.title = `點擊複製完整 UUID：${fullUuid}`;
+        uuidBtn.setAttribute('aria-label', `複製題目 UUID ${fullUuid}`);
+
+        let resetTimer = null;
+        uuidBtn.onclick = async () => {
+            try {
+                await copyTextToClipboard(fullUuid);
+                if (resetTimer) clearTimeout(resetTimer);
+                uuidBtn.textContent = '已複製 ✓';
+                uuidBtn.classList.add('is-copied');
+                $('status').textContent = `已複製完整 UUID：${fullUuid}`;
+                resetTimer = setTimeout(() => {
+                    uuidBtn.textContent = shortUuid;
+                    uuidBtn.classList.remove('is-copied');
+                    resetTimer = null;
+                }, 1500);
+            } catch (err) {
+                $('status').textContent = `複製失敗：${err.message}`;
+            }
         };
         uuidTd.append(uuidBtn);
 

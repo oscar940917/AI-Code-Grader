@@ -887,10 +887,40 @@ export function extractCompileErrorLines(stderr, maxLineCount = Infinity) {
   return sanitizeErrorLines(found, maxLineCount);
 }
 
+// compute a single model's total score across attempt result (returns null if model has no valid score)
+export function computeSingleModelTotal(resultObj, modelKey) {
+  if (!resultObj || typeof resultObj !== 'object' || !['gpt', 'gemini'].includes(modelKey)) {
+    return null;
+  }
+  if (resultObj[modelKey] !== null && resultObj[modelKey] !== undefined && Number.isFinite(Number(resultObj[modelKey]))) {
+    return Math.round(Number(resultObj[modelKey]) * 100) / 100;
+  }
+  const items = Array.isArray(resultObj.items) ? resultObj.items : [];
+  let sum = 0;
+  let validCount = 0;
+  for (const item of items) {
+    const modelData = item?.[modelKey];
+    const rawTotal = modelData?.total ?? modelData?.total_score;
+    if (rawTotal !== null && rawTotal !== undefined && Number.isFinite(Number(rawTotal))) {
+      sum += Number(rawTotal);
+      validCount += 1;
+    }
+  }
+  return validCount > 0 ? Math.round(sum * 100) / 100 : null;
+}
+
 // merge dual-AI per-rule breakdown into a student-safe array without exposing model names or score diffs
-function buildStudentBreakdown(rawItem) {
-  const gptList = Array.isArray(rawItem?.gpt?.breakdown) ? rawItem.gpt.breakdown : [];
-  const gemList = Array.isArray(rawItem?.gemini?.breakdown) ? rawItem.gemini.breakdown : [];
+// when adoptedModel ('gpt' | 'gemini') is specified, prioritize that adopted model's breakdown
+function buildStudentBreakdown(rawItem, adoptedModel = null) {
+  const preferred = adoptedModel && Array.isArray(rawItem?.[adoptedModel]?.breakdown)
+    ? rawItem[adoptedModel].breakdown
+    : null;
+  const gptList = preferred
+    ? preferred
+    : (Array.isArray(rawItem?.gpt?.breakdown) ? rawItem.gpt.breakdown : []);
+  const gemList = preferred
+    ? []
+    : (Array.isArray(rawItem?.gemini?.breakdown) ? rawItem.gemini.breakdown : []);
   const count = Math.max(gptList.length, gemList.length);
   if (!count) return [];
 
@@ -944,6 +974,9 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
     return null;
   }
 
+  const adoptedModel = rawResult.adopted_model === 'gpt' || rawResult.adopted_model === 'gemini'
+    ? rawResult.adopted_model
+    : null;
   const rawItems = Array.isArray(rawResult.items) ? rawResult.items : [];
   const questions = Array.isArray(examData?.questions) ? examData.questions : [];
   const count = Math.max(questions.length, rawItems.length);
@@ -955,17 +988,21 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
     let questionScore = null;
     const gptTotal = rawItem?.gpt?.total;
     const geminiTotal = rawItem?.gemini?.total;
+    const adoptedTotal = adoptedModel ? rawItem?.[adoptedModel]?.total : null;
 
-    if (Number.isFinite(Number(gptTotal)) && Number.isFinite(Number(geminiTotal))) {
+    if (adoptedModel && adoptedTotal !== null && adoptedTotal !== undefined && Number.isFinite(Number(adoptedTotal))) {
+      questionScore = Number(adoptedTotal);
+    } else if (Number.isFinite(Number(gptTotal)) && Number.isFinite(Number(geminiTotal))) {
       questionScore = Math.round(((Number(gptTotal) + Number(geminiTotal)) / 2) * 10) / 10;
-    } else if (Number.isFinite(Number(gptTotal))) {
+    } else if (gptTotal !== null && gptTotal !== undefined && Number.isFinite(Number(gptTotal))) {
       questionScore = Number(gptTotal);
-    } else if (Number.isFinite(Number(geminiTotal))) {
+    } else if (geminiTotal !== null && geminiTotal !== undefined && Number.isFinite(Number(geminiTotal))) {
       questionScore = Number(geminiTotal);
     }
 
-    const feedback = String(rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
-    const breakdown = buildStudentBreakdown(rawItem);
+    const adoptedFeedback = adoptedModel ? rawItem?.[adoptedModel]?.feedback : '';
+    const feedback = String(adoptedFeedback || rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
+    const breakdown = buildStudentBreakdown(rawItem, adoptedModel);
     const compileErrorLines = rawItem?.sandbox?.status === 'COMPILATION_ERROR'
       ? sanitizeErrorLines(
           Array.isArray(rawItem.sandbox.error_lines) && rawItem.sandbox.error_lines.length
@@ -1097,19 +1134,113 @@ async function exams_review(req, res) {
       throw createHttpError('找不到該學生', 404);
     }
 
-    const { score, retry } = req.body ?? {};
+    const { score, retry, adopt_model: adoptModel } = req.body ?? {};
     const maxScore = examData.questions.reduce((sum, q) => sum + Number(q.points), 0);
 
     if (retry) {
       await DB.query(DB.STMT.exam_attempts.retry_failed, [examData._id, targetUserId]);
-    } else {
-      if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > maxScore) {
-        throw createHttpError('分數超出範圍', 400);
-      }
-      await DB.query(DB.STMT.exam_attempts.confirm_review, [score, examData._id, targetUserId]);
+      return res.status(200).json({ success: true });
     }
 
-    return res.status(200).json({ success: true });
+    const [attemptRows] = await DB.query(DB.STMT.exam_attempts.get_by_exam_user, [
+      examData._id,
+      targetUserId,
+    ]);
+    if (!attemptRows.length) {
+      throw createHttpError('找不到該學生的作答紀錄', 404);
+    }
+
+    const currentAttempt = attemptRows[0];
+    if (!['review', 'failed'].includes(currentAttempt.status)) {
+      throw createHttpError('此筆作答目前狀態無法進行複核或單模型發布', 400);
+    }
+
+    const existingResult = parseJsonField(currentAttempt.result) || {};
+    let chosenModel = null;
+    let modelScore = null;
+
+    if (adoptModel !== undefined && adoptModel !== null && adoptModel !== '') {
+      if (!['gpt', 'gemini'].includes(adoptModel)) {
+        throw createHttpError('不支援的模型名稱（僅允許 gpt 或 gemini）', 400);
+      }
+      modelScore = computeSingleModelTotal(existingResult, adoptModel);
+      if (modelScore === null) {
+        throw createHttpError(`指定的模型（${adoptModel.toUpperCase()}）尚無有效評分結果可採計`, 400);
+      }
+      chosenModel = adoptModel;
+    } else if (currentAttempt.status === 'failed') {
+      // Auto-detect surviving single model when teacher confirms a failed attempt directly
+      const gptOnly = computeSingleModelTotal(existingResult, 'gpt');
+      const gemOnly = computeSingleModelTotal(existingResult, 'gemini');
+      if (gptOnly !== null && gemOnly === null) {
+        chosenModel = 'gpt';
+        modelScore = gptOnly;
+      } else if (gemOnly !== null && gptOnly === null) {
+        chosenModel = 'gemini';
+        modelScore = gemOnly;
+      }
+    }
+
+    let finalScore;
+    if (score !== undefined && score !== null && score !== '') {
+      const parsedScore = Number(score);
+      if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > maxScore) {
+        throw createHttpError('分數超出範圍', 400);
+      }
+      finalScore = Math.round(parsedScore * 100) / 100;
+    } else if (modelScore !== null) {
+      finalScore = Math.round(Math.min(maxScore, Math.max(0, modelScore)) * 100) / 100;
+    } else {
+      throw createHttpError('分數超出範圍', 400);
+    }
+
+    const nextResult = {
+      ...existingResult,
+      max: Number.isFinite(Number(existingResult.max)) ? Number(existingResult.max) : maxScore,
+      confirmed_manually: true,
+    };
+    if (chosenModel) {
+      nextResult.adopted_model = chosenModel;
+      delete nextResult.error;
+    }
+
+    const [updateRes] = await DB.query(DB.STMT.exam_attempts.confirm_review, [
+      finalScore,
+      JSON.stringify(nextResult),
+      examData._id,
+      targetUserId,
+    ]);
+    if (!updateRes.affectedRows) {
+      throw createHttpError('無法更新此筆作答狀態，請重新整理後再試', 409);
+    }
+
+    const [updatedRows] = await DB.query(DB.STMT.exam_attempts.get_results_by_exam_user, [
+      examData._id,
+      targetUserId,
+    ]);
+    const studentAnswers = await loadUserExamAnswers(examData._id, targetUserId);
+    const updatedRow = updatedRows[0];
+    const responseData = updatedRow
+      ? {
+          uuid: updatedRow.uuid,
+          exam_uuid: updatedRow.exam_uuid,
+          user_uuid: updatedRow.user_uuid,
+          username: updatedRow.username,
+          status: updatedRow.status,
+          result: parseJsonField(updatedRow.result),
+          score: updatedRow.score,
+          created_at: updatedRow.created_at,
+          updated_at: updatedRow.updated_at,
+          answers: studentAnswers,
+        }
+      : null;
+
+    return res.status(200).json({
+      success: true,
+      adopted_model: chosenModel,
+      score: finalScore,
+      data: responseData,
+    });
   } catch (err) {
     return handleExamError(err, res, `/api/v1/exams/${req.params?.uuid}/review/${req.params?.userUuid}`);
   }
@@ -1299,10 +1430,19 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
       .filter((r) => !r.passed)
       .map((r) => ({
         index: r.id,
+        input: r.input ?? '',
         expected: r.standardOutput ?? '',
         actual: r.userOutput ?? '',
         error: r.error ?? null,
       }));
+    const caseOutputs = results.map((r) => ({
+      index: r.id,
+      input: r.input ?? '',
+      expected: r.standardOutput ?? '',
+      actual: r.userOutput ?? '',
+      passed: Boolean(r.passed),
+      error: r.error ?? null,
+    }));
 
     let status = 'COMPILED_NO_TESTS';
     if (results.length > 0) {
@@ -1317,6 +1457,7 @@ async function runQuestionSandbox(question, code, overrideTestCases = null) {
       stderr: '',
       error_lines: [],
       failed_cases: failedCases,
+      case_outputs: caseOutputs,
       case_results: results,
     };
   } catch (sbErr) {

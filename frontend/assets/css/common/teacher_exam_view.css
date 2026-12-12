@@ -120,9 +120,11 @@ html[data-acg-theme=light] .exam-view .pending {
     color: #f8fafc;
     outline: none;
 }
-.q-uuid-btn.is-expanded {
-    border-color: #6366f1;
-    color: #e0e7ff;
+.q-uuid-btn.is-copied {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: #10b981;
+    color: #6ee7b7;
+    font-weight: 700;
 }
 
 .q-action-group {
@@ -237,11 +239,15 @@ html[data-acg-theme=light] .q-uuid-btn {
     color: #334155;
 }
 html[data-acg-theme=light] .q-uuid-btn:hover,
-html[data-acg-theme=light] .q-uuid-btn:focus-visible,
-html[data-acg-theme=light] .q-uuid-btn.is-expanded {
+html[data-acg-theme=light] .q-uuid-btn:focus-visible {
     background: #eef2ff;
     border-color: #6366f1;
     color: #312e81;
+}
+html[data-acg-theme=light] .q-uuid-btn.is-copied {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
 }
 html[data-acg-theme=light] a.btn.q-action-btn,
 html[data-acg-theme=light] button.btn.q-action-btn {
