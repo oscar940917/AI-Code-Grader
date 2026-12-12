@@ -979,3 +979,253 @@ html[data-acg-theme="light"] .q-pane-count {
     border-color: #818cf8;
     color: #3730a3;
 }
+
+/* =========================================================
+   I/O Format Spec, Structured Rubrics Card List & Editor State Badges
+   ========================================================= */
+.q-io-spec-wrap {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+
+@media (max-width: 720px) {
+    .q-io-spec-wrap {
+        grid-template-columns: 1fr;
+    }
+}
+
+.q-io-spec-card {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #0f172a;
+    border: 1px solid #334155;
+}
+
+.q-io-spec-card h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #93c5fd;
+}
+
+.q-rubrics-section {
+    margin-top: 20px;
+    padding: 16px 20px;
+    border-radius: 12px;
+    background: #0f172a;
+    border: 1px solid #334155;
+}
+
+.q-rubrics-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding-right: 4px;
+}
+
+.q-rubrics-head h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: #f8fafc;
+}
+
+.q-rubrics-total {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(99, 102, 241, 0.2);
+    border: 1px solid rgba(129, 140, 248, 0.45);
+    color: #c7d2fe;
+    font-size: 12.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.q-rubrics-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 4px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.q-rubric-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 11px 18px 11px 14px;
+    border-radius: 10px;
+    background: #172235;
+    border: 1px solid #293852;
+    transition: border-color 0.15s ease;
+}
+
+.q-rubric-item:hover {
+    border-color: #475569;
+}
+
+.q-rubric-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.q-rubric-type {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.q-rubric-type.is-auto {
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(16, 185, 129, 0.42);
+    color: #6ee7b7;
+}
+
+.q-rubric-type.is-ai {
+    background: rgba(99, 102, 241, 0.2);
+    border: 1px solid rgba(129, 140, 248, 0.44);
+    color: #c7d2fe;
+}
+
+.q-rubric-text {
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: #e2e8f0;
+    text-align: left;
+    word-break: break-word;
+}
+
+.q-rubric-score {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(96, 165, 250, 0.42);
+    color: #93c5fd;
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+    .q-rubrics-section {
+        padding: 14px;
+    }
+    .q-rubric-item {
+        padding: 10px 12px;
+        gap: 10px;
+    }
+}
+
+.q-toolbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.q-editor-state-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.q-editor-state-badge.is-loaded {
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+}
+
+.q-editor-state-badge.is-dirty {
+    background: rgba(245, 158, 11, 0.2);
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    color: #fcd34d;
+}
+
+.q-editor-state-badge.is-saved {
+    background: rgba(59, 130, 246, 0.2);
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    color: #93c5fd;
+}
+
+/* Light theme overrides for rubrics, I/O spec & editor state badges */
+html[data-acg-theme="light"] .q-io-spec-card,
+html[data-acg-theme="light"] .q-rubrics-section {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+
+html[data-acg-theme="light"] .q-io-spec-card h3 {
+    color: #1d4ed8;
+}
+
+html[data-acg-theme="light"] .q-rubrics-head h3 {
+    color: #0f172a;
+}
+
+html[data-acg-theme="light"] .q-rubrics-total {
+    background: #e0e7ff;
+    border-color: #818cf8;
+    color: #3730a3;
+}
+
+html[data-acg-theme="light"] .q-rubric-item {
+    background: #ffffff;
+    border-color: #cbd5e1;
+}
+
+html[data-acg-theme="light"] .q-rubric-text {
+    color: #1e293b;
+}
+
+html[data-acg-theme="light"] .q-rubric-type.is-auto,
+html[data-acg-theme="light"] .q-editor-state-badge.is-loaded {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
+}
+
+html[data-acg-theme="light"] .q-rubric-type.is-ai {
+    background: #eef2ff;
+    border-color: #818cf8;
+    color: #3730a3;
+}
+
+html[data-acg-theme="light"] .q-rubric-score,
+html[data-acg-theme="light"] .q-editor-state-badge.is-saved {
+    background: #eff6ff;
+    border-color: #3b82f6;
+    color: #1d4ed8;
+}
+
+html[data-acg-theme="light"] .q-editor-state-badge.is-dirty {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+}

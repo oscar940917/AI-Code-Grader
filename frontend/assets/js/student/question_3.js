@@ -62,8 +62,9 @@ function renderQuestionPicker() {
             if (!st || st.key !== statusVal) return false;
         }
         if (!keywordVal) return true;
-        const plainDesc = window.QuestionRenderer
-            ? window.QuestionRenderer.toPlainText(q.description)
+        const renderer = window.ACGQuestionRenderer || window.QuestionRenderer;
+        const plainDesc = renderer
+            ? renderer.toPlainText(q.description)
             : (q.description || '');
         return [q.title, plainDesc, q.grades?.chapter, q.grades?.keywords]
             .join(' ')

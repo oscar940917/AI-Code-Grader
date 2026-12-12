@@ -24,6 +24,11 @@ const body_submissions_schema = z.object({
   code: z.string(),
 }); //.strict()
 
+const body_submission_edit_schema = z.object({
+  language: z.string().min(1).max(32).optional(),
+  code: z.string(),
+});
+
 const std_submissions_schema = z.object({
   id: z.number(),
   uuid: z.string().uuid(),
@@ -344,7 +349,88 @@ async function submission_gradeGemini(req, res, next) {
   }
 };
 
-async function submission_edit(req, res) { };
+// update an existing general practice submission (exam_attempt_id IS NULL) owned by current user
+async function submission_edit(req, res) {
+  const uuid = req.params?.uuid;
+  try {
+    if (!isValidUUID(uuid)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid submission UUID.',
+      });
+    }
+
+    const data = body_submission_edit_schema.parse(req.body);
+    const [rows] = await DB.query(DB.STMT.submissions.get_by_uuid, [uuid]);
+    if (!rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Submission not found.',
+      });
+    }
+
+    const submission = std_submissions_schema.parse(rows[0]);
+    const isAdmin = req.user?.role === Users.Roles.Admin;
+    if (!isAdmin && submission.user_id !== req.user?._id) {
+      return res.status(404).json({
+        success: false,
+        message: 'Submission not found.',
+      });
+    }
+
+    // strictly prevent modifying exam-scoped submissions via general practice endpoint
+    if (submission.exam_attempt_id !== null && submission.exam_attempt_id !== undefined) {
+      return res.status(403).json({
+        success: false,
+        message: '不可透過一般練習端點修改考試作答紀錄',
+      });
+    }
+
+    // verify target question is still public for non-admin practice edits
+    if (!isAdmin) {
+      const [qRows] = await DB.query(DB.STMT.questions.resolve_id_and_visibility_by_uuid, [submission.question_uuid]);
+      if (!qRows.length || !qRows[0].is_public) {
+        return res.status(403).json({
+          success: false,
+          message: '此題目目前僅限考試作答，無法更新一般練習提交',
+        });
+      }
+    }
+
+    await fs.mkdir(SBM_PATH, { recursive: true });
+    const filePath = path.join(SBM_PATH, `${submission.file_path}.cpp`);
+    await fs.writeFile(filePath, data.code, { encoding: 'utf-8' });
+
+    const nextLanguage = data.language ?? submission.language;
+    await DB.query(DB.STMT.submissions.update_practice, [nextLanguage, submission.id]);
+
+    const [updatedRows] = await DB.query(DB.STMT.submissions.get_by_uuid, [uuid]);
+    const updatedSub = updatedRows.length ? std_submissions_schema.parse(updatedRows[0]) : {
+      ...submission,
+      language: nextLanguage,
+      created_at: new Date(),
+    };
+
+    return res.status(200).json({
+      success: true,
+      uuid: updatedSub.uuid,
+      data: toPublicSubmission(updatedSub, data.code),
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid request payload',
+        details: e.issues ?? e.errors,
+      });
+    }
+    console.error(`[APP]❌/api/v1/submissions/${uuid}:>`, e);
+    return res.status(500).json({
+      success: false,
+      message: '更新練習提交失敗',
+    });
+  }
+};
 async function submission_delete(req, res) { };
 
 

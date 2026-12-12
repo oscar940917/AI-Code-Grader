@@ -1,6 +1,11 @@
 // /questions - Monaco Editor + File Upload + Default/Custom Sandbox Runner + Student Submission
 let loaded = null;
 let loadedPublicTests = [];
+let loadedSubmissionUuid = null;
+let cleanBaselineCode = '';
+let isDirty = false;
+let hasLoadedPreviousCode = false;
+let activeLoadSeq = 0;
 let monacoEditor = null;
 let isRunningSandbox = false;
 const MAX_CUSTOM_TESTS = 5;
@@ -8,6 +13,54 @@ const DEFAULT_CPP_STARTER = '#include <iostream>\nusing namespace std;\n\nint ma
 
 const $ = (id) => document.getElementById(id);
 const isTeacher = ['teacher', 'admin'].includes(current?.role);
+
+cleanBaselineCode = DEFAULT_CPP_STARTER;
+
+// =========================================================
+// Dirty State Tracking & Unsaved Changes Warning
+// =========================================================
+function refreshDirtyState() {
+  const curCode = getEditorCode();
+  isDirty = !isTeacher && Boolean(loaded) && curCode !== cleanBaselineCode;
+
+  const badge = $('editorStateHint');
+  if (badge) {
+    badge.className = 'q-editor-state-badge';
+    if (isTeacher || !loaded) {
+      badge.hidden = true;
+      badge.textContent = '';
+    } else if (isDirty) {
+      badge.hidden = false;
+      badge.classList.add('is-dirty');
+      badge.textContent = '● 有未儲存變更';
+    } else if (hasLoadedPreviousCode && loadedSubmissionUuid) {
+      badge.hidden = false;
+      badge.classList.add('is-loaded');
+      badge.textContent = '✓ 已載入上次練習程式';
+    } else if (loadedSubmissionUuid) {
+      badge.hidden = false;
+      badge.classList.add('is-saved');
+      badge.textContent = '✓ 已正式繳交';
+    } else {
+      badge.hidden = true;
+      badge.textContent = '';
+    }
+  }
+
+  const sendBtn = $('send');
+  if (sendBtn && !isTeacher) {
+    sendBtn.textContent = loadedSubmissionUuid ? '更新正式繳交' : '正式繳交';
+  }
+}
+
+window.hasUnsavedCodeChanges = () => !isTeacher && isDirty;
+
+window.addEventListener('beforeunload', (e) => {
+  if (!isTeacher && isDirty) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 
 // =========================================================
 // Monaco Editor initialization (aligned with /student/exam)
@@ -17,12 +70,16 @@ function getEditorCode() {
   return $('code')?.value || '';
 }
 
-function setEditorCode(text) {
+function setEditorCode(text, { markClean = false } = {}) {
   const value = String(text ?? '');
+  if (markClean) {
+    cleanBaselineCode = value;
+  }
   if ($('code')) $('code').value = value;
   if (monacoEditor && monacoEditor.getValue() !== value) {
     monacoEditor.setValue(value);
   }
+  refreshDirtyState();
 }
 
 function enableFallbackTextarea() {
@@ -32,7 +89,9 @@ function enableFallbackTextarea() {
   if (ta) {
     ta.hidden = false;
     if (!ta.value) ta.value = DEFAULT_CPP_STARTER;
+    ta.addEventListener('input', refreshDirtyState);
   }
+  refreshDirtyState();
 }
 
 function initMonacoEditor() {
@@ -65,7 +124,9 @@ function initMonacoEditor() {
         if ($('code')) $('code').value = initialValue;
         monacoEditor.onDidChangeModelContent(() => {
           if ($('code')) $('code').value = monacoEditor.getValue();
+          refreshDirtyState();
         });
+        refreshDirtyState();
       },
       () => {
         enableFallbackTextarea();
@@ -424,37 +485,226 @@ $('runDefaultBtn')?.addEventListener('click', () => runSandbox('default'));
 $('runCustomBtn')?.addEventListener('click', () => runSandbox('custom'));
 $('resetCodeBtn')?.addEventListener('click', () => {
   if (confirm('確定將編輯器內容重設為 C++ 基本範本？')) {
-    setEditorCode(DEFAULT_CPP_STARTER);
+    setEditorCode(DEFAULT_CPP_STARTER, { markClean: false });
   }
 });
 
 // =========================================================
+// Structured Rubrics Rendering (Left-aligned rule + Right-aligned score pill)
+// =========================================================
+function parseRubricItems(grades) {
+  if (!grades || typeof grades !== 'object') return [];
+
+  const detectType = (rawType, text) => {
+    if (rawType === 'auto_test') return 'auto_test';
+    if (rawType === 'ai') return 'ai';
+    if (/^\s*\[?\s*自動測資\s*\]?/i.test(String(text || ''))) return 'auto_test';
+    return 'ai';
+  };
+
+  const cleanRuleText = (text) => String(text ?? '')
+    .replace(/^\s*\[\s*(?:自動測資|AI\s*評斷?)\s*\]\s*/i, '')
+    .trim();
+
+  if (Array.isArray(grades.grading_rules) && grades.grading_rules.length) {
+    return grades.grading_rules
+      .map((r, idx) => ({
+        type: detectType(r?.type, r?.rule || r?.name),
+        text: cleanRuleText(r?.rule ?? r?.name) || `評分項目 ${idx + 1}`,
+        score: Number.isFinite(Number(r?.points ?? r?.score)) ? Number(r?.points ?? r?.score) : null,
+      }))
+      .filter((r) => r.text);
+  }
+
+  if (Array.isArray(grades.rubrics) && grades.rubrics.length) {
+    return grades.rubrics
+      .map((r, idx) => ({
+        type: detectType(r?.type, r?.name),
+        text: cleanRuleText(r?.name) || `評分項目 ${idx + 1}`,
+        score: Number.isFinite(Number(r?.score)) ? Number(r?.score) : null,
+      }))
+      .filter((r) => r.text);
+  }
+
+  if (Array.isArray(grades.rules) && grades.rules.length) {
+    return grades.rules
+      .map((raw) => {
+        const str = String(raw ?? '').trim();
+        if (!str) return null;
+        const m = str.match(/^(.*?)[：:]\s*(\d+(?:\.\d+)?)\s*分\s*$/);
+        const body = m ? m[1] : str;
+        return {
+          type: detectType(null, body),
+          text: cleanRuleText(body),
+          score: m ? Number(m[2]) : null,
+        };
+      })
+      .filter(Boolean);
+  }
+
+  return [];
+}
+
+function renderRubrics(grades) {
+  const wrap = $('rubricsWrap');
+  const list = $('rubricsList');
+  const totalChip = $('rubricsTotalChip');
+  if (!wrap || !list) return;
+
+  list.replaceChildren();
+  const items = parseRubricItems(grades);
+  if (!items.length) {
+    wrap.hidden = true;
+    if (totalChip) totalChip.hidden = true;
+    return;
+  }
+
+  const renderer = window.ACGQuestionRenderer || window.QuestionRenderer;
+  let scoreSum = 0;
+  let hasAnyScore = false;
+
+  for (const item of items) {
+    const li = document.createElement('li');
+    li.className = 'q-rubric-item';
+
+    const main = document.createElement('div');
+    main.className = 'q-rubric-main';
+
+    const typeTag = document.createElement('span');
+    const isAuto = item.type === 'auto_test';
+    typeTag.className = `q-rubric-type ${isAuto ? 'is-auto' : 'is-ai'}`;
+    typeTag.textContent = isAuto ? '自動測資' : 'AI 評斷';
+
+    const textEl = document.createElement('div');
+    textEl.className = 'q-rubric-text';
+    textEl.textContent = item.text;
+    if (renderer) renderer.renderMath(textEl);
+
+    main.append(typeTag, textEl);
+    li.append(main);
+
+    if (item.score !== null && Number.isFinite(item.score)) {
+      hasAnyScore = true;
+      scoreSum += item.score;
+      const scoreBadge = document.createElement('span');
+      scoreBadge.className = 'q-rubric-score';
+      scoreBadge.textContent = `${item.score} 分`;
+      li.append(scoreBadge);
+    }
+
+    list.append(li);
+  }
+
+  if (totalChip) {
+    const explicitTotal = Number(grades?.total);
+    const effectiveTotal = hasAnyScore
+      ? scoreSum
+      : (Number.isFinite(explicitTotal) && explicitTotal > 0 ? explicitTotal : null);
+    if (effectiveTotal !== null) {
+      totalChip.textContent = `總分 ${effectiveTotal} 分`;
+      totalChip.hidden = false;
+    } else {
+      totalChip.hidden = true;
+    }
+  }
+
+  wrap.hidden = false;
+}
+
+function renderIoSpec(grades) {
+  const wrap = $('ioSpecWrap');
+  const inCard = $('ioInputSpec');
+  const outCard = $('ioOutputSpec');
+  const inBody = $('ioInputSpecBody');
+  const outBody = $('ioOutputSpecBody');
+  if (!wrap || !inCard || !outCard || !inBody || !outBody) return;
+
+  const renderer = window.ACGQuestionRenderer || window.QuestionRenderer;
+  const inText = String(grades?.input ?? '').trim();
+  const outText = String(grades?.output ?? '').trim();
+
+  inBody.replaceChildren();
+  outBody.replaceChildren();
+  inCard.hidden = !inText;
+  outCard.hidden = !outText;
+  wrap.hidden = !inText && !outText;
+
+  if (inText) {
+    if (renderer) renderer.render(inBody, inText);
+    else inBody.textContent = inText;
+  }
+  if (outText) {
+    if (renderer) renderer.render(outBody, outText);
+    else outBody.textContent = outText;
+  }
+}
+
+// Fetch student's existing general practice submission (exam_attempt_id IS NULL) for this question
+async function fetchOwnPracticeSubmission(questionUuid) {
+  if (isTeacher || Portal.demo) return null;
+  try {
+    const res = await Portal.request('/submissions?question_uuid=' + encodeURIComponent(questionUuid));
+    const list = Array.isArray(res?.data) ? res.data : [];
+    return list.find((s) => s && s.question_uuid === questionUuid && s.submission_type !== 'exam') || list[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+// =========================================================
 // Question Loading & Submission
 // =========================================================
-async function loadQuestionByUuid(uuid, { syncUrl = true } = {}) {
+async function loadQuestionByUuid(uuid, { syncUrl = true, force = false } = {}) {
+  const cleanUuid = String(uuid || '').trim();
+
+  // Clicking the currently loaded question inside picker simply closes the picker without wiping unsaved edits
+  if (!force && loaded && cleanUuid === loaded) {
+    closeQuestionPicker();
+    return true;
+  }
+
+  // Guard against losing unsaved code changes when switching to another question
+  if (!force && !isTeacher && isDirty && loaded && cleanUuid !== loaded) {
+    if (!confirm('您目前有尚未正式繳交的程式碼變更，切換題目將放棄這些修改，確定要繼續嗎？')) {
+      return false;
+    }
+  }
+
+  const seq = ++activeLoadSeq;
   loaded = null;
   loadedPublicTests = [];
+  loadedSubmissionUuid = null;
+  hasLoadedPreviousCode = false;
+  isDirty = false;
   updateActionButtons();
+  refreshDirtyState();
+
   $('title').textContent = '載入中...';
   $('questionMeta').textContent = '';
   $('description').replaceChildren();
-  $('rubrics').textContent = '';
-  $('rubricsWrap').hidden = true;
+  renderIoSpec(null);
+  renderRubrics(null);
   if ($('runResultArea')) {
     $('runResultArea').hidden = true;
     $('runResultArea').replaceChildren();
   }
 
   try {
-    const cleanUuid = String(uuid || '').trim();
     if (!ACG.isUUID(cleanUuid)) {
       throw Error('題目 UUID 格式無效');
     }
 
-    const q = await Portal.question(cleanUuid);
+    const [q, prevSubmission] = await Promise.all([
+      Portal.question(cleanUuid),
+      fetchOwnPracticeSubmission(cleanUuid),
+    ]);
+    // Ignore stale response if user switched questions again before this request resolved
+    if (seq !== activeLoadSeq) return false;
+
     let g = q.grades;
     if (typeof g === 'string') g = JSON.parse(g);
 
+    const renderer = window.ACGQuestionRenderer || window.QuestionRenderer;
     $('title').textContent = q.title;
     const metaParts = [
       g?.chapter ? `章節：${g.chapter}` : '',
@@ -462,17 +712,14 @@ async function loadQuestionByUuid(uuid, { syncUrl = true } = {}) {
       g?.keywords ? `關鍵字：${g.keywords}` : '',
     ].filter(Boolean);
     $('questionMeta').textContent = metaParts.join(' · ');
-    if (window.QuestionRenderer) {
-      window.QuestionRenderer.render($('description'), q.description);
+    if (renderer) {
+      renderer.render($('description'), q.description);
     } else {
       $('description').textContent = q.description;
     }
 
-    const rules = Array.isArray(g?.rules) ? g.rules : [];
-    if (rules.length) {
-      $('rubrics').textContent = rules.join('\n');
-      $('rubricsWrap').hidden = false;
-    }
+    renderIoSpec(g);
+    renderRubrics(g);
 
     // Strictly preview & run only public non-hidden example tests
     const rawTests = Array.isArray(g?.tests) ? g.tests : [];
@@ -483,8 +730,29 @@ async function loadQuestionByUuid(uuid, { syncUrl = true } = {}) {
 
     loaded = q.uuid || cleanUuid;
     $('qid').value = loaded;
+
+    // Auto-load student's previous general practice submission into Monaco editor for continued editing
+    if (!isTeacher && prevSubmission && prevSubmission.uuid) {
+      loadedSubmissionUuid = prevSubmission.uuid;
+      hasLoadedPreviousCode = true;
+      if (prevSubmission.language && $('lang')) {
+        const lowerLang = String(prevSubmission.language).toLowerCase();
+        const matchOpt = Array.from($('lang').options).find(
+          (opt) => opt.value.toLowerCase() === lowerLang
+        );
+        if (matchOpt) $('lang').value = matchOpt.value;
+      }
+      setEditorCode(typeof prevSubmission.code === 'string' ? prevSubmission.code : '', { markClean: true });
+      Portal.status('已載入上次練習程式，可直接修改並點擊「更新正式繳交」');
+    } else {
+      loadedSubmissionUuid = null;
+      hasLoadedPreviousCode = false;
+      setEditorCode(DEFAULT_CPP_STARTER, { markClean: true });
+      Portal.status('題目已載入');
+    }
+
     updateActionButtons();
-    Portal.status('題目已載入');
+    refreshDirtyState();
 
     // keep browser URL synced so refreshing stays on the same question
     if (syncUrl) {
@@ -496,8 +764,11 @@ async function loadQuestionByUuid(uuid, { syncUrl = true } = {}) {
     closeQuestionPicker();
     return true;
   } catch (e) {
+    if (seq !== activeLoadSeq) return false;
     $('title').textContent = '尚未載入有效題目';
     renderDefaultTestsPreview([]);
+    renderIoSpec(null);
+    renderRubrics(null);
     Portal.status(e.message);
     openQuestionPicker();
     return false;
@@ -529,29 +800,61 @@ $('file').onchange = async () => {
     return;
   }
   const text = await f.text();
-  setEditorCode(text);
-  Portal.status(`已載入檔案：${f.name}`);
+  // Loading a local .cpp file populates the editor and marks unsaved until formally submitted
+  setEditorCode(text, { markClean: false });
+  Portal.status(`已載入檔案：${f.name}（尚未正式繳交）`);
   $('file').value = '';
 };
 
 $('submit').onsubmit = async (e) => {
   e.preventDefault();
   const codeText = getEditorCode();
-  if (isTeacher || !loaded || !codeText.trim() || !confirm('確認正式繳交程式碼？')) {
+  const confirmMsg = loadedSubmissionUuid
+    ? '確認更新您的練習程式碼並正式繳交？'
+    : '確認正式繳交程式碼？';
+  if (isTeacher || !loaded || !codeText.trim() || !confirm(confirmMsg)) {
     return;
   }
   $('send').disabled = true;
   try {
-    const payload = {
-      question_uuid: loaded,
-      language: $('lang').value,
-      code: codeText,
-    };
     if (Portal.demo) {
+      const payload = {
+        question_uuid: loaded,
+        language: $('lang').value,
+        code: codeText,
+      };
       ACG.write('acg_portal_submissions', [...ACG.read('acg_portal_submissions'), payload]);
+      cleanBaselineCode = codeText;
+      hasLoadedPreviousCode = false;
+      refreshDirtyState();
       Portal.status('本機展示：已暫存，未送伺服器');
+    } else if (loadedSubmissionUuid) {
+      // Update existing general practice submission via PUT (avoids 409 duplicate conflict)
+      const d = await Portal.request(
+        '/submissions/' + encodeURIComponent(loadedSubmissionUuid),
+        'PUT',
+        {
+          language: $('lang').value,
+          code: codeText,
+        }
+      );
+      loadedSubmissionUuid = d.uuid || loadedSubmissionUuid;
+      cleanBaselineCode = codeText;
+      hasLoadedPreviousCode = false;
+      refreshDirtyState();
+      window.markQuestionSubmitted?.(loaded);
+      Portal.status('練習程式碼已更新繳交，UUID：' + loadedSubmissionUuid);
     } else {
+      const payload = {
+        question_uuid: loaded,
+        language: $('lang').value,
+        code: codeText,
+      };
       const d = await Portal.request('/submissions', 'POST', payload);
+      loadedSubmissionUuid = d.uuid;
+      cleanBaselineCode = codeText;
+      hasLoadedPreviousCode = false;
+      refreshDirtyState();
       window.markQuestionSubmitted?.(loaded);
       Portal.status('提交成功，UUID：' + d.uuid);
     }

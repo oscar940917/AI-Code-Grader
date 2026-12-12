@@ -11,10 +11,11 @@ function loadQuestion() {
     ptsP.textContent = `配分：${q.points} 分`;
     const descHead = document.createElement('h4');
     descHead.textContent = '題目描述';
+    const renderer = window.ACGQuestionRenderer || window.QuestionRenderer;
     const descBox = document.createElement('div');
     descBox.className = 'acg-q-rendered';
-    if (window.QuestionRenderer) {
-        window.QuestionRenderer.render(descBox, q.description);
+    if (renderer) {
+        renderer.render(descBox, q.description);
     } else {
         descBox.textContent = q.description || '';
     }
@@ -23,16 +24,30 @@ function loadQuestion() {
     if (q.input && String(q.input).trim()) {
         const inHead = document.createElement('h4');
         inHead.textContent = '輸入格式';
-        const inPre = document.createElement('pre');
-        inPre.textContent = q.input;
-        panel.append(inHead, inPre);
+        const inBox = document.createElement('div');
+        inBox.className = 'acg-q-rendered';
+        if (renderer) {
+            renderer.render(inBox, q.input);
+        } else {
+            const inPre = document.createElement('pre');
+            inPre.textContent = q.input;
+            inBox.append(inPre);
+        }
+        panel.append(inHead, inBox);
     }
     if (q.output && String(q.output).trim()) {
         const outHead = document.createElement('h4');
         outHead.textContent = '輸出格式';
-        const outPre = document.createElement('pre');
-        outPre.textContent = q.output;
-        panel.append(outHead, outPre);
+        const outBox = document.createElement('div');
+        outBox.className = 'acg-q-rendered';
+        if (renderer) {
+            renderer.render(outBox, q.output);
+        } else {
+            const outPre = document.createElement('pre');
+            outPre.textContent = q.output;
+            outBox.append(outPre);
+        }
+        panel.append(outHead, outBox);
     }
 
     refreshExamStatus();

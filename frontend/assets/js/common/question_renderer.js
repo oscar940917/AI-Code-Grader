@@ -179,47 +179,53 @@
     }
   }
 
-  const KATEX_OPTIONS = Object.freeze({
-    delimiters: [
-      { left: '$$', right: '$$', display: true },
-      { left: '\\[', right: '\\]', display: true },
-      { left: '$', right: '$', display: false },
-      { left: '\\(', right: '\\)', display: false },
-    ],
-    throwOnError: false,
-    strict: false,
-    ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option'],
-  });
+  const DEFAULT_IGNORED_TAGS = ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option'];
+
+  const KATEX_DELIMITERS = Object.freeze([
+    { left: '$$', right: '$$', display: true },
+    { left: '\\[', right: '\\]', display: true },
+    { left: '$', right: '$', display: false },
+    { left: '\\(', right: '\\)', display: false },
+  ]);
 
   const pendingMathContainers = new Set();
   let mathLoadHookAttached = false;
+
+  function flushPendingMath() {
+    if (typeof window === 'undefined' || typeof window.renderMathInElement !== 'function') return;
+    for (const el of pendingMathContainers) {
+      if (el.isConnected) {
+        renderMath(el);
+      }
+    }
+    pendingMathContainers.clear();
+  }
 
   function renderMath(container) {
     if (!container || typeof window === 'undefined') return false;
     if (typeof window.renderMathInElement === 'function') {
       try {
-        window.renderMathInElement(container, KATEX_OPTIONS);
+        const selfTag = String(container.tagName || '').toLowerCase();
+        // Never let ignoredTags skip the target container itself
+        const ignoredTags = DEFAULT_IGNORED_TAGS.filter((t) => t !== selfTag);
+        window.renderMathInElement(container, {
+          delimiters: KATEX_DELIMITERS,
+          throwOnError: false,
+          strict: false,
+          ignoredTags,
+        });
         return true;
       } catch (err) {
-        console.warn('[QuestionRenderer] KaTeX auto-render warning:', err?.message || err);
+        console.warn('[ACGQuestionRenderer] KaTeX auto-render warning:', err?.message || err);
         return false;
       }
     }
-    // If KaTeX auto-render script is still loading (defer), flush once page finishes loading
+    // Queue retry if KaTeX auto-render script hasn't finished loading yet
     pendingMathContainers.add(container);
     if (!mathLoadHookAttached) {
       mathLoadHookAttached = true;
-      window.addEventListener('load', () => {
-        if (typeof window.renderMathInElement !== 'function') return;
-        for (const el of pendingMathContainers) {
-          if (el.isConnected) {
-            try {
-              window.renderMathInElement(el, KATEX_OPTIONS);
-            } catch {}
-          }
-        }
-        pendingMathContainers.clear();
-      });
+      document.addEventListener('DOMContentLoaded', flushPendingMath);
+      window.addEventListener('load', flushPendingMath);
     }
     return false;
   }
@@ -275,6 +281,7 @@
   };
 
   root.QuestionRenderer = api;
+  root.ACGQuestionRenderer = api;
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   }
