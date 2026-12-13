@@ -3,6 +3,7 @@ const MAX_EXAM_CUSTOM_TESTS = 5;
 const examTestStateByQ = new Map();
 let isExamSandboxRunning = false;
 let lastExamClosedState = false;
+let examDescPanelOpen = true;
 
 function getQuestionPublicTests(q) {
     if (!q || !Array.isArray(q.public_tests)) return [];
@@ -503,6 +504,28 @@ function loadQuestion() {
     let q = exam.questions[qi];
     const panel = document.querySelector('.problem-container');
     panel.replaceChildren();
+
+    const examDescText = String(exam?.description ?? exam?.desc ?? '').trim();
+    if (examDescText) {
+        const descDetails = document.createElement('details');
+        descDetails.id = 'examDescPanel';
+        descDetails.className = 'exam-desc-panel';
+        descDetails.open = examDescPanelOpen;
+        descDetails.addEventListener('toggle', () => {
+            examDescPanelOpen = descDetails.open;
+        });
+
+        const descSummary = document.createElement('summary');
+        descSummary.className = 'exam-desc-summary';
+        descSummary.textContent = '📋 考試說明與作答注意事項';
+
+        const descBody = document.createElement('div');
+        descBody.className = 'exam-desc-body';
+        descBody.textContent = examDescText;
+
+        descDetails.append(descSummary, descBody);
+        panel.append(descDetails);
+    }
 
     const h3 = document.createElement('h3');
     h3.textContent = `第 ${qi + 1} 題：${q.title}`;

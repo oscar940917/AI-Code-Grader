@@ -11,6 +11,44 @@ let editTests = []; // [{ input, output, hidden }]
 let editRubrics = []; // [{ name, score }]
 let loadedFallbackTotal = 0;
 let descDesigner = null;
+let cleanSnapshot = '';
+const BASE_DOC_TITLE = document.title;
+
+function computeFormSnapshot() {
+    return JSON.stringify({
+        title: $('title')?.value ?? '',
+        description: descDesigner ? descDesigner.getValue() : ($('desc')?.value ?? ''),
+        is_public: $('isPublicToggle') ? Boolean($('isPublicToggle').checked) : true,
+        chapter: $('chapter')?.value ?? '',
+        difficulty: $('difficulty')?.value ?? '',
+        keywords: $('keywords')?.value ?? '',
+        sampleInput: $('sampleInput')?.value ?? '',
+        sampleOutput: $('sampleOutput')?.value ?? '',
+        tests: editTests.map(t => ({
+            input: String(t?.input ?? ''),
+            output: String(t?.output ?? ''),
+            hidden: Boolean(t?.hidden),
+        })),
+        rubrics: editRubrics.map(r => ({
+            name: String(r?.name ?? ''),
+            score: Math.max(0, Number(r?.score) || 0),
+        })),
+    });
+}
+
+function isFormDirty() {
+    return Boolean(selectedUuid) && cleanSnapshot !== '' && computeFormSnapshot() !== cleanSnapshot;
+}
+
+function syncDirtyState() {
+    const dirty = isFormDirty();
+    document.title = dirty ? `● ${BASE_DOC_TITLE}` : BASE_DOC_TITLE;
+}
+
+function markFormClean() {
+    cleanSnapshot = selectedUuid ? computeFormSnapshot() : '';
+    syncDirtyState();
+}
 
 function parseGrades(raw) {
     if (!raw) return {};
@@ -80,7 +118,7 @@ function renderTests() {
         const hiddenCb = document.createElement('input');
         hiddenCb.type = 'checkbox';
         hiddenCb.checked = Boolean(tc.hidden);
-        hiddenCb.onchange = () => { tc.hidden = hiddenCb.checked; };
+        hiddenCb.onchange = () => { tc.hidden = hiddenCb.checked; syncDirtyState(); };
         const hiddenTxt = document.createElement('span');
         hiddenTxt.textContent = '設為隱藏測資';
         hiddenLabel.append(hiddenCb, hiddenTxt);
@@ -92,6 +130,7 @@ function renderTests() {
         delBtn.onclick = () => {
             editTests.splice(idx, 1);
             renderTests();
+            syncDirtyState();
         };
 
         right.append(hiddenLabel, delBtn);
@@ -109,7 +148,7 @@ function renderTests() {
         inTa.className = 'mono-input';
         inTa.placeholder = '例如：3 5';
         inTa.value = tc.input ?? '';
-        inTa.oninput = () => { tc.input = inTa.value; };
+        inTa.oninput = () => { tc.input = inTa.value; syncDirtyState(); };
         inWrap.append(inLbl, inTa);
 
         const outWrap = document.createElement('div');
@@ -121,7 +160,7 @@ function renderTests() {
         outTa.className = 'mono-input';
         outTa.placeholder = '例如：8';
         outTa.value = tc.output ?? '';
-        outTa.oninput = () => { tc.output = outTa.value; };
+        outTa.oninput = () => { tc.output = outTa.value; syncDirtyState(); };
         outWrap.append(outLbl, outTa);
 
         grid.append(inWrap, outWrap);
@@ -152,7 +191,7 @@ function renderRubrics() {
         nameInput.className = 'rubric-name';
         nameInput.placeholder = `規準 ${idx + 1}：例如正確處理輸入與輸出格式`;
         nameInput.value = r.name ?? '';
-        nameInput.oninput = () => { r.name = nameInput.value; };
+        nameInput.oninput = () => { r.name = nameInput.value; syncDirtyState(); };
 
         const scoreWrap = document.createElement('div');
         scoreWrap.className = 'rubric-score-wrap';
@@ -164,6 +203,7 @@ function renderRubrics() {
         scoreInput.oninput = () => {
             r.score = Math.max(0, Number(scoreInput.value) || 0);
             updateRubricTotal();
+            syncDirtyState();
         };
         const unit = document.createElement('span');
         unit.className = 'text-xs text-slate-400';
@@ -177,6 +217,7 @@ function renderRubrics() {
         delBtn.onclick = () => {
             editRubrics.splice(idx, 1);
             renderRubrics();
+            syncDirtyState();
         };
 
         row.append(nameInput, scoreWrap, delBtn);
@@ -234,7 +275,9 @@ function renderQuestionDropdown() {
 
 async function loadQuestionDetail(uuid) {
     if (!uuid) {
+        selectedUuid = '';
         $('editForm').classList.add('hidden');
+        markFormClean();
         return;
     }
     selectedUuid = uuid;
@@ -278,6 +321,7 @@ async function loadQuestionDetail(uuid) {
         $('previewQuestionLink').href = '/questions?uuid=' + encodeURIComponent(uuid);
         $('editForm').classList.remove('hidden');
         setStatus('');
+        markFormClean();
     } catch (err) {
         setStatus(`載入題目失敗：${err.message}`, true);
     }
@@ -286,14 +330,27 @@ async function loadQuestionDetail(uuid) {
 $('questionFilter').addEventListener('input', renderQuestionDropdown);
 $('chapterFilter').addEventListener('change', renderQuestionDropdown);
 $('difficultyFilter').addEventListener('change', renderQuestionDropdown);
-$('questionSelect').addEventListener('change', () => loadQuestionDetail($('questionSelect').value));
+$('questionSelect').addEventListener('change', () => {
+    const nextUuid = $('questionSelect').value;
+    if (nextUuid === selectedUuid) return;
+    if (isFormDirty()) {
+        const ok = window.confirm('您有尚未儲存的題目變更，切換題目將放棄這些修改，確定要切換嗎？');
+        if (!ok) {
+            $('questionSelect').value = selectedUuid;
+            return;
+        }
+    }
+    loadQuestionDetail(nextUuid);
+});
 $('addTestBtn').addEventListener('click', () => {
     editTests.push({ input: '', output: '', hidden: false });
     renderTests();
+    syncDirtyState();
 });
 $('addRubricBtn').addEventListener('click', () => {
     editRubrics.push({ name: '', score: 0 });
     renderRubrics();
+    syncDirtyState();
 });
 
 $('downloadJsonBtn').addEventListener('click', () => {
@@ -389,6 +446,7 @@ $('editForm').addEventListener('submit', async (e) => {
         renderRubrics();
         populateChapterFilter();
         renderQuestionDropdown();
+        markFormClean();
         setStatus(`題目「${updated.title}」已成功更新（已同步 ${cleanedTests.length} 筆有效測資與 ${cleanedRubrics.length} 條規準）。`);
     } catch (err) {
         setStatus(`更新失敗：${err.message}`, true);
@@ -403,8 +461,23 @@ if (window.QuestionDesigner && $('descDesignerMount') && $('desc')) {
         mountEl: $('descDesignerMount'),
         textareaEl: $('desc'),
         getTests: () => editTests,
+        getTitle: () => $('title')?.value || '',
+        onChange: () => syncDirtyState(),
     });
 }
+
+for (const fieldId of ['title', 'desc', 'isPublicToggle', 'chapter', 'difficulty', 'keywords', 'sampleInput', 'sampleOutput']) {
+    const el = $(fieldId);
+    if (!el) continue;
+    el.addEventListener('input', syncDirtyState);
+    el.addEventListener('change', syncDirtyState);
+}
+
+window.addEventListener('beforeunload', (e) => {
+    if (!isFormDirty()) return;
+    e.preventDefault();
+    e.returnValue = '';
+});
 
 // initial bootstrap
 (async () => {

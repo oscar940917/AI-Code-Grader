@@ -1,5 +1,5 @@
-// /teacher/grade/manage - real database CRUD connected to /api/v1/grades, /questions, /users/students
-if (ACG.user()?.role !== 'teacher') {
+// /teacher/grade/manage - Unified DB grade management (formal exam_attempts + bank/backfill grades)
+if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');
 }
 
@@ -8,9 +8,52 @@ let grades = [];
 let questions = [];
 let students = [];
 const editingRows = new Map(); // grade.uuid -> { score, comment }
-const expandedCodes = new Set(); // grade.uuid currently expanded in accordion
-const submissionCache = new Map(); // grade.uuid -> { loading, has_submission, data, error }
+const expandedCodes = new Set(); // record.uuid currently expanded in accordion
+const submissionCache = new Map(); // record.uuid -> { loading, kind, has_submission, data, exam_items, error }
+const examResultsCache = new Map(); // exam_uuid -> array of attempt results
 let busy = false;
+
+const STATUS_META = {
+    confirmed: { label: '已確認出分', cls: 'is-confirmed', group: 'confirmed' },
+    draft:     { label: '作答中（未交卷）', cls: 'is-draft', group: 'draft' },
+    queued:    { label: '等待評分', cls: 'is-grading', group: 'pending' },
+    grading:   { label: '批改中', cls: 'is-grading', group: 'pending' },
+    review:    { label: '待教師複核', cls: 'is-review', group: 'pending' },
+    failed:    { label: '評分異常', cls: 'is-failed', group: 'failed' },
+};
+
+function getRecordSource(g) {
+    return g?.source === 'exam_attempt' ? 'exam_attempt' : 'question_grade';
+}
+
+function getStatusInfo(g) {
+    if (getRecordSource(g) !== 'exam_attempt') {
+        return STATUS_META.confirmed;
+    }
+    const key = String(g?.status || 'draft');
+    return STATUS_META[key] || { label: key, cls: 'is-grading', group: 'pending' };
+}
+
+// Strictly exclude unsubmitted drafts, pending/review attempts, failed attempts, or null scores from stats
+function isValidScoredRecord(g) {
+    if (!g) return false;
+    if (g.score === null || g.score === undefined || g.score === '') return false;
+    const score = Number(g.score);
+    if (!Number.isFinite(score)) return false;
+    if (getRecordSource(g) === 'exam_attempt') {
+        return g.status === 'confirmed';
+    }
+    return true;
+}
+
+function isPassingRecord(g) {
+    const score = Number(g.score);
+    const maxScore = Number(g.max_score);
+    if (Number.isFinite(maxScore) && maxScore > 0) {
+        return (score / maxScore) >= 0.6;
+    }
+    return score >= 60;
+}
 
 function setStatus(msg, isError = false) {
     const el = $('status');
@@ -32,54 +75,160 @@ function formatTime(ts) {
 }
 
 function getFilteredGrades() {
-    const q = $('search').value.trim().toLowerCase();
-    if (!q) return grades;
-    return grades.filter(g =>
-        [g.username, g.question_title, g.comment, g.uuid]
+    const sourceFilter = $('filterSource')?.value || '';
+    const statusFilter = $('filterStatus')?.value || '';
+    const q = ($('search')?.value || '').trim().toLowerCase();
+
+    return grades.filter(g => {
+        const src = getRecordSource(g);
+        const stInfo = getStatusInfo(g);
+        if (sourceFilter && src !== sourceFilter) return false;
+        if (statusFilter && stInfo.group !== statusFilter) return false;
+        if (!q) return true;
+        return [
+            g.username,
+            g.question_title,
+            g.exam_title,
+            g.comment,
+            g.status,
+            stInfo.label,
+            src === 'exam_attempt' ? '正式考試' : '題庫成績',
+            g.uuid,
+        ]
             .join(' ')
             .toLowerCase()
-            .includes(q)
-    );
+            .includes(q);
+    });
 }
 
-// render summary cards from the currently loaded real DB grades
+// render summary cards strictly from valid scored records (excluding drafts / pending / failed)
 function renderStats(list) {
     const grid = $('analysis-grid');
     grid.replaceChildren();
 
-    const scores = list.map(g => Number(g.score)).filter(Number.isFinite);
-    const totalCount = scores.length;
-    const avg = totalCount ? (scores.reduce((a, b) => a + b, 0) / totalCount).toFixed(2) : '—';
-    const maxScore = totalCount ? Math.max(...scores) : '—';
-    const minScore = totalCount ? Math.min(...scores) : '—';
-    const passCount = scores.filter(s => s >= 60).length;
-    const passRate = totalCount ? ((passCount / totalCount) * 100).toFixed(1) + '%' : '—';
+    const validList = list.filter(isValidScoredRecord);
+    const scores = validList.map(g => Number(g.score));
+    const validCount = scores.length;
+    const avg = validCount ? (scores.reduce((a, b) => a + b, 0) / validCount).toFixed(2) : '—';
+    const maxScore = validCount ? Math.max(...scores) : '—';
+    const minScore = validCount ? Math.min(...scores) : '—';
+    const passCount = validList.filter(isPassingRecord).length;
+    const passRate = validCount ? ((passCount / validCount) * 100).toFixed(1) + '%' : '—';
+
+    const draftCount = list.filter(g => getRecordSource(g) === 'exam_attempt' && g.status === 'draft').length;
+    const failedCount = list.filter(g => getRecordSource(g) === 'exam_attempt' && g.status === 'failed').length;
+    const pendingCount = list.filter(
+        g => getRecordSource(g) === 'exam_attempt' && ['queued', 'grading', 'review'].includes(g.status)
+    ).length;
+
+    const excludedParts = [];
+    if (draftCount) excludedParts.push(`草稿 ${draftCount}`);
+    if (pendingCount) excludedParts.push(`待評／複核 ${pendingCount}`);
+    if (failedCount) excludedParts.push(`異常 ${failedCount}`);
+    const excludedHint = excludedParts.length
+        ? `共 ${list.length} 筆（排除：${excludedParts.join('・')}）`
+        : `共 ${list.length} 筆紀錄皆已有效出分`;
 
     const metrics = [
-        ['成績筆數', `${totalCount} 筆`],
-        ['平均分數', avg],
-        ['最高 / 最低', totalCount ? `${maxScore} / ${minScore}` : '—'],
-        ['及格率（≥ 60）', passRate],
+        { label: '有效已出分筆數', val: `${validCount} 筆`, sub: excludedHint },
+        { label: '平均分數（有效已評）', val: avg, sub: validCount ? '僅採計已確認出分紀錄' : '尚無已出分紀錄' },
+        { label: '最高 / 最低（有效已評）', val: validCount ? `${maxScore} / ${minScore}` : '—', sub: validCount ? '依有效成績計算' : '—' },
+        { label: '及格率（≥ 60%）', val: passRate, sub: validCount ? `及格 ${passCount} / ${validCount} 筆` : '尚無已出分紀錄' },
     ];
 
-    for (const [label, val] of metrics) {
+    for (const m of metrics) {
         const card = el('div', '', 'analysis-item');
-        card.append(el('small', label), el('strong', val));
+        card.append(el('small', m.label), el('strong', m.val), el('p', m.sub));
         grid.append(card);
     }
+}
+
+function renderExamScoreCell(g) {
+    const scoreTd = el('td');
+    const maxScore = Number(g.max_score) > 0 ? Number(g.max_score) : 100;
+    if (isValidScoredRecord(g)) {
+        const span = el('span', `${g.score} / ${maxScore}`, 'grade-score-display');
+        scoreTd.append(span);
+    } else if (g.status === 'draft') {
+        scoreTd.append(el('span', '尚未交卷', 'grade-score-muted'));
+    } else if (g.status === 'failed') {
+        scoreTd.append(el('span', '評分異常', 'grade-score-failed'));
+    } else if (g.score !== null && g.score !== undefined && Number.isFinite(Number(g.score))) {
+        scoreTd.append(el('span', `暫計 ${g.score} / ${maxScore}`, 'grade-score-muted'));
+    } else {
+        scoreTd.append(el('span', '待出分', 'grade-score-muted'));
+    }
+    return scoreTd;
+}
+
+function renderAccordionContent(accBox, g) {
+    const cached = submissionCache.get(g.uuid);
+    if (!cached || cached.loading) {
+        accBox.append(el('p', '正在載入提交程式碼...', 'code-empty'));
+        return;
+    }
+    if (cached.error) {
+        accBox.append(el('p', '程式碼載入失敗：' + cached.error, 'code-empty'));
+        return;
+    }
+
+    if (cached.kind === 'exam_attempt') {
+        const items = cached.exam_items || [];
+        if (!items.length) {
+            accBox.append(el('p', '該學生在此場考試尚無提交程式碼', 'code-empty'));
+            return;
+        }
+        const stack = el('div', '', 'exam-code-stack');
+        for (const item of items) {
+            const block = el('div', '', 'exam-code-block');
+            const meta = el('div', '', 'code-accordion-meta');
+            meta.append(
+                el('span', `第 ${item.index + 1} 題${item.title ? '：' + item.title : ''}`),
+                el('span', item.code.trim() ? `共 ${item.code.split('\n').length} 行` : '未作答')
+            );
+            const viewer = ACGCode.createViewer(item.code || '', {
+                language: 'C/C++',
+                emptyText: '（此題尚未作答）',
+                maxHeight: '280px',
+            });
+            block.append(meta, viewer);
+            stack.append(block);
+        }
+        accBox.append(stack);
+        return;
+    }
+
+    if (!cached.has_submission || !cached.data) {
+        accBox.append(el('p', '無程式提交紀錄', 'code-empty'));
+        return;
+    }
+    const meta = el('div', '', 'code-accordion-meta');
+    meta.append(
+        el('span', `語言：${cached.data.language || 'C/C++'} · 提交 UUID：${cached.data.submission_uuid}`),
+        el('span', `提交時間：${formatTime(cached.data.created_at)}`)
+    );
+    const viewer = ACGCode.createViewer(cached.data.code || '', {
+        language: cached.data.language || 'C/C++',
+        emptyText: '（提交內容為空）',
+        maxHeight: '360px',
+    });
+    accBox.append(meta, viewer);
 }
 
 function renderTable() {
     const list = getFilteredGrades();
     const tbody = $('body');
     tbody.replaceChildren();
-    $('count').textContent = `顯示 ${list.length} / 共 ${grades.length} 筆成績`;
+
+    const examTotal = grades.filter(g => getRecordSource(g) === 'exam_attempt').length;
+    const questionTotal = grades.length - examTotal;
+    $('count').textContent = `顯示 ${list.length} / 共 ${grades.length} 筆紀錄（正式考試 ${examTotal} 筆・題庫與補登 ${questionTotal} 筆）`;
     renderStats(list);
 
     if (!list.length) {
         const tr = el('tr');
         const td = el('td', '目前沒有符合條件的成績紀錄');
-        td.colSpan = 7;
+        td.colSpan = 8;
         tr.append(td);
         tbody.append(tr);
         return;
@@ -87,16 +236,18 @@ function renderTable() {
 
     list.forEach((g, idx) => {
         const tr = el('tr');
-        const isEditing = editingRows.has(g.uuid);
+        const isExam = getRecordSource(g) === 'exam_attempt';
+        const stInfo = getStatusInfo(g);
+        const isEditing = !isExam && editingRows.has(g.uuid);
         const isCodeOpen = expandedCodes.has(g.uuid);
-        const draft = editingRows.get(g.uuid) || { score: String(g.score), comment: g.comment || '' };
+        const draft = editingRows.get(g.uuid) || { score: String(g.score ?? ''), comment: g.comment || '' };
 
         tr.append(el('td', idx + 1));
 
         // username cell with compact circular code viewer toggle button
         const userTd = el('td');
         const userWrap = el('div', '', 'user-cell');
-        userWrap.append(el('span', g.username || g.user_uuid));
+        userWrap.append(el('span', g.username || g.user_uuid || '（未知）'));
 
         const codeBtn = document.createElement('button');
         codeBtn.type = 'button';
@@ -105,56 +256,100 @@ function renderTable() {
         codeBtn.title = isCodeOpen ? '收合提交程式碼' : '檢視提交程式碼';
         codeBtn.setAttribute('aria-label', `${g.username} 提交程式碼`);
         codeBtn.setAttribute('aria-expanded', String(isCodeOpen));
-        codeBtn.onclick = () => toggleCodeAccordion(g.uuid);
+        codeBtn.onclick = () => toggleCodeAccordion(g);
         userWrap.append(codeBtn);
         userTd.append(userWrap);
         tr.append(userTd);
 
-        tr.append(el('td', g.question_title || g.question_uuid));
+        // source & status badges cell
+        const badgeTd = el('td');
+        const badgeWrap = el('div', '', 'grade-badges-cell');
+        badgeWrap.append(
+            el('span', isExam ? '正式考試' : '題庫成績', `grade-source-pill ${isExam ? 'is-exam' : 'is-bank'}`),
+            el('span', stInfo.label, `grade-status-pill ${stInfo.cls}`)
+        );
+        badgeTd.append(badgeWrap);
+        tr.append(badgeTd);
+
+        // exam / question title cell
+        const titleTd = el('td', '', 'grade-title-cell');
+        titleTd.textContent = isExam
+            ? (g.exam_title || g.question_title || '（未命名考試）')
+            : (g.question_title || g.question_uuid || '—');
+        tr.append(titleTd);
 
         // score cell
-        const scoreTd = el('td');
-        const scoreInput = document.createElement('input');
-        scoreInput.type = 'number';
-        scoreInput.min = '0';
-        scoreInput.step = '1';
-        scoreInput.className = 'score' + (isEditing ? ' changed' : '');
-        scoreInput.value = draft.score;
-        scoreInput.readOnly = !isEditing || busy;
-        scoreInput.setAttribute('aria-label', `${g.username} 分數`);
-        scoreInput.oninput = () => {
-            if (editingRows.has(g.uuid)) {
-                editingRows.get(g.uuid).score = scoreInput.value;
+        if (isExam) {
+            tr.append(renderExamScoreCell(g));
+        } else {
+            const scoreTd = el('td');
+            const scoreWrap = el('div', '', 'score-edit-wrap');
+            const scoreInput = document.createElement('input');
+            scoreInput.type = 'number';
+            scoreInput.min = '0';
+            scoreInput.step = '1';
+            scoreInput.className = 'score' + (isEditing ? ' changed' : '');
+            scoreInput.value = draft.score;
+            scoreInput.readOnly = !isEditing || busy;
+            scoreInput.setAttribute('aria-label', `${g.username} 分數`);
+            scoreInput.oninput = () => {
+                if (editingRows.has(g.uuid)) {
+                    editingRows.get(g.uuid).score = scoreInput.value;
+                }
+            };
+            scoreWrap.append(scoreInput);
+            if (Number(g.max_score) > 0) {
+                scoreWrap.append(el('span', `/ ${g.max_score}`, 'score-max-hint'));
             }
-        };
-        scoreTd.append(scoreInput);
-        tr.append(scoreTd);
+            scoreTd.append(scoreWrap);
+            tr.append(scoreTd);
+        }
 
         // comment cell
         const commentTd = el('td');
-        const commentInput = document.createElement('input');
-        commentInput.type = 'text';
-        commentInput.maxLength = 2000;
-        commentInput.className = 'comment-input' + (isEditing ? ' changed' : '');
-        commentInput.value = draft.comment;
-        commentInput.placeholder = isEditing ? '輸入評語...' : '—';
-        commentInput.readOnly = !isEditing || busy;
-        commentInput.setAttribute('aria-label', `${g.username} 評語`);
-        commentInput.oninput = () => {
-            if (editingRows.has(g.uuid)) {
-                editingRows.get(g.uuid).comment = commentInput.value;
-            }
-        };
-        commentTd.append(commentInput);
+        if (isExam) {
+            commentTd.append(el('div', g.comment || '—', 'grade-comment-text'));
+        } else {
+            const commentInput = document.createElement('input');
+            commentInput.type = 'text';
+            commentInput.maxLength = 2000;
+            commentInput.className = 'comment-input' + (isEditing ? ' changed' : '');
+            commentInput.value = draft.comment;
+            commentInput.placeholder = isEditing ? '輸入評語...' : '—';
+            commentInput.readOnly = !isEditing || busy;
+            commentInput.setAttribute('aria-label', `${g.username} 評語`);
+            commentInput.oninput = () => {
+                if (editingRows.has(g.uuid)) {
+                    editingRows.get(g.uuid).comment = commentInput.value;
+                }
+            };
+            commentTd.append(commentInput);
+        }
         tr.append(commentTd);
 
         tr.append(el('td', formatTime(g.updated_at || g.created_at)));
 
-        // actions cell (Edit / Save / Cancel + Delete)
+        // actions cell
         const actionTd = el('td');
         const group = el('div', '', 'action-group');
 
-        if (isEditing) {
+        if (isExam) {
+            if (g.exam_uuid) {
+                const statLink = document.createElement('a');
+                statLink.className = 'btn-link secondary';
+                statLink.href = '/exam/statistics?exam=' + encodeURIComponent(g.exam_uuid);
+                statLink.textContent = '統計複核';
+
+                const aiLink = document.createElement('a');
+                aiLink.className = 'btn-link';
+                aiLink.href = '/teacher/ai/review?exam=' + encodeURIComponent(g.exam_uuid);
+                aiLink.textContent = 'AI 評斷';
+
+                group.append(statLink, aiLink);
+            } else {
+                group.append(el('span', '—', 'grade-score-muted'));
+            }
+        } else if (isEditing) {
             const saveBtn = el('button', '儲存');
             saveBtn.type = 'button';
             saveBtn.disabled = busy;
@@ -173,7 +368,7 @@ function renderTable() {
             editBtn.type = 'button';
             editBtn.disabled = busy;
             editBtn.onclick = () => {
-                editingRows.set(g.uuid, { score: String(g.score), comment: g.comment || '' });
+                editingRows.set(g.uuid, { score: String(g.score ?? ''), comment: g.comment || '' });
                 renderTable();
             };
 
@@ -192,30 +387,11 @@ function renderTable() {
         // inline expandable accordion row directly below this grade row
         const accTr = el('tr', '', 'code-accordion-row');
         const accTd = el('td');
-        accTd.colSpan = 7;
+        accTd.colSpan = 8;
         const accBox = el('div', '', 'code-accordion-box' + (isCodeOpen ? ' is-open' : ''));
 
         if (isCodeOpen) {
-            const cached = submissionCache.get(g.uuid);
-            if (!cached || cached.loading) {
-                accBox.append(el('p', '正在載入提交程式碼...', 'code-empty'));
-            } else if (cached.error) {
-                accBox.append(el('p', '程式碼載入失敗：' + cached.error, 'code-empty'));
-            } else if (!cached.has_submission || !cached.data) {
-                accBox.append(el('p', '無程式提交紀錄', 'code-empty'));
-            } else {
-                const meta = el('div', '', 'code-accordion-meta');
-                meta.append(
-                    el('span', `語言：${cached.data.language || 'C/C++'} · 提交 UUID：${cached.data.submission_uuid}`),
-                    el('span', `提交時間：${formatTime(cached.data.created_at)}`)
-                );
-                const viewer = ACGCode.createViewer(cached.data.code || '', {
-                    language: cached.data.language || 'C/C++',
-                    emptyText: '（提交內容為空）',
-                    maxHeight: '360px',
-                });
-                accBox.append(meta, viewer);
-            }
+            renderAccordionContent(accBox, g);
         }
 
         accTd.append(accBox);
@@ -225,30 +401,67 @@ function renderTable() {
 }
 
 // toggle inline code viewer accordion & fetch latest submitted code on demand
-async function toggleCodeAccordion(gradeUuid) {
-    if (expandedCodes.has(gradeUuid)) {
-        expandedCodes.delete(gradeUuid);
+async function toggleCodeAccordion(record) {
+    const key = record.uuid;
+    if (expandedCodes.has(key)) {
+        expandedCodes.delete(key);
         renderTable();
         return;
     }
 
-    expandedCodes.add(gradeUuid);
-    if (!submissionCache.has(gradeUuid)) {
-        submissionCache.set(gradeUuid, { loading: true });
+    expandedCodes.add(key);
+    if (!submissionCache.has(key)) {
+        const isExam = getRecordSource(record) === 'exam_attempt';
+        submissionCache.set(key, { loading: true, kind: isExam ? 'exam_attempt' : 'question_grade' });
         renderTable();
+
         try {
-            const res = await Portal.request('/grades/' + encodeURIComponent(gradeUuid) + '/submission');
-            submissionCache.set(gradeUuid, {
-                loading: false,
-                has_submission: !!res.has_submission,
-                data: res.data || null,
-                error: null,
-            });
+            if (isExam) {
+                if (!record.exam_uuid) {
+                    submissionCache.set(key, { loading: false, kind: 'exam_attempt', exam_items: [], error: null });
+                } else {
+                    let examResults = examResultsCache.get(record.exam_uuid);
+                    if (!examResults) {
+                        const res = await Portal.request('/exams/' + encodeURIComponent(record.exam_uuid) + '/results');
+                        examResults = res.data || [];
+                        examResultsCache.set(record.exam_uuid, examResults);
+                    }
+                    const attempt = examResults.find(a => a.uuid === record.uuid || a.user_uuid === record.user_uuid);
+                    const answersObj = attempt?.answers && typeof attempt.answers === 'object' ? attempt.answers : {};
+                    const resultItems = Array.isArray(attempt?.result?.items) ? attempt.result.items : [];
+                    const keys = Object.keys(answersObj)
+                        .map(k => Number(k))
+                        .filter(Number.isFinite)
+                        .sort((a, b) => a - b);
+                    const examItems = keys.map(qIdx => ({
+                        index: qIdx,
+                        title: resultItems[qIdx]?.title || '',
+                        code: String(answersObj[qIdx] ?? ''),
+                    }));
+                    submissionCache.set(key, {
+                        loading: false,
+                        kind: 'exam_attempt',
+                        exam_items: examItems,
+                        error: null,
+                    });
+                }
+            } else {
+                const res = await Portal.request('/grades/' + encodeURIComponent(key) + '/submission');
+                submissionCache.set(key, {
+                    loading: false,
+                    kind: 'question_grade',
+                    has_submission: !!res.has_submission,
+                    data: res.data || null,
+                    error: null,
+                });
+            }
         } catch (err) {
-            submissionCache.set(gradeUuid, {
+            submissionCache.set(key, {
                 loading: false,
+                kind: isExam ? 'exam_attempt' : 'question_grade',
                 has_submission: false,
                 data: null,
+                exam_items: [],
                 error: err.message || '無法讀取程式碼',
             });
         }
@@ -258,18 +471,21 @@ async function toggleCodeAccordion(gradeUuid) {
 
 async function loadGrades() {
     const questionUuid = $('filterQuestion').value;
-    const query = questionUuid ? '?question_uuid=' + encodeURIComponent(questionUuid) : '';
-    const res = await Portal.request('/grades' + query);
+    const params = new URLSearchParams({ include_exams: '1' });
+    if (questionUuid) params.set('question_uuid', questionUuid);
+
+    const res = await Portal.request('/grades?' + params.toString());
     grades = res.data || [];
     editingRows.clear();
     expandedCodes.clear();
     submissionCache.clear();
+    examResultsCache.clear();
     renderTable();
 }
 
 async function loadOptionsAndGrades() {
     busy = true;
-    setStatus('正在從資料庫載入成績與選項...');
+    setStatus('正在從資料庫載入所有成績與選項...');
     try {
         const [qRes, sRes] = await Promise.all([
             Portal.request('/questions'),
@@ -404,15 +620,22 @@ $('export').onclick = () => {
     if (!window.XLSX) return alert('Excel 元件載入失敗，請確認網路');
 
     const rows = [
-        ['成績 UUID', '學生帳號', '題目名稱', '分數', '評語', '更新時間'],
-        ...list.map(g => [
-            g.uuid,
-            g.username,
-            g.question_title,
-            g.score,
-            g.comment || '',
-            formatTime(g.updated_at || g.created_at),
-        ]),
+        ['紀錄 UUID', '來源', '狀態', '學生帳號', '測驗／題目名稱', '分數', '滿分', '評語／說明', '更新時間'],
+        ...list.map(g => {
+            const isExam = getRecordSource(g) === 'exam_attempt';
+            const stInfo = getStatusInfo(g);
+            return [
+                g.uuid,
+                isExam ? '正式考試' : '題庫成績',
+                stInfo.label,
+                g.username || '',
+                isExam ? (g.exam_title || g.question_title || '') : (g.question_title || ''),
+                isValidScoredRecord(g) ? g.score : '',
+                g.max_score ?? '',
+                g.comment || '',
+                formatTime(g.updated_at || g.created_at),
+            ];
+        }),
     ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '學生成績');
@@ -427,6 +650,8 @@ $('filterQuestion').onchange = async () => {
         setStatus('篩選失敗：' + e.message, true);
     }
 };
+$('filterSource')?.addEventListener('change', renderTable);
+$('filterStatus')?.addEventListener('change', renderTable);
 $('search').oninput = renderTable;
 $('refresh').onclick = loadOptionsAndGrades;
 

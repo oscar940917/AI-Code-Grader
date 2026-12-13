@@ -29,15 +29,66 @@ function getExamMaxScore(exam) {
   return (exam?.questions || []).reduce((sum, q) => sum + Number(q?.points || 0), 0);
 }
 
+function getExamDescription(exam) {
+  return String(exam?.description ?? exam?.desc ?? '').trim();
+}
+
+function isExamGraded(entry) {
+  const rec = entry?.record;
+  return Boolean(
+    rec
+    && rec.status === 'confirmed'
+    && rec.score !== null
+    && rec.score !== undefined
+    && Number.isFinite(Number(rec.score))
+  );
+}
+
+function updatePhaseTabCounts() {
+  const counts = {
+    all: allExamEntries.length,
+    active: allExamEntries.filter((e) => e.phase === 'active').length,
+    upcoming: allExamEntries.filter((e) => e.phase === 'upcoming').length,
+    ended: allExamEntries.filter((e) => e.phase === 'ended').length,
+    graded: allExamEntries.filter((e) => isExamGraded(e)).length,
+    ungraded: allExamEntries.filter((e) => !isExamGraded(e)).length,
+  };
+  const labels = {
+    all: '全部',
+    active: '進行中',
+    upcoming: '尚未開始',
+    ended: '已結束',
+    graded: '已評分',
+    ungraded: '未評分',
+  };
+  $('phaseTabs')?.querySelectorAll('button[data-phase]').forEach((btn) => {
+    const key = btn.dataset.phase || 'all';
+    const base = labels[key] || btn.textContent;
+    btn.replaceChildren();
+    btn.append(document.createTextNode(base + ' '));
+    const badge = document.createElement('span');
+    badge.className = 'exam-tab-count';
+    badge.textContent = String(counts[key] ?? 0);
+    btn.append(badge);
+  });
+}
+
 function renderExamCards() {
   const container = $('examCardsContainer');
   const query = ($('examSearchInput')?.value || '').trim().toLowerCase();
 
   const filtered = allExamEntries.filter((entry) => {
-    if (activePhase !== 'all' && entry.phase !== activePhase) return false;
+    if (activePhase === 'graded') {
+      if (!isExamGraded(entry)) return false;
+    } else if (activePhase === 'ungraded') {
+      if (isExamGraded(entry)) return false;
+    } else if (activePhase !== 'all' && entry.phase !== activePhase) {
+      return false;
+    }
     if (query) {
       const title = String(entry.exam.title || '').toLowerCase();
-      if (!title.includes(query)) return false;
+      const desc = getExamDescription(entry.exam).toLowerCase();
+      if (!title.includes(query) && !desc.includes(query)) return false;
     }
     return true;
   });
@@ -99,7 +150,17 @@ function renderExamCards() {
     mQ.textContent = `共 ${qCount} 題（滿分 ${maxScore} 分）`;
     meta.append(mTime, mQ);
 
-    main.append(head, meta);
+    main.append(head);
+
+    const descText = getExamDescription(exam);
+    if (descText) {
+      const descEl = document.createElement('p');
+      descEl.className = 'exam-card-desc';
+      descEl.textContent = descText;
+      main.append(descEl);
+    }
+
+    main.append(meta);
 
     const actions = document.createElement('div');
     actions.className = 'exam-card-actions';
@@ -178,6 +239,7 @@ async function loadExams() {
     $('kpiEnded').textContent = String(allExamEntries.filter((e) => e.phase === 'ended').length);
     $('kpiAttempted').textContent = String(allExamEntries.filter((e) => Boolean(e.record)).length);
 
+    updatePhaseTabCounts();
     renderExamCards();
     $('statusMsg').textContent = `最後更新：${ACG.formatLocalDateTime(new Date())}`;
   } catch (err) {
