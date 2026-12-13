@@ -76,6 +76,7 @@
         return {
             title: String(q.title ?? '').trim(),
             description: String(q.description ?? ''),
+            is_public: q.is_public === undefined ? true : Boolean(q.is_public),
             grades: {
                 total,
                 chapter: String(g.chapter ?? '').trim(),
@@ -229,11 +230,16 @@
             }
         }
 
+        if (parsed.is_public !== undefined && typeof parsed.is_public !== 'boolean') {
+            return { ok: false, error: '欄位格式錯誤：「is_public」必須為布林值。' };
+        }
+
         const ignoredIdentifiers = Object.hasOwn(parsed, 'id') || Object.hasOwn(parsed, 'uuid');
         // Reconstruct via buildExportPayload so any id / uuid / created_at is completely stripped
         const data = buildExportPayload({
             title: parsed.title,
             description: parsed.description,
+            is_public: parsed.is_public,
             grades: g,
         });
 

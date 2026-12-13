@@ -259,33 +259,44 @@ function renderStudentCard(record, exam, maxScore) {
 
             const code = record.answers?.[i];
             const panelKey = `${exam.uuid}:${record.uuid || record.user_uuid || 'me'}:${i}`;
-            let detailsEl = null;
+            const hasCode = typeof code === 'string';
+            const qBody = document.createElement('div');
+            qBody.className = `report-q-body${hasCode ? ' has-code' : ''}`;
+
+            let codeCol = null;
             let viewerEl = null;
-            if (typeof code === 'string') {
-                detailsEl = document.createElement('details');
-                detailsEl.className = 'report-code-details';
-                // Restore previously opened state so periodic refreshes NEVER auto-collapse the code panel
-                if (openCodeDetails.has(panelKey)) {
-                    detailsEl.open = true;
-                }
-                const sum = document.createElement('summary');
-                sum.textContent = '檢視我提交的程式碼';
+            if (hasCode) {
+                codeCol = document.createElement('div');
+                codeCol.className = 'report-q-col-code';
+
+                const codePanel = document.createElement('div');
+                codePanel.className = 'report-code-panel';
+
+                const codePanelHead = document.createElement('div');
+                codePanelHead.className = 'report-code-panel-head';
+                const codeTitle = document.createElement('span');
+                codeTitle.className = 'report-code-panel-title';
+                codeTitle.textContent = teacher ? '學生提交程式碼' : '我的程式碼';
+                const codeHint = document.createElement('span');
+                codeHint.className = 'report-code-panel-hint';
+                codeHint.textContent = '點擊右側規則可聯動高亮行號';
+                codePanelHead.append(codeTitle, codeHint);
+
                 viewerEl = ACGCode.createViewer(code, {
                     language: 'C/C++',
                     emptyText: '（本題未作答）',
-                    maxHeight: '320px',
+                    maxHeight: '520px',
                 });
-                detailsEl.append(sum, viewerEl);
+                codePanel.append(codePanelHead, viewerEl);
+                codeCol.append(codePanel);
+                qBody.append(codeCol);
             }
+
+            const evalCol = document.createElement('div');
+            evalCol.className = 'report-q-col-eval';
 
             const lineBinder = viewerEl
                 ? ACGCode.createLineBinder(viewerEl, {
-                    onBeforeHighlight: () => {
-                        if (detailsEl && !detailsEl.open) {
-                            detailsEl.open = true;
-                            openCodeDetails.add(panelKey);
-                        }
-                    },
                     onSelectionChange: (selectedKey) => {
                         if (selectedKey) selectedRuleKeys.set(panelKey, selectedKey);
                         else selectedRuleKeys.delete(panelKey);
@@ -317,7 +328,7 @@ function renderStudentCard(record, exam, maxScore) {
                 if (lineBinder && compileLines.length) {
                     lineBinder.bind(errBox, compileLines, { mode: 'error', badgeTarget: errHead, key: 'compile' });
                 }
-                qCard.append(errBox);
+                evalCol.append(errBox);
             }
 
             // Per-rule breakdown table (supports both error_lines & positive highlight_lines)
@@ -361,46 +372,32 @@ function renderStudentCard(record, exam, maxScore) {
                     tbody.append(tr);
                 });
                 table.append(tbody);
-                qCard.append(table);
+                evalCol.append(table);
             }
 
             const testsSection = renderTestCasesSection(item);
             if (testsSection) {
-                qCard.append(testsSection);
+                evalCol.append(testsSection);
             }
 
             if (item?.feedback && String(item.feedback).trim()) {
                 const fb = document.createElement('div');
                 fb.className = 'report-q-feedback';
                 fb.textContent = String(item.feedback).trim();
-                qCard.append(fb);
+                evalCol.append(fb);
             }
 
-            if (detailsEl) {
-                if (lineBinder) {
-                    // Restore previously selected rule highlight when panel was already open
-                    const savedKey = selectedRuleKeys.get(panelKey);
-                    if (detailsEl.open) {
-                        if (savedKey) {
-                            lineBinder.selectByKey(savedKey, { scroll: false, triggerBefore: false });
-                        } else {
-                            lineBinder.selectFirst({ scroll: false, triggerBefore: false });
-                        }
-                    }
-                    detailsEl.addEventListener('toggle', () => {
-                        if (detailsEl.open) {
-                            openCodeDetails.add(panelKey);
-                            if (!selectedRuleKeys.has(panelKey)) {
-                                lineBinder.selectFirst({ scroll: false, triggerBefore: false });
-                            }
-                        } else {
-                            openCodeDetails.delete(panelKey);
-                        }
-                    });
+            if (lineBinder) {
+                const savedKey = selectedRuleKeys.get(panelKey);
+                if (savedKey) {
+                    lineBinder.selectByKey(savedKey, { scroll: false, triggerBefore: false });
+                } else {
+                    lineBinder.selectFirst({ scroll: false, triggerBefore: false });
                 }
-                qCard.append(detailsEl);
             }
 
+            qBody.append(evalCol);
+            qCard.append(qBody);
             qList.append(qCard);
         }
 

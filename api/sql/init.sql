@@ -45,9 +45,63 @@ CREATE TABLE IF NOT EXISTS questions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   uuid CHAR(36) UNIQUE NOT NULL,
   title VARCHAR(255) NOT NULL,
-  description TEXT NOT NULL,
+  description MEDIUMTEXT NOT NULL,
   grades JSON NOT NULL,
+  is_public TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- exams tables: internal INT id for fast joins, external CHAR(36) uuid for API boundary
+-- exam settings live in exams; question contents live in questions; linked M2M via exam_questions
+CREATE TABLE IF NOT EXISTS exams (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  uuid CHAR(36) UNIQUE NOT NULL,
+  owner_id INT NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT NOT NULL,
+  start_time VARCHAR(64) NOT NULL DEFAULT '',
+  end_time VARCHAR(64) NOT NULL DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'draft',
+  mode VARCHAR(20) NOT NULL DEFAULT 'points',
+  threshold DOUBLE NOT NULL DEFAULT 0,
+  ai_grading_config JSON NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_exams_owner FOREIGN KEY (owner_id) REFERENCES users(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+-- many-to-many join table so one exam has many questions and questions can be reused across exams
+CREATE TABLE IF NOT EXISTS exam_questions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  exam_id INT NOT NULL,
+  question_id INT NOT NULL,
+  order_index INT NOT NULL DEFAULT 0,
+  points INT NOT NULL DEFAULT 100,
+  grading_rules JSON NULL,
+  UNIQUE (exam_id, question_id),
+  INDEX idx_exam_questions_order (exam_id, order_index),
+  CONSTRAINT fk_exam_questions_exam FOREIGN KEY (exam_id) REFERENCES exams(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_exam_questions_question FOREIGN KEY (question_id) REFERENCES questions(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS exam_attempts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  uuid CHAR(36) UNIQUE NOT NULL,
+  exam_id INT NOT NULL,
+  user_id INT NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'draft',
+  result JSON NULL,
+  score DOUBLE NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE (exam_id, user_id),
+  CONSTRAINT fk_exam_attempts_exam FOREIGN KEY (exam_id) REFERENCES exams(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_exam_attempts_user FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS submissions (
@@ -55,14 +109,19 @@ CREATE TABLE IF NOT EXISTS submissions (
   uuid CHAR(36) UNIQUE NOT NULL,
   user_id INT NOT NULL,
   question_id INT NOT NULL,
+  exam_attempt_id INT NULL DEFAULT NULL,
+  attempt_scope_key INT GENERATED ALWAYS AS (IFNULL(exam_attempt_id, 0)) STORED,
   language VARCHAR(32) NOT NULL DEFAULT 'C/C++',
   file_path VARCHAR(512) NOT NULL,  -- relative path
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (user_id, question_id),
+  UNIQUE KEY uq_submissions_user_question_scope (user_id, question_id, attempt_scope_key),
+  INDEX idx_submissions_exam_attempt (exam_attempt_id),
   CONSTRAINT fk_submissions_user FOREIGN KEY (user_id) REFERENCES users(id)
     ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_submissions_question FOREIGN KEY (question_id) REFERENCES questions(id)
-    ON DELETE RESTRICT ON UPDATE CASCADE
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_submissions_exam_attempt FOREIGN KEY (exam_attempt_id) REFERENCES exam_attempts(id)
+    ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS job_types (
@@ -136,56 +195,3 @@ CREATE TABLE IF NOT EXISTS materials (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- exams tables: internal INT id for fast joins, external CHAR(36) uuid for API boundary
--- exam settings live in exams; question contents live in questions; linked M2M via exam_questions
-CREATE TABLE IF NOT EXISTS exams (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  uuid CHAR(36) UNIQUE NOT NULL,
-  owner_id INT NOT NULL,
-  title VARCHAR(255) NOT NULL,
-  description TEXT NOT NULL,
-  start_time VARCHAR(64) NOT NULL DEFAULT '',
-  end_time VARCHAR(64) NOT NULL DEFAULT '',
-  status VARCHAR(20) NOT NULL DEFAULT 'draft',
-  mode VARCHAR(20) NOT NULL DEFAULT 'points',
-  threshold DOUBLE NOT NULL DEFAULT 0,
-  ai_grading_config JSON NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_exams_owner FOREIGN KEY (owner_id) REFERENCES users(id)
-    ON DELETE RESTRICT ON UPDATE CASCADE
-);
-
--- many-to-many join table so one exam has many questions and questions can be reused across exams
-CREATE TABLE IF NOT EXISTS exam_questions (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  exam_id INT NOT NULL,
-  question_id INT NOT NULL,
-  order_index INT NOT NULL DEFAULT 0,
-  points INT NOT NULL DEFAULT 100,
-  grading_rules JSON NULL,
-  UNIQUE (exam_id, question_id),
-  INDEX idx_exam_questions_order (exam_id, order_index),
-  CONSTRAINT fk_exam_questions_exam FOREIGN KEY (exam_id) REFERENCES exams(id)
-    ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT fk_exam_questions_question FOREIGN KEY (question_id) REFERENCES questions(id)
-    ON DELETE RESTRICT ON UPDATE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS exam_attempts (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  uuid CHAR(36) UNIQUE NOT NULL,
-  exam_id INT NOT NULL,
-  user_id INT NOT NULL,
-  status VARCHAR(20) NOT NULL DEFAULT 'draft',
-  result JSON NULL,
-  score DOUBLE NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE (exam_id, user_id),
-  CONSTRAINT fk_exam_attempts_exam FOREIGN KEY (exam_id) REFERENCES exams(id)
-    ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT fk_exam_attempts_user FOREIGN KEY (user_id) REFERENCES users(id)
-    ON DELETE RESTRICT ON UPDATE CASCADE
-);

@@ -149,14 +149,21 @@ window.addEventListener('resize', hideKeywordPopover);
 function render() {
     hideKeywordPopover();
 
-    const filtered = data.filter(q =>
-        (!$('chapter').value || q.grades?.chapter === $('chapter').value)
-        && (!$('difficulty').value || q.grades?.difficulty === $('difficulty').value)
-        && [q.title, q.description, q.grades?.keywords]
-            .join(' ')
-            .toLowerCase()
-            .includes($('keyword').value.toLowerCase())
-    );
+    const visVal = $('visibilityFilter')?.value || '';
+    const filtered = data.filter(q => {
+        const isPub = q.is_public !== false;
+        if (visVal === 'public' && !isPub) return false;
+        if (visVal === 'exam_only' && isPub) return false;
+        const plainDesc = window.QuestionRenderer
+            ? window.QuestionRenderer.toPlainText(q.description)
+            : (q.description || '');
+        return (!$('chapter').value || q.grades?.chapter === $('chapter').value)
+            && (!$('difficulty').value || q.grades?.difficulty === $('difficulty').value)
+            && [q.title, plainDesc, q.grades?.keywords]
+                .join(' ')
+                .toLowerCase()
+                .includes($('keyword').value.toLowerCase());
+    });
 
     const sortMode = $('sortOrder')?.value || 'newest';
     const rows = sortQuestions(filtered, sortMode);
@@ -237,7 +244,51 @@ function render() {
             kwTd.append(trigger);
         }
 
-        // 6. Actions cell: unified button styling for 檢視 & 下載 JSON
+        // 6. Visibility toggle switch (公開 / 僅限考試)
+        const visTd = tr.insertCell();
+        const isPublic = q.is_public !== false;
+        const visBtn = document.createElement('button');
+        visBtn.type = 'button';
+        visBtn.className = `q-vis-switch ${isPublic ? 'is-public' : 'is-exam-only'}`;
+        visBtn.setAttribute('role', 'switch');
+        visBtn.setAttribute('aria-checked', String(isPublic));
+        visBtn.title = isPublic
+            ? '目前公開於一般練習題庫，點擊切換為「僅限考試」'
+            : '目前僅限考試作答（學生於一般題庫不可見），點擊切換為「公開」';
+
+        const track = document.createElement('span');
+        track.className = 'q-vis-track';
+        const thumb = document.createElement('span');
+        thumb.className = 'q-vis-thumb';
+        track.append(thumb);
+
+        const visLabel = document.createElement('span');
+        visLabel.className = 'q-vis-label';
+        visLabel.textContent = isPublic ? '公開' : '僅限考試';
+
+        visBtn.append(track, visLabel);
+        visBtn.onclick = async () => {
+            const currentVal = q.is_public !== false;
+            const nextVal = !currentVal;
+            visBtn.disabled = true;
+            $('status').textContent = `正在切換「${q.title}」可見度...`;
+            try {
+                const res = await Portal.request(
+                    '/questions/' + encodeURIComponent(q.uuid) + '/visibility',
+                    'PATCH',
+                    { is_public: nextVal }
+                );
+                q.is_public = res?.data?.is_public ?? nextVal;
+                $('status').textContent = `已將「${q.title}」設為：${q.is_public ? '公開（一般題庫可見）' : '僅限考試（一般題庫隱藏）'}`;
+                render();
+            } catch (err) {
+                visBtn.disabled = false;
+                $('status').textContent = `切換可見度失敗：${err.message}`;
+            }
+        };
+        visTd.append(visBtn);
+
+        // 7. Actions cell: unified button styling for 檢視、編輯 & 下載 JSON
         const actions = document.createElement('div');
         actions.className = 'q-action-group';
 
@@ -245,6 +296,11 @@ function render() {
         a.className = 'btn q-action-btn';
         a.href = '/questions?uuid=' + encodeURIComponent(q.uuid);
         a.textContent = '檢視';
+
+        const editA = document.createElement('a');
+        editA.className = 'btn q-action-btn';
+        editA.href = '/teacher/questions/edit?uuid=' + encodeURIComponent(q.uuid);
+        editA.textContent = '編輯';
 
         const dlBtn = document.createElement('button');
         dlBtn.type = 'button';
@@ -259,12 +315,12 @@ function render() {
             }
         };
 
-        actions.append(a, dlBtn);
+        actions.append(a, editA, dlBtn);
         tr.insertCell().append(actions);
     }
 }
 
-for (const k of ['chapter', 'difficulty', 'keyword', 'sortOrder']) {
+for (const k of ['chapter', 'difficulty', 'keyword', 'visibilityFilter', 'sortOrder']) {
     const el = $(k);
     if (!el) continue;
     el.oninput = render;

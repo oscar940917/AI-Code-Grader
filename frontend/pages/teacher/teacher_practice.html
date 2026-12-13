@@ -40,6 +40,14 @@
             <input id="keyword" placeholder="題目名稱、關鍵字"/>
           </div>
           <div>
+            <label for="visibilityFilter">可見度</label>
+            <select id="visibilityFilter">
+              <option value="">全部狀態</option>
+              <option value="public">公開題庫</option>
+              <option value="exam_only">僅限考試</option>
+            </select>
+          </div>
+          <div>
             <label for="sortOrder">排序方式</label>
             <select id="sortOrder">
               <option value="newest" selected>最新建立優先（預設）</option>
@@ -62,6 +70,7 @@
                 <th>章節</th>
                 <th>難度</th>
                 <th>關鍵字</th>
+                <th>公開狀態</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -72,6 +81,7 @@
       <p id="status" role="status"></p>
     </main>
   </div>
+  <script src="/assets/js/common/question_renderer.js"></script>
   <script src="/assets/js/common/question_json.js"></script>
   <script src="/assets/js/teacher/teacher_practice_1.js"></script>
 </body>

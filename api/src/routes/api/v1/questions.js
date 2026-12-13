@@ -9,16 +9,34 @@ import { z } from 'zod';
 
 import CONFIG from '../../../../config.js';
 import Users from '../../../users.js';
-import { auth } from '../../../auth.js';
+import { auth, checkRole } from '../../../auth.js';
 import DB from '../../../db.js';
 import { isValidUUID } from '../../../utils.js';
 import { exeSB_cpp, normalizeOutput } from '../../../exeSB.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 // const QUESTIONS_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/questions');
 
+const QUESTION_ASSETS_DIR = CONFIG.PATH_QUESTION_ASSETS;
+export const MAX_ASSET_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_IMAGE_MIME_SET = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/gif',
+  'image/webp',
+]);
+const ASSET_EXT_TO_MIME = Object.freeze({
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+});
+const ASSET_FILENAME_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/i;
+
 const question_schema = z.object({
   title: z.string().min(1, { message: "title is required" }),
   description: z.string(),
+  is_public: z.boolean().optional(),
   grades: z.object({
     total: z.number().int().nonnegative(),
     rules: z.array(z.string()).default([]),
@@ -37,11 +55,11 @@ const question_schema = z.object({
     difficulty: z.string().max(30).optional(),
     keywords: z.string().max(500).optional(),
   })
-  // grades: z.object({
-    // score: z.number().min(0, {message: "score must be positive"}),
-    // conditions: z.any()
-  // })
 }); //.strict()
+
+const visibility_schema = z.object({
+  is_public: z.boolean({ message: 'is_public 必須為布林值' }),
+});
 
 export const MAX_CUSTOM_TEST_CASES = 5;
 export const MAX_CUSTOM_TEST_TEXT_LENGTH = 2000;
@@ -82,8 +100,74 @@ export function toPublicQuestion(row, { includeHiddenTests = true } = {}) {
     title: row.title,
     description: row.description,
     grades: safeGrades,
+    is_public: row.is_public === undefined ? true : Boolean(row.is_public),
     created_at: row.created_at,
   };
+}
+
+// detect true raster image format by magic bytes (strictly rejects SVG / HTML / disguised binaries)
+export function detectImageMimeFromMagicBytes(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+    && buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) {
+    return { mime: 'image/png', ext: '.png' };
+  }
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: '.jpg' };
+  }
+  // GIF87a / GIF89a
+  const gifSig = buf.subarray(0, 6).toString('ascii');
+  if (gifSig === 'GIF87a' || gifSig === 'GIF89a') {
+    return { mime: 'image/gif', ext: '.gif' };
+  }
+  // WebP: RIFF....WEBP
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return { mime: 'image/webp', ext: '.webp' };
+  }
+  return null;
+}
+
+// zero-dependency multipart/form-data extractor for single image upload (supports FormData field "file" or "image")
+export function extractMultipartFileBuffer(rawBuffer, contentType) {
+  const boundaryMatch = String(contentType || '').match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+  if (!boundaryMatch) return null;
+  const boundary = boundaryMatch[1] || boundaryMatch[2];
+  const delimBuf = Buffer.from(`--${boundary}`, 'latin1');
+  const headerSep = Buffer.from('\r\n\r\n', 'latin1');
+
+  let offset = rawBuffer.indexOf(delimBuf);
+  while (offset !== -1) {
+    let partStart = offset + delimBuf.length;
+    // end boundary "--"
+    if (rawBuffer[partStart] === 0x2d && rawBuffer[partStart + 1] === 0x2d) break;
+    if (rawBuffer[partStart] === 0x0d && rawBuffer[partStart + 1] === 0x0a) partStart += 2;
+
+    const nextDelim = rawBuffer.indexOf(delimBuf, partStart);
+    if (nextDelim === -1) break;
+
+    const sepIdx = rawBuffer.indexOf(headerSep, partStart);
+    if (sepIdx !== -1 && sepIdx < nextDelim) {
+      const headerStr = rawBuffer.subarray(partStart, sepIdx).toString('utf-8');
+      const hasFile = /content-disposition:[^\r\n]*(?:filename=|name="(?:file|image)")/i.test(headerStr);
+      if (hasFile) {
+        let bodyEnd = nextDelim;
+        if (bodyEnd >= 2 && rawBuffer[bodyEnd - 2] === 0x0d && rawBuffer[bodyEnd - 1] === 0x0a) {
+          bodyEnd -= 2;
+        }
+        const mimeMatch = headerStr.match(/content-type:\s*([^;\r\n]+)/i);
+        return {
+          buffer: rawBuffer.subarray(sepIdx + 4, bodyEnd),
+          declaredMime: mimeMatch ? mimeMatch[1].trim().toLowerCase() : '',
+        };
+      }
+    }
+    offset = nextDelim;
+  }
+  return null;
 }
 
 // normalize grades payload consistently across create & edit (strip blank tests/rubrics and sync rules/total)
@@ -131,41 +215,20 @@ async function questions_create(req, res) {
     }
     const cleanedGrades = normalizeQuestionGrades(data.grades);
     const questionUuid = randomUUID();
+    const isPublicFlag = data.is_public === false ? 0 : 1;
 
     await DB.query(DB.STMT.questions.create, [
       questionUuid,
       cleanedTitle,
       data.description,
-      JSON.stringify(cleanedGrades)
+      JSON.stringify(cleanedGrades),
+      isPublicFlag,
     ]);
-
-    /*
-    // save into db, and get id
-    await fs.mkdir(QUESTIONS_PATH, { recursive: true });
-    let id = 0;
-    let file_path = '';
-    while (true) {  // w
-      file_path = path.join(QUESTIONS_PATH, `${id}.json`);
-      try {
-        await fs.writeFile(
-          file_path,
-          JSON.stringify(data, null, 2),
-          { flag: 'wx', encoding: 'utf-8' }
-        );
-        break;
-      } catch (e) {
-        if (e.code === 'EEXIST') {
-          ++id;
-          continue;
-        }
-        throw e;
-      }
-    }
-    */
 
     res.setHeader('Location', `/api/v1/questions/${questionUuid}`);
     return res.status(201).json({
       uuid: questionUuid,
+      is_public: Boolean(isPublicFlag),
       success: true
     });
   } catch (e) {
@@ -200,10 +263,17 @@ async function questions_get(req, res) {
       });
     }
 
-    const includeHiddenTests = req.user?.role === Users.Roles.Admin;
+    const isAdmin = req.user?.role === Users.Roles.Admin;
+    if (!rows[0].is_public && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: '此題目目前僅限考試作答，未開放一般題庫練習',
+      });
+    }
+
     return res.status(200).json({
       success: true,
-      data: toPublicQuestion(rows[0], { includeHiddenTests })
+      data: toPublicQuestion(rows[0], { includeHiddenTests: isAdmin })
     });
   } catch (e) {
     if (e.code === 'ENOENT') {
@@ -214,14 +284,15 @@ async function questions_get(req, res) {
   }
 };
 
-// list all questions from DB (newest first, external uuid only)
+// list questions from DB (newest first, external uuid only; students only see is_public = 1)
 async function questions_list(req, res) {
   try {
-    const [rows] = await DB.query(DB.STMT.questions.get_all);
-    const includeHiddenTests = req.user?.role === Users.Roles.Admin;
+    const isAdmin = req.user?.role === Users.Roles.Admin;
+    const stmt = isAdmin ? DB.STMT.questions.get_all : DB.STMT.questions.get_all_public;
+    const [rows] = await DB.query(stmt);
     return res.status(200).json({
       success: true,
-      data: rows.map((row) => toPublicQuestion(row, { includeHiddenTests })),
+      data: rows.map((row) => toPublicQuestion(row, { includeHiddenTests: isAdmin })),
     });
   } catch (e) {
     console.error(`[APP]❌/api/v1/questions:>`, e);
@@ -260,12 +331,16 @@ async function questions_edit(req, res) {
 
     // clean up empty test rows and keep rubrics/rules in sync
     const cleanedGrades = normalizeQuestionGrades(data.grades);
+    const nextIsPublic = data.is_public === undefined
+      ? (existingRows[0].is_public ? 1 : 0)
+      : (data.is_public ? 1 : 0);
 
     const internalId = existingRows[0].id;
     await DB.query(DB.STMT.questions.update, [
       data.title.trim(),
       data.description,
       JSON.stringify(cleanedGrades),
+      nextIsPublic,
       internalId,
     ]);
 
@@ -290,6 +365,175 @@ async function questions_edit(req, res) {
     });
   }
 };
+
+// toggle question visibility between public bank and exam-only (admin only)
+export async function questions_updateVisibility(req, res) {
+  if (req.user?.role !== Users.Roles.Admin) {
+    return res.status(403).json({
+      success: false,
+      message: '僅教師可切換題目公開狀態',
+    });
+  }
+
+  const uuid = req.params?.uuid;
+  if (!isValidUUID(uuid)) {
+    return res.status(400).json({
+      success: false,
+      message: '無效的題目 UUID',
+    });
+  }
+
+  try {
+    const data = visibility_schema.parse(req.body);
+    const [existingRows] = await DB.query(DB.STMT.questions.resolve_id_and_visibility_by_uuid, [uuid]);
+    if (!existingRows.length) {
+      return res.status(404).json({
+        success: false,
+        message: '找不到指定題目',
+      });
+    }
+
+    const nextFlag = data.is_public ? 1 : 0;
+    await DB.query(DB.STMT.questions.update_visibility, [nextFlag, existingRows[0].id]);
+
+    return res.status(200).json({
+      success: true,
+      uuid,
+      data: {
+        uuid,
+        is_public: Boolean(nextFlag),
+      },
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid request payload',
+        message: 'is_public 必須為布林值',
+        details: e.issues ?? e.errors,
+      });
+    }
+    console.error(`[APP]❌/api/v1/questions/${uuid}/visibility:>`, e);
+    return res.status(500).json({
+      success: false,
+      message: '切換題目公開狀態失敗',
+    });
+  }
+}
+
+// upload a raster image asset for rich-text questions (admin only; stores in data/questions/assets/)
+export async function questions_uploadAsset(req, res) {
+  if (req.user?.role !== Users.Roles.Admin) {
+    return res.status(403).json({
+      success: false,
+      message: '僅教師可上傳題目圖片',
+    });
+  }
+
+  try {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) {
+      return res.status(400).json({
+        success: false,
+        message: '請選擇要上傳的圖片檔案',
+      });
+    }
+
+    const rawContentTypeHeader = String(req.headers['content-type'] || '');
+    const rawContentTypeLower = rawContentTypeHeader.toLowerCase();
+    let fileBuffer = req.body;
+    let declaredMime = rawContentTypeLower.split(';')[0].trim();
+
+    if (rawContentTypeLower.startsWith('multipart/form-data')) {
+      const extracted = extractMultipartFileBuffer(req.body, rawContentTypeHeader);
+      if (!extracted || !extracted.buffer.length) {
+        return res.status(400).json({
+          success: false,
+          message: '無法解析 multipart 圖片內容，請確認欄位名稱為 file 或 image',
+        });
+      }
+      fileBuffer = extracted.buffer;
+      declaredMime = extracted.declaredMime;
+    }
+
+    if (fileBuffer.length > MAX_ASSET_SIZE_BYTES) {
+      return res.status(413).json({
+        success: false,
+        message: '圖片檔案大小不可超過 5 MB',
+      });
+    }
+
+    if (declaredMime && declaredMime !== 'application/octet-stream' && !ALLOWED_IMAGE_MIME_SET.has(declaredMime)) {
+      return res.status(400).json({
+        success: false,
+        message: '僅支援 PNG、JPEG、GIF 或 WebP 格式的圖片檔案',
+      });
+    }
+
+    const detected = detectImageMimeFromMagicBytes(fileBuffer);
+    if (!detected) {
+      return res.status(400).json({
+        success: false,
+        message: '圖片檔案格式驗證失敗（僅接受合法的 PNG、JPEG、GIF 或 WebP 圖片）',
+      });
+    }
+
+    await fs.mkdir(QUESTION_ASSETS_DIR, { recursive: true });
+    const filename = `${randomUUID()}${detected.ext}`;
+    const targetPath = path.join(QUESTION_ASSETS_DIR, filename);
+    await fs.writeFile(targetPath, fileBuffer, { flag: 'wx' });
+
+    const publicUrl = `/api/v1/questions/assets/${filename}`;
+    res.setHeader('Location', publicUrl);
+    return res.status(201).json({
+      success: true,
+      data: {
+        filename,
+        url: publicUrl,
+        mime_type: detected.mime,
+        size_bytes: fileBuffer.length,
+      },
+    });
+  } catch (e) {
+    console.error('[APP]❌/api/v1/questions/assets:>', e);
+    return res.status(500).json({
+      success: false,
+      message: '圖片上傳失敗',
+    });
+  }
+}
+
+// serve stored question image asset safely by validated UUID filename (authenticated users)
+export async function questions_getAsset(req, res) {
+  const filename = String(req.params?.filename || '');
+  if (!ASSET_FILENAME_REGEX.test(filename)) {
+    return res.status(400).json({
+      success: false,
+      message: '無效的圖片檔名格式',
+    });
+  }
+
+  const ext = path.extname(filename).toLowerCase();
+  const fullPath = path.join(QUESTION_ASSETS_DIR, filename);
+  try {
+    await fs.access(fullPath);
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=86400',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    });
+    res.type(ASSET_EXT_TO_MIME[ext] || 'application/octet-stream');
+    return res.sendFile(fullPath);
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      return res.status(404).json({
+        success: false,
+        message: '找不到指定圖片',
+      });
+    }
+    console.error(`[APP]❌/api/v1/questions/assets/${filename}:>`, e);
+    return res.status(500).end();
+  }
+}
 async function questions_delete(req, res) { };
 
 // sandbox dry-run endpoint for practice & teacher preview (Compile Once, Run Many; never writes grades/submissions)
@@ -324,6 +568,12 @@ export async function questions_run(req, res) {
       return res.status(404).json({
         success: false,
         message: '找不到指定題目',
+      });
+    }
+    if (!rows[0].is_public && req.user?.role !== Users.Roles.Admin) {
+      return res.status(403).json({
+        success: false,
+        message: '此題目目前僅限考試作答，未開放一般題庫練習',
       });
     }
 
@@ -440,12 +690,39 @@ export async function questions_run(req, res) {
   }
 }
 
+// raw body middleware for image asset upload (6mb envelope; strict 5mb file check inside handler)
+const rawAssetUploadMiddleware = express.raw({
+  type: () => true,
+  limit: '6mb',
+});
+
+function handleAssetUploadBodyError(err, req, res, next) {
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({
+      success: false,
+      message: '圖片檔案大小不可超過 5 MB',
+    });
+  }
+  return next(err);
+}
+
 // auth
 router.use(auth);
 // create & list
 router.route('/')
   .get(questions_list)
   .post(questions_create);
+// question rich-text image assets (MUST be registered before /:uuid)
+router.post(
+  '/assets',
+  checkRole(Users.Roles.Admin),
+  rawAssetUploadMiddleware,
+  handleAssetUploadBodyError,
+  questions_uploadAsset
+);
+router.get('/assets/:filename', questions_getAsset);
+// /:uuid/visibility (admin toggle between public bank & exam-only)
+router.patch('/:uuid/visibility', questions_updateVisibility);
 // /:uuid/run (sandbox dry-run preview; student & teacher)
 router.post('/:uuid/run', questions_run);
 // /:uuid

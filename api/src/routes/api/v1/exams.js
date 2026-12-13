@@ -5,15 +5,17 @@ import express from 'express';
 import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 
 import CONFIG from '../../../../config.js';
 import DB from '../../../db.js';
 import Users from '../../../users.js';
 import { auth, checkRole } from '../../../auth.js';
 import { callAI_grade } from '../../../callAI.js';
-import { exeSB_cpp } from '../../../exeSB.js';
+import { exeSB_cpp, normalizeOutput } from '../../../exeSB.js';
 import { isValidUUID } from '../../../utils.js';
 import { writeAICallLog, writeGradingErrorLog } from '../../../errorLog.js';
+import { filterPublicQuestionTests, question_run_schema } from './questions.js';
 
 const SBM_PATH = CONFIG.PATH_SBM;
 const MAX_QUESTIONS = 50;
@@ -311,7 +313,7 @@ async function loadExamById(examId, executor = DB) {
   return buildExamModel(examRows[0], questionRows);
 }
 
-// hide rubrics/tests/ai_grading_config from students, and hide question details before exam starts
+// hide rubrics/hidden tests/ai_grading_config from students, and hide question details before exam starts
 function maskExamForStudent(examData) {
   const now = Date.now();
   const startMs = parseUtcMs(examData.start);
@@ -328,7 +330,11 @@ function maskExamForStudent(examData) {
           points: publicQuestion.points,
         };
       }
-      return publicQuestion;
+      return {
+        ...publicQuestion,
+        // Strictly expose only non-hidden example test cases for live exam dry-run preview
+        public_tests: filterPublicQuestionTests(tests),
+      };
     }),
   };
 }
@@ -360,9 +366,10 @@ async function readSubmissionCode(fileUuid) {
   }
 }
 
-// load a single student's answers for an exam from the unified submissions table (by internal IDs)
-async function loadUserExamAnswers(examId, userId) {
-  const [rows] = await DB.query(DB.STMT.submissions.get_by_exam_user, [userId, examId]);
+// load a single student's answers strictly for a specific exam_attempt_id (never loads practice submissions!)
+async function loadUserExamAnswers(examId, examAttemptId) {
+  if (!examAttemptId) return {};
+  const [rows] = await DB.query(DB.STMT.submissions.get_by_exam_attempt, [examAttemptId, examId]);
   const answers = {};
   for (const row of rows) {
     answers[row.order_index] = await readSubmissionCode(row.file_path);
@@ -723,7 +730,8 @@ async function exams_get(req, res) {
       examData._id,
       req.user._id,
     ]);
-    const answers = await loadUserExamAnswers(examData._id, req.user._id);
+    const attemptId = attemptRows[0]?.id ?? null;
+    const answers = await loadUserExamAnswers(examData._id, attemptId);
 
     return res.status(200).json({
       success: true,
@@ -777,14 +785,16 @@ async function exams_saveAnswer(req, res) {
         throw createHttpError('已繳卷或逾時', 400);
       }
 
-      // check if this student already has a submission row for this question (using internal IDs)
-      const [existingSubs] = await tx.query(DB.STMT.submissions.get_by_sub, [
+      const attemptId = attemptRows[0].id;
+      // check if this student already has a submission row strictly bound to THIS exam_attempt_id
+      const [existingSubs] = await tx.query(DB.STMT.submissions.get_by_attempt_question, [
         req.user._id,
         targetQuestion._id,
+        attemptId,
       ]);
 
       if (existingSubs.length) {
-        // overwrite existing submission file so we dont leak orphan files on disk
+        // overwrite existing exam submission file so we dont leak orphan files on disk
         const existingPath = path.join(SBM_PATH, `${existingSubs[0].file_path}.cpp`);
         await fs.writeFile(existingPath, code, { encoding: 'utf-8' });
       } else {
@@ -797,6 +807,7 @@ async function exams_saveAnswer(req, res) {
             submissionUuid,
             req.user._id,
             targetQuestion._id,
+            attemptId,
             'C/C++',
             fileUuid,
           ]);
@@ -1102,7 +1113,7 @@ async function exams_results(req, res) {
         examData._id,
         req.user._id,
       ]);
-      const studentAnswers = await loadUserExamAnswers(examData._id, req.user._id);
+      const studentAnswers = await loadUserExamAnswers(examData._id, attemptRows[0]?.id ?? null);
       answersByUser = new Map([[req.user._id, studentAnswers]]);
     }
 
@@ -1242,7 +1253,7 @@ async function exams_review(req, res) {
       examData._id,
       targetUserId,
     ]);
-    const studentAnswers = await loadUserExamAnswers(examData._id, targetUserId);
+    const studentAnswers = await loadUserExamAnswers(examData._id, updatedRows[0]?.id ?? currentAttempt.id);
     const updatedRow = updatedRows[0];
     const responseData = updatedRow
       ? {
@@ -2112,7 +2123,12 @@ function formatRerunSummaryMessage(rerunSummary) {
 async function evaluateExamAttempt(examData, userId, userUuid = null, options = {}) {
   const existingResult = options.existingResult || null;
   const forceAll = Boolean(options.forceAll);
-  const answers = await loadUserExamAnswers(examData._id, userId);
+  let attemptId = options.attemptId ?? null;
+  if (!attemptId) {
+    const [attRows] = await DB.query(DB.STMT.exam_attempts.get_by_exam_user, [examData._id, userId]);
+    attemptId = attRows[0]?.id ?? null;
+  }
+  const answers = await loadUserExamAnswers(examData._id, attemptId);
   const items = [];
   const rerunSummary = [];
   const failedModelsSet = new Set();
@@ -2289,6 +2305,7 @@ async function exams_regrade(req, res) {
       targetUserId,
     ]);
     const existingResult = preRows.length ? parseJsonField(preRows[0].result) : null;
+    const targetAttemptId = preRows[0]?.id ?? null;
 
     // claim attempt for regrading so worker wont collide with this request
     const [claim] = await DB.query(DB.STMT.exam_attempts.claim_for_regrade, [
@@ -2304,6 +2321,7 @@ async function exams_regrade(req, res) {
       evalOutcome = await evaluateExamAttempt(examData, targetUserId, targetUserUuid, {
         existingResult,
         forceAll,
+        attemptId: targetAttemptId,
       });
     } catch (err) {
       console.error('[EXAM] Single regrade error:', err.message);
@@ -2324,7 +2342,7 @@ async function exams_regrade(req, res) {
       examData._id,
       targetUserId,
     ]);
-    const answers = await loadUserExamAnswers(examData._id, targetUserId);
+    const answers = await loadUserExamAnswers(examData._id, attemptRows[0]?.id ?? targetAttemptId);
     const attempt = attemptRows[0];
     const dto = attempt
       ? {
@@ -2394,7 +2412,9 @@ async function runGradingWorker() {
 
       try {
         const examData = await loadExamById(attempt.exam_id);
-        await evaluateExamAttempt(examData, attempt.user_id, attempt.user_uuid);
+        await evaluateExamAttempt(examData, attempt.user_id, attempt.user_uuid, {
+          attemptId: attempt.id,
+        });
       } catch (gradeErr) {
         console.error('[EXAM] Automatic grading failed:', gradeErr.message);
         await writeGradingErrorLog({
@@ -2416,6 +2436,159 @@ async function runGradingWorker() {
 
 setInterval(runGradingWorker, 5000).unref();
 
+/**
+ * Exam-scoped sandbox dry-run endpoint (POST /api/v1/exams/:uuid/questions/:questionUuid/run)
+ * Allows students actively taking a published exam to test code on exam questions (even if is_public = 0).
+ * Strictly runs ONLY non-hidden public tests or student-provided custom tests (never hidden tests, never writes DB/grades).
+ */
+export async function exams_runQuestion(req, res) {
+  try {
+    const isAdmin = req.user?.role === Users.Roles.Admin;
+    const isMember = req.user?.role === Users.Roles.Member;
+    if (!isAdmin && !isMember) {
+      throw createHttpError('僅學生或測驗教師可使用考試試跑功能', 403);
+    }
+
+    const examUuid = req.params?.uuid;
+    const questionUuid = req.params?.questionUuid;
+    if (!isValidUUID(examUuid) || !isValidUUID(questionUuid)) {
+      throw createHttpError('考試或題目 UUID 格式錯誤', 400);
+    }
+
+    const examData = await loadExamByUuid(examUuid);
+
+    if (isAdmin) {
+      if (examData._ownerId !== req.user._id) {
+        throw createHttpError('無權限', 403);
+      }
+    } else {
+      if (!isExamActive(examData)) {
+        throw createHttpError('考試目前未開放或已結束，無法執行測試', 403);
+      }
+      const [attemptRows] = await DB.query(DB.STMT.exam_attempts.get_by_exam_user, [
+        examData._id,
+        req.user._id,
+      ]);
+      if (attemptRows.length && attemptRows[0].status !== 'draft') {
+        throw createHttpError('您已完成繳卷，無法再執行測試', 403);
+      }
+    }
+
+    const targetQuestion = examData.questions.find((q) => q.uuid === questionUuid);
+    if (!targetQuestion) {
+      throw createHttpError('此題目不屬於本場考試', 404);
+    }
+
+    let data;
+    try {
+      data = question_run_schema.parse(req.body);
+    } catch (zodErr) {
+      if (zodErr instanceof z.ZodError) {
+        const firstIssue = (zodErr.issues ?? zodErr.errors ?? [])[0];
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid request payload',
+          message: firstIssue?.message || '測資請求格式不正確',
+          details: zodErr.issues ?? zodErr.errors,
+        });
+      }
+      throw zodErr;
+    }
+
+    if (!data.code.trim()) {
+      throw createHttpError('程式碼不可為空白', 400);
+    }
+
+    let casesToRun = [];
+    if (data.mode === 'default') {
+      // Strictly filter out hidden === true test cases
+      const publicTests = filterPublicQuestionTests(targetQuestion.tests);
+      if (!publicTests.length) {
+        throw createHttpError('此題目尚未設定公開範例測資，請切換至「自訂測資」進行測試', 400);
+      }
+      casesToRun = publicTests.map((t) => ({
+        input: t.input,
+        output: t.output,
+        checkExpected: true,
+      }));
+    } else {
+      if (!data.custom_tests.length) {
+        throw createHttpError('請至少填寫 1 組自訂測資', 400);
+      }
+      casesToRun = data.custom_tests.map((tc) => ({
+        input: String(tc.stdin ?? ''),
+        output: String(tc.expected_output ?? ''),
+        checkExpected: String(tc.expected_output ?? '').trim().length > 0,
+      }));
+    }
+
+    const startedAt = Date.now();
+    const sb = await exeSB_cpp(casesToRun, data.code);
+    const durationMs = Date.now() - startedAt;
+
+    if (sb.status === 'UNAVAILABLE') {
+      return res.status(200).json({
+        success: true,
+        status: 'UNAVAILABLE',
+        mode: data.mode,
+        duration_ms: durationMs,
+        message: sb.message || 'Docker 沙盒環境目前無法連線，請確認 Docker 服務狀態。',
+        results: [],
+      });
+    }
+
+    if (sb.status === 'COMPILATION_ERROR') {
+      return res.status(200).json({
+        success: true,
+        status: 'COMPILATION_ERROR',
+        mode: data.mode,
+        duration_ms: durationMs,
+        message: sb.message || '程式編譯失敗',
+        results: [],
+      });
+    }
+
+    const results = (sb.results || []).map((r, idx) => {
+      const meta = casesToRun[idx] || {};
+      const hasExpected = Boolean(meta.checkExpected);
+      const actual = String(r.userOutput ?? '');
+      const expected = String(meta.output ?? '');
+      const passed = hasExpected
+        ? (!r.error && normalizeOutput(actual) === normalizeOutput(expected))
+        : null;
+      return {
+        index: idx + 1,
+        input: String(r.input ?? meta.input ?? ''),
+        expected: hasExpected ? expected : '',
+        has_expected: hasExpected,
+        actual,
+        passed,
+        error: r.error || null,
+      };
+    });
+
+    const checkedResults = results.filter((r) => r.has_expected);
+    const passedCount = checkedResults.filter((r) => r.passed === true).length;
+    const hasRuntimeError = results.some((r) => Boolean(r.error));
+    const summaryStatus = hasRuntimeError
+      ? 'RUNTIME_ERROR'
+      : (checkedResults.length > 0 && passedCount < checkedResults.length ? 'FAILED' : 'PASSED');
+
+    return res.status(200).json({
+      success: true,
+      status: summaryStatus,
+      mode: data.mode,
+      duration_ms: durationMs,
+      total: results.length,
+      checked_total: checkedResults.length,
+      passed_count: passedCount,
+      results,
+    });
+  } catch (err) {
+    return handleExamError(err, res, `/api/v1/exams/${req.params?.uuid}/questions/${req.params?.questionUuid}/run`);
+  }
+}
+
 // require auth on all exam endpoints
 router.use(auth);
 
@@ -2426,6 +2599,7 @@ router.route('/')
 
 // resource endpoints: /api/v1/exams/:uuid
 router.get('/:uuid', exams_get);
+router.post('/:uuid/questions/:questionUuid/run', exams_runQuestion);
 router.post('/:uuid/answer', checkRole(Users.Roles.Member), exams_saveAnswer);
 router.post('/:uuid/finish', checkRole(Users.Roles.Member), exams_finish);
 router.get('/:uuid/results', exams_results);

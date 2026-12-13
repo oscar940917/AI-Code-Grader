@@ -9,9 +9,9 @@ import { softAuth } from './auth.js';
 import { Roles } from './users.js';
 
 
-// app new, JSON
+// app new, JSON (2mb limit to comfortably support rich HTML question descriptions)
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
 // 原本組員的 public 網頁 (moved to /public so it wont hijack root /)

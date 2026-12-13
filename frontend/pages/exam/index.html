@@ -6,6 +6,10 @@
         <meta content="width=device-width, initial-scale=1.0" name="viewport" />
         <title>C++ 線上編譯器 (純 HTML 版)</title>
         <link rel="stylesheet" href="/assets/css/exam/index_1.css" />
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+        <link rel="stylesheet" href="/assets/css/common/question_renderer.css" />
+        <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
         <script src="/assets/js/common/shared.js"></script>
         <link href="/assets/css/common/navigation.css" rel="stylesheet" /><script
             defer=""
@@ -40,7 +44,7 @@
                     </span>
                     <select id="questionSelect" style="margin-right: 12px"></select>
                     <button class="run-btn" onclick="submitAnswer()">儲存本題作答</button>
-                    <button class="run-btn" id="run-btn" onclick="runCode()"> ▶ 執行程式碼</button>
+                    <button class="run-btn" id="run-btn" onclick="runCode()">▶ 執行測試</button>
                 </div>
                 <div class="main-container">
                     <!-- 左側題目窗口 -->
@@ -78,10 +82,33 @@
                             aria-orientation="horizontal"
                         >
                         </div>
-                        <!-- 終端機輸出區 -->
+                        <!-- 考試測試與終端機輸出區 -->
                         <div class="output-container">
-                            <h3>Terminal Output</h3>
-                            <pre id="output">準備就緒...</pre>
+                            <div class="exam-test-bar">
+                                <div class="exam-test-tabs" role="tablist" aria-label="測試面板分頁">
+                                    <button type="button" class="exam-test-tab is-active" data-exam-tab="result" role="tab" aria-selected="true">測試結果</button>
+                                    <button type="button" class="exam-test-tab" data-exam-tab="default" role="tab" aria-selected="false">預設範例測資 <span id="examDefaultCount" class="exam-tab-count">0</span></button>
+                                    <button type="button" class="exam-test-tab" data-exam-tab="custom" role="tab" aria-selected="false">自訂測資 <span id="examCustomCount" class="exam-tab-count">1/5</span></button>
+                                </div>
+                                <div class="exam-test-actions">
+                                    <button type="button" id="examRunDefaultBtn" class="exam-mini-run-btn">▶ 跑預設測資</button>
+                                    <button type="button" id="examRunCustomBtn" class="exam-mini-run-btn is-alt">▶ 跑自訂測資</button>
+                                </div>
+                            </div>
+                            <div id="examPaneResult" class="exam-test-pane">
+                                <pre id="output">準備就緒...</pre>
+                                <div id="examRunResultArea" class="exam-run-result-area" hidden></div>
+                            </div>
+                            <div id="examPaneDefault" class="exam-test-pane" hidden>
+                                <div id="examDefaultTestsPreview" class="exam-tests-list"></div>
+                            </div>
+                            <div id="examPaneCustom" class="exam-test-pane" hidden>
+                                <div class="exam-custom-toolbar">
+                                    <span class="exam-pane-hint">可填寫測試輸入（stdin）與選填預期輸出（留空則僅顯示實際 stdout 輸出），單次最多 5 組。</span>
+                                    <button type="button" id="examAddCustomBtn" class="exam-mini-tool-btn">＋ 新增自訂測資</button>
+                                </div>
+                                <div id="examCustomTestsList" class="exam-tests-list"></div>
+                            </div>
                         </div></div
                     >
                 </div></div
@@ -94,6 +121,7 @@
 
         <!-- 引入 RequireJS 來載入 Monaco Editor -->
         <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+        <script src="/assets/js/common/question_renderer.js"></script>
         <script src="/assets/js/exam/index_1.js"></script>
         <script src="/assets/js/exam/index_2.js"></script>
         <script src="/assets/js/exam/index_3.js"></script>

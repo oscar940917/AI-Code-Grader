@@ -148,6 +148,7 @@ function tickExam() {
     editor.updateOptions({ readOnly: !!closed });
     document.querySelector('[onclick="submitAnswer()"]').disabled = !!closed;
     document.getElementById('finishLocal').disabled = !!closed;
+    window.syncExamRunButtons?.(!!closed);
     if (closed) finishSiren.stop();
 }
 
