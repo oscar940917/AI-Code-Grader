@@ -44,19 +44,25 @@ function render() {
     const filterVal = $('filter').value;
 
     $('list').innerHTML = exams()
-        .filter(e =>
-            String(e.title || '').toLowerCase().includes(kw)
-            && (!filterVal || e.status === filterVal)
-        )
+        .filter(e => {
+            const titleText = String(e.title || '').toLowerCase();
+            const descText = String(e.description ?? e.desc ?? '').toLowerCase();
+            return (titleText.includes(kw) || descText.includes(kw))
+                && (!filterVal || e.status === filterVal);
+        })
         .map(e => {
             const st = getExamStatusBadge(e);
+            const descText = String(e.description ?? e.desc ?? '').trim();
+            const descHtml = descText
+                ? `<div class="exam-title-desc">${esc(descText)}</div>`
+                : '';
             const actionsHtml = e.status === 'draft'
                 ? `<a class="btn exam-action-btn" href="/teacher/exam/create?uuid=${encodeURIComponent(e.uuid)}">編輯 / 發布</a>`
                 : `<a class="btn exam-action-btn" href="/exam/statistics?exam=${encodeURIComponent(e.uuid)}">成績統計與複核</a>`
                     + `<a class="btn secondary exam-action-btn" href="/teacher/ai/review?exam=${encodeURIComponent(e.uuid)}">AI 評斷</a>`;
             return (
                 `<tr>`
-                + `<td class="exam-title-cell">${esc(e.title)}</td>`
+                + `<td class="exam-title-cell"><div class="exam-title-main">${esc(e.title)}</div>${descHtml}</td>`
                 + `<td class="exam-count-cell">${e.questions.length}</td>`
                 + `<td><span class="exam-status-badge ${st.cls}">${st.label}</span></td>`
                 + `<td><div class="exam-time-stack">`

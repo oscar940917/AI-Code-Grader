@@ -478,6 +478,31 @@ FROM grades g
 LEFT JOIN users u ON g.user_id = u.id
 LEFT JOIN questions q ON g.question_id = q.id
 `,
+    get_exam_attempts_base: `
+SELECT
+  a.uuid,
+  e.uuid AS exam_uuid,
+  e.title AS exam_title,
+  u.uuid AS user_uuid,
+  u.username,
+  a.status,
+  a.score,
+  a.result,
+  a.created_at,
+  a.updated_at,
+  COALESCE(
+    (SELECT SUM(eq.points) FROM exam_questions eq WHERE eq.exam_id = a.exam_id),
+    0
+  ) AS exam_max_score,
+  (
+    SELECT COUNT(*)
+    FROM exam_questions eq
+    WHERE eq.exam_id = a.exam_id
+  ) AS question_count
+FROM exam_attempts a
+LEFT JOIN exams e ON e.id = a.exam_id
+LEFT JOIN users u ON u.id = a.user_id
+`,
     update: `
 UPDATE grades
 SET user_id = ?, question_id = ?, score = ?, comment = ?
@@ -583,6 +608,9 @@ SELECT
 FROM exams e
 JOIN users u ON u.id = e.owner_id
 WHERE e.uuid = ?;
+`,
+    resolve_id_by_uuid: `
+SELECT id FROM exams WHERE uuid = ?;
 `,
     get_by_uuid_for_update: `
 SELECT

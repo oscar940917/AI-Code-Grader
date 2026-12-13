@@ -99,7 +99,146 @@ input.comment-input {
 }
 .action-group {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
+}
+.filter-controls select,
+.filter-controls input {
+    min-width: 130px;
+}
+.analysis-note {
+    font-size: 12.5px;
+    color: #94a3b8;
+}
+.grade-badges-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+.grade-source-pill,
+.grade-status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid transparent;
+}
+.grade-source-pill.is-exam {
+    background: rgba(99, 102, 241, 0.2);
+    border-color: rgba(129, 140, 248, 0.45);
+    color: #c7d2fe;
+}
+.grade-source-pill.is-bank {
+    background: rgba(14, 165, 233, 0.18);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: #7dd3fc;
+}
+.grade-status-pill.is-confirmed {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+}
+.grade-status-pill.is-draft {
+    background: rgba(148, 163, 184, 0.16);
+    border-color: rgba(148, 163, 184, 0.4);
+    color: #cbd5e1;
+}
+.grade-status-pill.is-review {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+}
+.grade-status-pill.is-grading {
+    background: rgba(168, 85, 247, 0.18);
+    border-color: rgba(192, 132, 252, 0.45);
+    color: #d8b4fe;
+}
+.grade-status-pill.is-failed {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(248, 113, 113, 0.5);
+    color: #fca5a5;
+}
+.grade-title-cell {
+    white-space: normal;
+    min-width: 150px;
+    max-width: 260px;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+.score-edit-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.score-max-hint {
+    font-size: 12px;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+}
+.grade-score-display {
+    font-weight: 800;
+    color: #93c5fd;
+    font-variant-numeric: tabular-nums;
+}
+.grade-score-muted {
+    font-size: 13px;
+    color: #94a3b8;
+}
+.grade-score-failed {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fca5a5;
+}
+.grade-comment-text {
+    white-space: normal;
+    min-width: 160px;
+    max-width: 300px;
+    line-height: 1.45;
+    font-size: 13px;
+    color: #cbd5e1;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+.btn-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    background: #2563eb;
+    color: #ffffff;
+    border: 1px solid #3b82f6;
+    white-space: nowrap;
+}
+.btn-link:hover {
+    background: #1d4ed8;
+}
+.btn-link.secondary {
+    background: #334155;
+    border-color: #475569;
+    color: #f8fafc;
+}
+.btn-link.secondary:hover {
+    background: #475569;
+}
+.exam-code-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.exam-code-block {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #0f172a;
+    border: 1px solid #1e293b;
 }
 .user-cell {
     display: inline-flex;
@@ -148,9 +287,10 @@ input.comment-input {
     transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.2s ease;
 }
 .code-accordion-box.is-open {
-    max-height: 440px;
+    max-height: 1400px;
     opacity: 1;
     padding: 14px 16px;
+    overflow-y: auto;
 }
 .code-accordion-meta {
     display: flex;
@@ -300,4 +440,59 @@ details p {
 .analysis-summary {
     line-height: 1.8;
     white-space: pre-line;
+}
+
+/* Light theme compatibility */
+html[data-acg-theme="light"] .grade-source-pill.is-exam {
+    background: #e0e7ff;
+    border-color: #818cf8;
+    color: #3730a3;
+}
+html[data-acg-theme="light"] .grade-source-pill.is-bank {
+    background: #e0f2fe;
+    border-color: #38bdf8;
+    color: #0369a1;
+}
+html[data-acg-theme="light"] .grade-status-pill.is-confirmed {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
+}
+html[data-acg-theme="light"] .grade-status-pill.is-draft {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #475569;
+}
+html[data-acg-theme="light"] .grade-status-pill.is-review {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+}
+html[data-acg-theme="light"] .grade-status-pill.is-grading {
+    background: #faf5ff;
+    border-color: #c084fc;
+    color: #7e22ce;
+}
+html[data-acg-theme="light"] .grade-status-pill.is-failed {
+    background: #fef2f2;
+    border-color: #ef4444;
+    color: #b91c1c;
+}
+html[data-acg-theme="light"] .grade-score-display {
+    color: #1d4ed8;
+}
+html[data-acg-theme="light"] .grade-score-failed {
+    color: #b91c1c;
+}
+html[data-acg-theme="light"] .grade-comment-text {
+    color: #334155;
+}
+html[data-acg-theme="light"] .btn-link.secondary {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+html[data-acg-theme="light"] .exam-code-block {
+    background: #f8fafc;
+    border-color: #cbd5e1;
 }

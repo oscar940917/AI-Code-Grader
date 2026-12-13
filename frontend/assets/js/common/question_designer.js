@@ -3,12 +3,27 @@
   'use strict';
 
   const BLOCK_META = Object.freeze({
-    text: { label: '文字／說明段落', icon: '¶', badgeCls: 'is-text' },
+    text: { label: '內容區塊', icon: '¶', badgeCls: 'is-text' },
     image: { label: '圖片區塊', icon: '🖼', badgeCls: 'is-image' },
     latex: { label: 'LaTeX 數學公式', icon: '∑', badgeCls: 'is-latex' },
     io: { label: 'I/O 測資展示', icon: '⇄', badgeCls: 'is-io' },
     html: { label: 'Raw HTML 區塊', icon: '</>', badgeCls: 'is-html' },
   });
+
+  const TEXT_TAG_OPTIONS = Object.freeze([
+    { value: 'p', label: '<p> 段落文字' },
+    { value: 'h2', label: '<h2> 標題 H2' },
+    { value: 'h3', label: '<h3> 標題 H3' },
+    { value: 'h4', label: '<h4> 標題 H4' },
+    { value: 'h5', label: '<h5> 標題 H5' },
+    { value: 'h6', label: '<h6> 標題 H6' },
+    { value: 'ul', label: '<ul> 無序清單' },
+    { value: 'ol', label: '<ol> 有序清單' },
+    { value: 'table', label: '<table> 表格' },
+  ]);
+
+  const VALID_TEXT_TAGS = new Set(TEXT_TAG_OPTIONS.map((o) => o.value));
+  const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
   const LATEX_SNIPPETS = [
     { label: '分數', code: '\\frac{a}{b}' },
@@ -28,12 +43,111 @@
       .replace(/"/g, '&quot;');
   }
 
+  function buildHtmlFilename(title) {
+    let safe = String(title ?? '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+      .replace(/\s+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^[._]+|[._]+$/g, '');
+    if (!safe || WINDOWS_RESERVED_NAMES.test(safe)) {
+      safe = safe ? `${safe}_item` : 'untitled';
+    }
+    if (safe.length > 80) {
+      safe = safe.slice(0, 80).replace(/[._]+$/g, '') || 'untitled';
+    }
+    return `question-${safe}.html`;
+  }
+
+  async function copyTextToClipboard(text) {
+    const str = String(text ?? '');
+    if (typeof navigator !== 'undefined' && navigator?.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(str);
+        return true;
+      } catch {}
+    }
+    if (typeof document === 'undefined') return false;
+    const ta = document.createElement('textarea');
+    ta.value = str;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } finally {
+      ta.remove();
+    }
+    return ok;
+  }
+
+  // Lightweight HTML + LaTeX syntax highlighter for Raw HTML overlay editor
+  function highlightHtmlSyntax(raw) {
+    const src = String(raw ?? '');
+    if (!src) return '\n';
+
+    const tokenRe = /(<!--[\s\S]*?-->|<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?\s*\/?>|&[a-zA-Z#0-9]+;|\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g;
+    let out = '';
+    let lastIdx = 0;
+    let m;
+
+    const highlightTag = (tagStr) => {
+      const tagMatch = tagStr.match(/^(<\/?)([a-zA-Z][a-zA-Z0-9:-]*)([\s\S]*?)(\/?>)$/);
+      if (!tagMatch) return escHtml(tagStr);
+      const [, openBracket, tagName, attrsRaw, closeBracket] = tagMatch;
+      const attrsHighlighted = attrsRaw.replace(
+        /(\s+)([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g,
+        (_, ws, attrName, eq, attrVal) => {
+          let part = `${ws}<span class="qd-hl-attr">${escHtml(attrName)}</span>`;
+          if (eq !== undefined) {
+            part += `<span class="qd-hl-punct">${escHtml(eq)}</span>`;
+            if (attrVal !== undefined) {
+              part += `<span class="qd-hl-str">${escHtml(attrVal)}</span>`;
+            }
+          }
+          return part;
+        }
+      );
+      return (
+        `<span class="qd-hl-punct">${escHtml(openBracket)}</span>`
+        + `<span class="qd-hl-tag">${escHtml(tagName)}</span>`
+        + attrsHighlighted
+        + `<span class="qd-hl-punct">${escHtml(closeBracket)}</span>`
+      );
+    };
+
+    while ((m = tokenRe.exec(src)) !== null) {
+      if (m.index > lastIdx) {
+        out += escHtml(src.slice(lastIdx, m.index));
+      }
+      const tok = m[0];
+      if (tok.startsWith('<!--')) {
+        out += `<span class="qd-hl-comment">${escHtml(tok)}</span>`;
+      } else if (tok.startsWith('<')) {
+        out += highlightTag(tok);
+      } else if (tok.startsWith('&')) {
+        out += `<span class="qd-hl-entity">${escHtml(tok)}</span>`;
+      } else {
+        out += `<span class="qd-hl-math">${escHtml(tok)}</span>`;
+      }
+      lastIdx = tokenRe.lastIndex;
+    }
+    if (lastIdx < src.length) {
+      out += escHtml(src.slice(lastIdx));
+    }
+    // Keep trailing newline height strictly aligned with textarea cursor
+    return out.endsWith('\n') ? `${out} ` : out;
+  }
+
   function formatInlineMarkdown(line) {
-    // Preserve already-written safe inline HTML tags if user explicitly entered them
     if (/<\/?(?:strong|b|em|i|code|a|span|sub|sup|mark|br)\b/i.test(line)) {
       return line;
     }
-    // Split on inline code backticks so code content is strictly escaped without bold/math mangling
     const segments = String(line ?? '').split(/(`[^`]+`)/g);
     return segments.map((seg) => {
       if (seg.startsWith('`') && seg.endsWith('`') && seg.length >= 2) {
@@ -48,13 +162,12 @@
   function serializeTextBodyToHtml(bodyText) {
     const raw = String(bodyText ?? '').replace(/\r\n?/g, '\n').trim();
     if (!raw) return '';
-    // If body already uses explicit HTML block tags (<p>, <ul>, <ol>), keep as-is
-    if (/^\s*<(?:p|ul|ol|div|blockquote)\b/i.test(raw)) {
+    if (/^\s*<(?:p|ul|ol|div|blockquote|table)\b/i.test(raw)) {
       return raw;
     }
     const lines = raw.split('\n');
     const htmlParts = [];
-    let listType = null; // 'ul' | 'ol'
+    let listType = null;
     let listItems = [];
     let paraLines = [];
 
@@ -97,6 +210,18 @@
     return htmlParts.join('\n');
   }
 
+  function normalizeTableRows(rows) {
+    if (!Array.isArray(rows) || !rows.length) {
+      return [['欄位 1', '欄位 2'], ['內容 1', '內容 2']];
+    }
+    const maxCols = Math.max(1, ...rows.map((r) => (Array.isArray(r) ? r.length : 1)));
+    return rows.map((r) => {
+      const arr = Array.isArray(r) ? r.map((c) => String(c ?? '')) : [String(r ?? '')];
+      while (arr.length < maxCols) arr.push('');
+      return arr;
+    });
+  }
+
   function normalizeWidthValue(raw) {
     const val = String(raw ?? '').trim();
     if (!val) return '75%';
@@ -107,15 +232,66 @@
   function serializeBlock(block) {
     if (!block || !block.type) return '';
     if (block.type === 'text') {
-      const heading = String(block.heading ?? '').trim();
-      const level = ['h2', 'h3', 'h4'].includes(block.headingLevel) ? block.headingLevel : 'h3';
+      const tag = VALID_TEXT_TAGS.has(block.tag) ? block.tag : 'p';
+
+      // Table block
+      if (tag === 'table') {
+        const rows = normalizeTableRows(block.rows);
+        const hasAnyContent = rows.some((r) => r.some((c) => c.trim() !== ''));
+        if (!hasAnyContent) return '';
+        const headerRow = rows[0];
+        const bodyRows = rows.slice(1);
+        const thHtml = headerRow.map((c) => `<th>${formatInlineMarkdown(c)}</th>`).join('');
+        const theadHtml = `  <thead>\n    <tr>${thHtml}</tr>\n  </thead>`;
+        const tbodyHtml = bodyRows.length
+          ? `\n  <tbody>\n${bodyRows.map((r) => `    <tr>${r.map((c) => `<td>${formatInlineMarkdown(c)}</td>`).join('')}</tr>`).join('\n')}\n  </tbody>`
+          : '';
+        return (
+          `<section class="acg-q-block acg-q-text" data-block-type="text" data-tag="table">\n`
+          + `  <table>\n${theadHtml}${tbodyHtml}\n  </table>\n`
+          + `</section>`
+        );
+      }
+
+      // Headings h2..h6
+      if (/^h[2-6]$/.test(tag)) {
+        const raw = String(block.body ?? block.heading ?? '').replace(/\r\n?/g, '\n').trim();
+        if (!raw) return '';
+        const lines = raw.split('\n');
+        const headingText = lines[0].trim();
+        const restLines = lines.slice(1).join('\n').trim();
+        const innerParts = [
+          `  <${tag}>${formatInlineMarkdown(headingText)}</${tag}>`,
+          restLines ? serializeTextBodyToHtml(restLines).split('\n').map((l) => `  ${l}`).join('\n') : '',
+        ].filter(Boolean);
+        return `<section class="acg-q-block acg-q-text" data-block-type="text" data-tag="${tag}">\n${innerParts.join('\n')}\n</section>`;
+      }
+
+      // Unordered / Ordered lists
+      if (tag === 'ul' || tag === 'ol') {
+        const rawLines = String(block.body ?? '')
+          .replace(/\r\n?/g, '\n')
+          .split('\n')
+          .map((l) => l.replace(/^\s*(?:[-*•]|\d+\.)\s+/, '').trim())
+          .filter(Boolean);
+        if (!rawLines.length) return '';
+        const itemsHtml = rawLines.map((item) => `    <li>${formatInlineMarkdown(item)}</li>`).join('\n');
+        return (
+          `<section class="acg-q-block acg-q-text" data-block-type="text" data-tag="${tag}">\n`
+          + `  <${tag}>\n${itemsHtml}\n  </${tag}>\n`
+          + `</section>`
+        );
+      }
+
+      // Default paragraph block (also preserves legacy block.heading if present)
+      const legacyHeading = String(block.heading ?? '').trim();
       const bodyHtml = serializeTextBodyToHtml(block.body || '');
-      if (!heading && !bodyHtml) return '';
+      if (!legacyHeading && !bodyHtml) return '';
       const inner = [
-        heading ? `  <${level}>${escHtml(heading)}</${level}>` : '',
+        legacyHeading ? `  <h3>${escHtml(legacyHeading)}</h3>` : '',
         bodyHtml ? bodyHtml.split('\n').map((l) => `  ${l}`).join('\n') : '',
       ].filter(Boolean).join('\n');
-      return `<section class="acg-q-block acg-q-text" data-block-type="text">\n${inner}\n</section>`;
+      return `<section class="acg-q-block acg-q-text" data-block-type="text" data-tag="p">\n${inner}\n</section>`;
     }
 
     if (block.type === 'image') {
@@ -224,15 +400,94 @@
   }
 
   function parseTextBlockElement(el) {
-    let heading = '';
-    let headingLevel = 'h3';
-    const bodySegments = [];
+    const explicitTag = (el.getAttribute('data-tag') || '').toLowerCase();
+    const tableEl = el.querySelector(':scope > table');
+    if (explicitTag === 'table' || (tableEl && el.children.length === 1)) {
+      const rows = [];
+      if (tableEl) {
+        for (const tr of Array.from(tableEl.querySelectorAll('tr'))) {
+          const cells = Array.from(tr.querySelectorAll(':scope > th, :scope > td')).map(
+            (cell) => nodeChildrenToEditableText(cell).trim()
+          );
+          if (cells.length) rows.push(cells);
+        }
+      }
+      return {
+        type: 'text',
+        tag: 'table',
+        body: '',
+        rows: normalizeTableRows(rows),
+      };
+    }
 
-    for (const child of Array.from(el.children)) {
+    if (explicitTag === 'ul' || explicitTag === 'ol') {
+      const listEl = el.querySelector(`:scope > ${explicitTag}`);
+      const items = listEl
+        ? Array.from(listEl.querySelectorAll(':scope > li')).map((li) => nodeChildrenToEditableText(li).trim())
+        : [];
+      return {
+        type: 'text',
+        tag: explicitTag,
+        body: items.join('\n'),
+        rows: normalizeTableRows(),
+      };
+    }
+
+    if (/^h[2-6]$/.test(explicitTag)) {
+      const hEl = el.querySelector(`:scope > ${explicitTag}`);
+      const segments = [];
+      if (hEl) segments.push(nodeChildrenToEditableText(hEl).trim());
+      for (const child of Array.from(el.children)) {
+        if (child === hEl) continue;
+        const cTag = child.tagName.toLowerCase();
+        if (cTag === 'p') segments.push(nodeChildrenToEditableText(child));
+        else if (cTag === 'ul') {
+          segments.push(Array.from(child.querySelectorAll(':scope > li')).map((li) => `- ${nodeChildrenToEditableText(li).trim()}`).join('\n'));
+        } else if (cTag === 'ol') {
+          segments.push(Array.from(child.querySelectorAll(':scope > li')).map((li, i) => `${i + 1}. ${nodeChildrenToEditableText(li).trim()}`).join('\n'));
+        } else {
+          segments.push(child.outerHTML);
+        }
+      }
+      return {
+        type: 'text',
+        tag: explicitTag,
+        body: segments.filter(Boolean).join('\n'),
+        rows: normalizeTableRows(),
+      };
+    }
+
+    // Legacy & default paragraph parsing (including single-child h2..h6 / ul / ol detection)
+    const children = Array.from(el.children);
+    if (children.length === 1) {
+      const onlyTag = children[0].tagName.toLowerCase();
+      if (/^h[2-6]$/.test(onlyTag)) {
+        return {
+          type: 'text',
+          tag: onlyTag,
+          body: nodeChildrenToEditableText(children[0]).trim(),
+          rows: normalizeTableRows(),
+        };
+      }
+      if (onlyTag === 'ul' || onlyTag === 'ol') {
+        const items = Array.from(children[0].querySelectorAll(':scope > li')).map(
+          (li) => nodeChildrenToEditableText(li).trim()
+        );
+        return {
+          type: 'text',
+          tag: onlyTag,
+          body: items.join('\n'),
+          rows: normalizeTableRows(),
+        };
+      }
+    }
+
+    let heading = '';
+    const bodySegments = [];
+    for (const child of children) {
       const tag = child.tagName.toLowerCase();
-      if (!heading && (tag === 'h2' || tag === 'h3' || tag === 'h4')) {
+      if (!heading && /^h[2-6]$/.test(tag)) {
         heading = (child.textContent || '').trim();
-        headingLevel = tag;
       } else if (tag === 'p') {
         bodySegments.push(nodeChildrenToEditableText(child));
       } else if (tag === 'ul') {
@@ -252,9 +507,10 @@
 
     return {
       type: 'text',
+      tag: 'p',
       heading,
-      headingLevel,
       body: bodySegments.join('\n\n').trim(),
+      rows: normalizeTableRows(),
     };
   }
 
@@ -338,14 +594,15 @@
   function parseHtmlToBlocks(rawContent) {
     const str = String(rawContent ?? '');
     if (!str.trim()) {
-      return [{ type: 'text', heading: '', headingLevel: 'h3', body: '' }];
+      return [createDefaultBlock('text')];
     }
-    const looksLikeHtml = root.QuestionRenderer
-      ? root.QuestionRenderer.looksLikeHtml(str)
+    const renderer = root.ACGQuestionRenderer || root.QuestionRenderer;
+    const looksLikeHtml = renderer
+      ? renderer.looksLikeHtml(str)
       : /<\/?(?:div|section|p|figure|table|ul|ol|h[1-6])\b/i.test(str);
 
     if (!looksLikeHtml) {
-      return [{ type: 'text', heading: '', headingLevel: 'h3', body: str }];
+      return [{ type: 'text', tag: 'p', heading: '', body: str, rows: normalizeTableRows() }];
     }
 
     if (typeof DOMParser === 'undefined') {
@@ -388,7 +645,7 @@
   function createDefaultBlock(type) {
     switch (type) {
       case 'text':
-        return { type: 'text', heading: '', headingLevel: 'h3', body: '' };
+        return { type: 'text', tag: 'p', heading: '', body: '', rows: normalizeTableRows() };
       case 'image':
         return { type: 'image', src: '', alt: '', caption: '', width: '75%' };
       case 'latex':
@@ -434,12 +691,18 @@
     return payload.data;
   }
 
-  function create({ mountEl, textareaEl, getTests = () => [], onStatus = () => {} }) {
+  function create({
+    mountEl,
+    textareaEl,
+    getTests = () => [],
+    getTitle = () => '',
+    onStatus = () => {},
+    onChange = () => {},
+  }) {
     if (!mountEl || !textareaEl) {
       throw new Error('QuestionDesigner requires mountEl and textareaEl');
     }
 
-    // Hide underlying textarea (kept strictly in sync for form submission & compatibility)
     textareaEl.hidden = true;
     textareaEl.removeAttribute('required');
 
@@ -447,11 +710,10 @@
     let blocks = parseHtmlToBlocks(textareaEl.value || '');
     let rawHtml = textareaEl.value || serializeBlocks(blocks);
 
-    // Build designer skeleton DOM
     const rootEl = document.createElement('div');
     rootEl.className = 'qd-shell';
 
-    // Top bar: mode tabs + load .html + preview toggle
+    // Top bar: mode tabs + load/download .html + import public tests
     const topBar = document.createElement('div');
     topBar.className = 'qd-topbar';
 
@@ -484,8 +746,14 @@
     const loadHtmlBtn = document.createElement('button');
     loadHtmlBtn.type = 'button';
     loadHtmlBtn.className = 'qd-tool-btn';
-    loadHtmlBtn.textContent = '📄 載入 .html 檔案';
+    loadHtmlBtn.textContent = '📄 載入 .html 檔';
     loadHtmlBtn.onclick = () => htmlFileInput.click();
+
+    const downloadHtmlBtn = document.createElement('button');
+    downloadHtmlBtn.type = 'button';
+    downloadHtmlBtn.className = 'qd-tool-btn';
+    downloadHtmlBtn.textContent = '⬇ 下載 .html 檔';
+    downloadHtmlBtn.title = '將目前設計器產出的 HTML 匯出為 .html 檔案（保留 data-block-type 以便無損重新匯入）';
 
     const quickImportIoBtn = document.createElement('button');
     quickImportIoBtn.type = 'button';
@@ -493,7 +761,7 @@
     quickImportIoBtn.textContent = '⇄ 匯入下方公開測資卡片';
     quickImportIoBtn.title = '將下方測資列表中的非隱藏測資自動匯入為 I/O 展示區塊';
 
-    topTools.append(htmlFileInput, loadHtmlBtn, quickImportIoBtn);
+    topTools.append(htmlFileInput, loadHtmlBtn, downloadHtmlBtn, quickImportIoBtn);
     topBar.append(tabsWrap, topTools);
 
     // Main split workspace: Editor (left) + Live Preview (right)
@@ -532,21 +800,34 @@
     blocksListEl.className = 'qd-blocks-list';
     visualPane.append(addBar, blocksListEl);
 
-    // Raw HTML pane
+    // Raw HTML pane with synchronized syntax-highlighted overlay
     const rawPane = document.createElement('div');
     rawPane.className = 'qd-raw-pane';
     rawPane.hidden = true;
 
     const rawHint = document.createElement('div');
     rawHint.className = 'qd-raw-hint';
-    rawHint.textContent = '可直接編輯 HTML 原始碼與 $...$ / $$...$$ 公式；切回「視覺化積木設計」時會自動還原區塊結構，預覽區與學生端皆會自動過濾危險標籤。';
+    rawHint.textContent = '支援 HTML 語法上色與 $...$ / $$...$$ 公式編輯（按 Tab 可插入 2 格縮排）；切回「視覺化積木設計」將自動還原區塊。';
+
+    const rawEditorWrap = document.createElement('div');
+    rawEditorWrap.className = 'qd-raw-editor-wrap';
+
+    const rawHighlightPre = document.createElement('pre');
+    rawHighlightPre.className = 'qd-raw-highlight';
+    rawHighlightPre.setAttribute('aria-hidden', 'true');
+    const rawHighlightCode = document.createElement('code');
+    rawHighlightPre.append(rawHighlightCode);
 
     const rawTextarea = document.createElement('textarea');
     rawTextarea.className = 'qd-raw-textarea';
     rawTextarea.spellcheck = false;
+    rawTextarea.setAttribute('autocomplete', 'off');
+    rawTextarea.setAttribute('autocorrect', 'off');
+    rawTextarea.setAttribute('autocapitalize', 'off');
     rawTextarea.placeholder = '輸入題目 HTML 或純文字內容...';
 
-    rawPane.append(rawHint, rawTextarea);
+    rawEditorWrap.append(rawHighlightPre, rawTextarea);
+    rawPane.append(rawHint, rawEditorWrap);
     editorCol.append(visualPane, rawPane);
 
     // Live preview column
@@ -583,9 +864,16 @@
       if (msg) onStatus(msg, isError);
     }
 
+    function updateRawHighlight() {
+      rawHighlightCode.innerHTML = highlightHtmlSyntax(rawTextarea.value);
+      rawHighlightPre.scrollTop = rawTextarea.scrollTop;
+      rawHighlightPre.scrollLeft = rawTextarea.scrollLeft;
+    }
+
     function updatePreview(htmlValue) {
-      if (root.QuestionRenderer) {
-        root.QuestionRenderer.render(previewBody, htmlValue, {
+      const renderer = root.ACGQuestionRenderer || root.QuestionRenderer;
+      if (renderer) {
+        renderer.render(previewBody, htmlValue, {
           emptyText: '尚未輸入題目內容，新增區塊或輸入文字即可即時預覽。',
         });
       } else {
@@ -593,17 +881,21 @@
       }
     }
 
-    function syncFromVisual() {
+    function syncFromVisual({ notify = true } = {}) {
       rawHtml = serializeBlocks(blocks);
       textareaEl.value = rawHtml;
       rawTextarea.value = rawHtml;
+      updateRawHighlight();
       updatePreview(rawHtml);
+      if (notify) onChange(rawHtml);
     }
 
-    function syncFromRaw() {
+    function syncFromRaw({ notify = true } = {}) {
       rawHtml = rawTextarea.value;
       textareaEl.value = rawHtml;
+      updateRawHighlight();
       updatePreview(rawHtml);
+      if (notify) onChange(rawHtml);
     }
 
     function setMode(nextMode) {
@@ -612,6 +904,7 @@
         rawHtml = serializeBlocks(blocks);
         rawTextarea.value = rawHtml;
         textareaEl.value = rawHtml;
+        updateRawHighlight();
       } else {
         blocks = parseHtmlToBlocks(rawTextarea.value);
         renderVisualBlocks();
@@ -623,15 +916,47 @@
       rawPane.hidden = mode !== 'raw';
       visualTabBtn.classList.toggle('is-active', mode === 'visual');
       rawTabBtn.classList.toggle('is-active', mode === 'raw');
+      if (mode === 'raw') {
+        updateRawHighlight();
+      }
       updatePreview(textareaEl.value);
     }
 
     visualTabBtn.onclick = () => setMode('visual');
     rawTabBtn.onclick = () => setMode('raw');
 
-    rawTextarea.addEventListener('input', () => {
-      syncFromRaw();
+    rawTextarea.addEventListener('input', () => syncFromRaw({ notify: true }));
+    rawTextarea.addEventListener('scroll', () => {
+      rawHighlightPre.scrollTop = rawTextarea.scrollTop;
+      rawHighlightPre.scrollLeft = rawTextarea.scrollLeft;
     });
+    rawTextarea.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        insertAtCursor(rawTextarea, '  ', '', '');
+      }
+    });
+
+    // Download current HTML as question-<safeTitle>.html
+    downloadHtmlBtn.onclick = () => {
+      const currentHtml = getValue();
+      if (!currentHtml.trim()) {
+        setLocalNote('目前題目內容為空，請先新增內容後再下載 .html 檔。', true);
+        return;
+      }
+      const filename = buildHtmlFilename(getTitle());
+      const blob = new Blob([currentHtml + '\n'], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setLocalNote(`已下載 HTML 檔案：${filename}`, false);
+    };
 
     function importPublicTestsIntoBlock(targetBlock) {
       const rawTests = Array.isArray(getTests()) ? getTests() : [];
@@ -674,7 +999,7 @@
         visualTabBtn.classList.add('is-active');
         rawTabBtn.classList.remove('is-active');
       }
-      syncFromVisual();
+      syncFromVisual({ notify: true });
       renderVisualBlocks();
       return true;
     }
@@ -700,7 +1025,6 @@
         rawTextarea.value = extracted;
         blocks = parseHtmlToBlocks(extracted);
 
-        // If imported HTML uses structured designer blocks, show visual editor; otherwise switch to Raw HTML for direct inspection
         const isStructured = /data-acg-doc="1"|data-block-type="/i.test(extracted);
         mode = isStructured ? 'visual' : 'raw';
         visualPane.hidden = mode !== 'visual';
@@ -709,7 +1033,9 @@
         rawTabBtn.classList.toggle('is-active', mode === 'raw');
 
         if (mode === 'visual') renderVisualBlocks();
+        updateRawHighlight();
         updatePreview(extracted);
+        onChange(extracted);
         setLocalNote(`已成功載入「${file.name}」（可於視覺化與 Raw HTML 雙模式間自由切換編輯）。`, false);
       } catch (err) {
         setLocalNote(`載入 HTML 失敗：${err.message}`, true);
@@ -717,6 +1043,97 @@
         htmlFileInput.value = '';
       }
     });
+
+    function buildTableEditor(block) {
+      block.rows = normalizeTableRows(block.rows);
+      const wrap = document.createElement('div');
+      wrap.className = 'qd-table-editor';
+
+      const tools = document.createElement('div');
+      tools.className = 'qd-table-tools';
+
+      const addRowBtn = document.createElement('button');
+      addRowBtn.type = 'button';
+      addRowBtn.className = 'qd-fmt-btn';
+      addRowBtn.textContent = '＋ 新增列';
+      addRowBtn.onclick = () => {
+        const cols = block.rows[0]?.length || 2;
+        block.rows.push(Array.from({ length: cols }, () => ''));
+        syncFromVisual();
+        renderVisualBlocks();
+      };
+
+      const delRowBtn = document.createElement('button');
+      delRowBtn.type = 'button';
+      delRowBtn.className = 'qd-fmt-btn';
+      delRowBtn.textContent = '－ 刪除末列';
+      delRowBtn.disabled = block.rows.length <= 1;
+      delRowBtn.onclick = () => {
+        if (block.rows.length <= 1) return;
+        block.rows.pop();
+        syncFromVisual();
+        renderVisualBlocks();
+      };
+
+      const addColBtn = document.createElement('button');
+      addColBtn.type = 'button';
+      addColBtn.className = 'qd-fmt-btn';
+      addColBtn.textContent = '＋ 新增欄';
+      addColBtn.onclick = () => {
+        block.rows.forEach((r, rIdx) => {
+          r.push(rIdx === 0 ? `欄位 ${r.length + 1}` : '');
+        });
+        syncFromVisual();
+        renderVisualBlocks();
+      };
+
+      const delColBtn = document.createElement('button');
+      delColBtn.type = 'button';
+      delColBtn.className = 'qd-fmt-btn';
+      delColBtn.textContent = '－ 刪除末欄';
+      delColBtn.disabled = (block.rows[0]?.length || 1) <= 1;
+      delColBtn.onclick = () => {
+        if ((block.rows[0]?.length || 1) <= 1) return;
+        block.rows.forEach((r) => r.pop());
+        syncFromVisual();
+        renderVisualBlocks();
+      };
+
+      const hint = document.createElement('span');
+      hint.className = 'qd-table-hint';
+      hint.textContent = '第 1 列為表頭（支援 **粗體**、`程式碼`、$公式$）';
+
+      tools.append(addRowBtn, delRowBtn, addColBtn, delColBtn, hint);
+
+      const scrollWrap = document.createElement('div');
+      scrollWrap.className = 'qd-table-scroll';
+      const tbl = document.createElement('table');
+      tbl.className = 'qd-edit-table';
+
+      block.rows.forEach((rowArr, rIdx) => {
+        const tr = document.createElement('tr');
+        if (rIdx === 0) tr.className = 'is-header-row';
+        rowArr.forEach((cellVal, cIdx) => {
+          const cellEl = document.createElement(rIdx === 0 ? 'th' : 'td');
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'qd-table-cell-input';
+          inp.placeholder = rIdx === 0 ? `表頭 ${cIdx + 1}` : `R${rIdx}C${cIdx + 1}`;
+          inp.value = cellVal ?? '';
+          inp.oninput = () => {
+            block.rows[rIdx][cIdx] = inp.value;
+            syncFromVisual();
+          };
+          cellEl.append(inp);
+          tr.append(cellEl);
+        });
+        tbl.append(tr);
+      });
+
+      scrollWrap.append(tbl);
+      wrap.append(tools, scrollWrap);
+      return wrap;
+    }
 
     function buildBlockCard(block, idx) {
       const meta = BLOCK_META[block.type] || BLOCK_META.html;
@@ -740,6 +1157,50 @@
       const controls = document.createElement('div');
       controls.className = 'qd-block-controls';
 
+      // 1. Copy single block HTML (placed strictly left of ↑)
+      const copyHtmlBtn = document.createElement('button');
+      copyHtmlBtn.type = 'button';
+      copyHtmlBtn.className = 'qd-mini-btn qd-copy-btn';
+      copyHtmlBtn.textContent = '複製 HTML';
+      copyHtmlBtn.title = '複製此積木塊的 HTML 至剪貼簿';
+      let copyResetTimer = null;
+      copyHtmlBtn.onclick = async () => {
+        const blockHtml = serializeBlock(block);
+        if (!blockHtml) {
+          setLocalNote('此積木塊目前無可複製的 HTML 內容', true);
+          return;
+        }
+        const ok = await copyTextToClipboard(blockHtml);
+        if (ok) {
+          if (copyResetTimer) clearTimeout(copyResetTimer);
+          copyHtmlBtn.textContent = '已複製 ✓';
+          copyHtmlBtn.classList.add('is-copied');
+          setLocalNote(`已複製第 #${idx + 1} 區塊的 HTML 至剪貼簿`, false);
+          copyResetTimer = setTimeout(() => {
+            copyHtmlBtn.textContent = '複製 HTML';
+            copyHtmlBtn.classList.remove('is-copied');
+            copyResetTimer = null;
+          }, 1500);
+        } else {
+          setLocalNote('複製失敗，請確認瀏覽器剪貼簿權限', true);
+        }
+      };
+
+      // 2. Duplicate block (placed strictly left of ↑, right of Copy HTML)
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'qd-mini-btn';
+      dupBtn.textContent = '重複';
+      dupBtn.title = '複製此積木塊並立即插入於正下方';
+      dupBtn.onclick = () => {
+        const clone = JSON.parse(JSON.stringify(block));
+        blocks.splice(idx + 1, 0, clone);
+        syncFromVisual();
+        renderVisualBlocks();
+        setLocalNote(`已重複第 #${idx + 1} 區塊並插入於下方`, false);
+      };
+
+      // 3. Move Up
       const upBtn = document.createElement('button');
       upBtn.type = 'button';
       upBtn.className = 'qd-mini-btn';
@@ -753,6 +1214,7 @@
         renderVisualBlocks();
       };
 
+      // 4. Move Down
       const downBtn = document.createElement('button');
       downBtn.type = 'button';
       downBtn.className = 'qd-mini-btn';
@@ -766,6 +1228,7 @@
         renderVisualBlocks();
       };
 
+      // 5. Delete
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'qd-mini-btn is-danger';
@@ -776,7 +1239,7 @@
         renderVisualBlocks();
       };
 
-      controls.append(upBtn, downBtn, delBtn);
+      controls.append(copyHtmlBtn, dupBtn, upBtn, downBtn, delBtn);
       head.append(titleGroup, controls);
       card.append(head);
 
@@ -785,60 +1248,79 @@
       body.className = 'qd-block-body';
 
       if (block.type === 'text') {
-        const headingRow = document.createElement('div');
-        headingRow.className = 'qd-inline-row';
+        if (!VALID_TEXT_TAGS.has(block.tag)) block.tag = 'p';
 
-        const levelSel = document.createElement('select');
-        levelSel.className = 'qd-compact-select';
-        levelSel.add(new Option('H3 小標題', 'h3'));
-        levelSel.add(new Option('H2 主標題', 'h2'));
-        levelSel.add(new Option('H4 次標題', 'h4'));
-        levelSel.value = block.headingLevel || 'h3';
-        levelSel.onchange = () => {
-          block.headingLevel = levelSel.value;
-          syncFromVisual();
-        };
+        const topRow = document.createElement('div');
+        topRow.className = 'qd-inline-row';
 
-        const headingInput = document.createElement('input');
-        headingInput.type = 'text';
-        headingInput.placeholder = '區塊標題（選填，例如：題目說明、輸入限制）';
-        headingInput.value = block.heading || '';
-        headingInput.oninput = () => {
-          block.heading = headingInput.value;
-          syncFromVisual();
-        };
-
-        headingRow.append(levelSel, headingInput);
-
-        const fmtBar = document.createElement('div');
-        fmtBar.className = 'qd-fmt-bar';
-
-        const ta = document.createElement('textarea');
-        ta.rows = 4;
-        ta.placeholder = '輸入題目敘述… 支援 **粗體**、`行內程式碼`、- 清單項目，以及行內 $LaTeX$ 公式。';
-        ta.value = block.body || '';
-        ta.oninput = () => {
-          block.body = ta.value;
-          syncFromVisual();
-        };
-
-        const fmtActions = [
-          { label: 'B 粗體', fn: () => insertAtCursor(ta, '**', '**', '重點文字') },
-          { label: '</> 行內程式碼', fn: () => insertAtCursor(ta, '`', '`', 'int x') },
-          { label: '• 無序清單', fn: () => insertAtCursor(ta, '\n- ', '', '條件項目') },
-          { label: '1. 編號清單', fn: () => insertAtCursor(ta, '\n1. ', '', '步驟說明') },
-          { label: '$ 行內公式', fn: () => insertAtCursor(ta, '$', '$', '1 \\le N \\le 10^5') },
-        ];
-        for (const act of fmtActions) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'qd-fmt-btn';
-          btn.textContent = act.label;
-          btn.onclick = act.fn;
-          fmtBar.append(btn);
+        const tagSel = document.createElement('select');
+        tagSel.className = 'qd-compact-select';
+        tagSel.setAttribute('aria-label', '內容區塊 HTML 結構標籤');
+        for (const opt of TEXT_TAG_OPTIONS) {
+          tagSel.add(new Option(opt.label, opt.value));
         }
+        tagSel.value = block.tag;
+        tagSel.onchange = () => {
+          block.tag = tagSel.value;
+          if (block.tag === 'table') {
+            block.rows = normalizeTableRows(block.rows);
+          } else if (block.heading && !block.body) {
+            block.body = block.heading;
+            block.heading = '';
+          }
+          syncFromVisual();
+          renderVisualBlocks();
+        };
 
-        body.append(headingRow, fmtBar, ta);
+        topRow.append(tagSel);
+
+        if (block.tag === 'table') {
+          body.append(topRow, buildTableEditor(block));
+        } else {
+          const ta = document.createElement('textarea');
+          ta.rows = /^h[2-6]$/.test(block.tag) ? 2 : 4;
+          if (block.tag === 'ul' || block.tag === 'ol') {
+            ta.placeholder = '每行輸入一筆清單項目… 支援 **粗體**、`行內程式碼` 與 $LaTeX$ 公式。';
+          } else if (/^h[2-6]$/.test(block.tag)) {
+            ta.placeholder = `輸入 ${block.tag.toUpperCase()} 標題文字…（支援 **粗體**、\`程式碼\` 與 $公式$）`;
+          } else {
+            ta.placeholder = '輸入題目敘述… 支援 **粗體**、`行內程式碼`、- 清單項目，以及行內 $LaTeX$ 公式。';
+          }
+          // Preserve legacy heading visually in editable body if present on old p blocks
+          const combinedInitial = block.heading && block.tag === 'p'
+            ? (block.body ? `${block.heading}\n\n${block.body}` : block.heading)
+            : (block.body || '');
+          if (block.heading && block.tag === 'p') {
+            block.body = combinedInitial;
+            block.heading = '';
+          }
+          ta.value = block.body || '';
+          ta.oninput = () => {
+            block.body = ta.value;
+            syncFromVisual();
+          };
+
+          const fmtBar = document.createElement('div');
+          fmtBar.className = 'qd-fmt-bar';
+          const fmtActions = [
+            { label: 'B 粗體', fn: () => insertAtCursor(ta, '**', '**', '重點文字') },
+            { label: '</> 行內程式碼', fn: () => insertAtCursor(ta, '`', '`', 'int x') },
+            { label: '• 無序清單', fn: () => insertAtCursor(ta, '\n- ', '', '條件項目') },
+            { label: '1. 編號清單', fn: () => insertAtCursor(ta, '\n1. ', '', '步驟說明') },
+            { label: '$ 行內公式', fn: () => insertAtCursor(ta, '$', '$', '1 \\le N \\le 10^5') },
+          ];
+          for (const act of fmtActions) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'qd-fmt-btn';
+            btn.textContent = act.label;
+            btn.onclick = act.fn;
+            fmtBar.append(btn);
+          }
+
+          topRow.append(fmtBar);
+          body.append(topRow, ta);
+        }
       } else if (block.type === 'image') {
         const uploadRow = document.createElement('div');
         uploadRow.className = 'qd-img-upload-row';
@@ -864,7 +1346,8 @@
           thumbWrap.replaceChildren();
           const url = String(block.src || '').trim();
           if (!url) return;
-          if (root.QuestionRenderer && !root.QuestionRenderer.isSafeUrl(url)) {
+          const renderer = root.ACGQuestionRenderer || root.QuestionRenderer;
+          if (renderer && !renderer.isSafeUrl(url)) {
             const warn = document.createElement('span');
             warn.className = 'qd-mini-warn';
             warn.textContent = '不支援的圖片 URL 協定（僅允許 / 相對路徑或 http/https）';
@@ -993,8 +1476,9 @@
 
         const refreshLatexPreview = () => {
           const snippetHtml = serializeBlock(block);
-          if (root.QuestionRenderer) {
-            root.QuestionRenderer.render(miniPreview, snippetHtml, {
+          const renderer = root.ACGQuestionRenderer || root.QuestionRenderer;
+          if (renderer) {
+            renderer.render(miniPreview, snippetHtml, {
               emptyText: '輸入 LaTeX 公式以即時預覽渲染結果',
             });
           } else {
@@ -1132,7 +1616,6 @@
 
         body.append(casesWrap);
       } else {
-        // html block
         const htmlTa = document.createElement('textarea');
         htmlTa.rows = 5;
         htmlTa.className = 'qd-mono-textarea';
@@ -1183,6 +1666,7 @@
       if (mode === 'visual') {
         renderVisualBlocks();
       }
+      updateRawHighlight();
       updatePreview(val);
       setLocalNote('');
     }
@@ -1190,6 +1674,7 @@
     // Initial render
     renderVisualBlocks();
     rawTextarea.value = rawHtml;
+    updateRawHighlight();
     updatePreview(rawHtml);
 
     return {
@@ -1207,6 +1692,8 @@
     serializeBlock,
     parseHtmlToBlocks,
     extractBodyFromHtmlFile,
+    highlightHtmlSyntax,
+    buildHtmlFilename,
   };
 
   root.QuestionDesigner = api;
