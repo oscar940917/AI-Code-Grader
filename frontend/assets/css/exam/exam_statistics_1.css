@@ -94,6 +94,13 @@ main.exam-stat-main {
   font-size: 15px;
 }
 
+.stat-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .stat-refresh-btn {
   min-height: 42px;
   padding: 0 18px;
@@ -108,6 +115,45 @@ main.exam-stat-main {
 
 .stat-refresh-btn:hover {
   background: #1d4ed8;
+}
+
+.stat-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.stat-export-html {
+  background: #0f766e;
+  border: 1px solid #2dd4bf;
+  color: #f0fdfa;
+}
+
+.stat-export-html:hover:not(:disabled) {
+  background: #0d9488;
+}
+
+.stat-export-pdf {
+  background: #334155;
+  border: 1px solid #64748b;
+  color: #f8fafc;
+}
+
+.stat-export-pdf:hover:not(:disabled) {
+  background: #475569;
+}
+
+.stat-export-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .stat-status {
@@ -775,4 +821,219 @@ main.exam-stat-main {
 }
 [data-acg-theme="light"] .report-code-panel-hint {
   color: #475569;
+}
+[data-acg-theme="light"] .stat-export-html {
+  background: #0f766e;
+  border-color: #0d9488;
+  color: #ffffff;
+}
+[data-acg-theme="light"] .stat-export-pdf {
+  background: #ffffff;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+[data-acg-theme="light"] .stat-export-pdf:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+/* Print / Save-as-PDF styles for direct page printing */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 12px !important;
+  }
+
+  .acg-top,
+  .acg-side,
+  .stat-toolbar,
+  .stat-back-link,
+  .stat-status,
+  .acg-code-copy,
+  .report-code-panel-hint {
+    display: none !important;
+  }
+
+  .acg-layout {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  main.exam-stat-main {
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .exam-stat-inner {
+    max-width: none !important;
+    margin: 0 !important;
+  }
+
+  .stat-topbar {
+    margin-bottom: 12px !important;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 8px;
+  }
+
+  .stat-subtitle {
+    color: #1d4ed8 !important;
+  }
+
+  .stat-topbar h1 {
+    color: #0f172a !important;
+    font-size: 20px !important;
+  }
+
+  .report-card,
+  .report-q-item,
+  .report-total-banner,
+  .report-code-panel,
+  .report-tests-section,
+  .report-test-card,
+  .report-q-feedback {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+
+  .report-student,
+  .report-q-title,
+  .report-tests-title,
+  .report-test-name,
+  .report-breakdown-table td,
+  .report-breakdown-table th {
+    color: #0f172a !important;
+  }
+
+  .report-meta,
+  .report-total-label,
+  .report-test-io-label {
+    color: #475569 !important;
+  }
+
+  .report-q-body.has-code {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  .report-q-body.has-code .report-q-col-code {
+    position: static !important;
+  }
+
+  .acg-code-viewer {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+  }
+
+  .acg-code-header {
+    background: #f1f5f9 !important;
+    border-bottom-color: #cbd5e1 !important;
+    color: #334155 !important;
+  }
+
+  .acg-code-lang {
+    color: #1d4ed8 !important;
+  }
+
+  .acg-code-scroll,
+  .report-test-io-pre,
+  .report-code-pre {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .acg-code-lines {
+    width: 100% !important;
+    table-layout: fixed;
+  }
+
+  .acg-code-ln {
+    color: #64748b !important;
+    border-right-color: #e2e8f0 !important;
+    width: 40px !important;
+  }
+
+  .acg-code-text {
+    color: #1e293b !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+
+  .acg-tok-comment  { color: #008000 !important; }
+  .acg-tok-string   { color: #a31515 !important; }
+  .acg-tok-preproc  { color: #af00db !important; }
+  .acg-tok-control  { color: #af00db !important; }
+  .acg-tok-keyword  { color: #0000ff !important; }
+  .acg-tok-type     { color: #267f99 !important; }
+  .acg-tok-number   { color: #098658 !important; }
+  .acg-tok-function { color: #795e26 !important; }
+
+  .acg-code-line.is-error-line {
+    background: #fee2e2 !important;
+  }
+
+  .acg-code-line.is-error-line .acg-code-ln {
+    box-shadow: inset 4px 0 0 #dc2626 !important;
+    background: #fecaca !important;
+    color: #991b1b !important;
+  }
+
+  .acg-code-line.is-positive-line {
+    background: #dcfce7 !important;
+  }
+
+  .acg-code-line.is-positive-line .acg-code-ln {
+    box-shadow: inset 4px 0 0 #059669 !important;
+    background: #bbf7d0 !important;
+    color: #065f46 !important;
+  }
+
+  .report-test-io-pre {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+
+  .report-compile-error,
+  .report-test-err {
+    background: #fef2f2 !important;
+    border-color: #ef4444 !important;
+    color: #991b1b !important;
+  }
+
+  .report-header,
+  .report-total-banner,
+  .report-compile-error,
+  .report-breakdown-table tr,
+  .report-test-card,
+  .report-q-feedback {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .report-q-head,
+  .report-code-panel-head,
+  .report-tests-head {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
 }

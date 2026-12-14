@@ -31,7 +31,11 @@
             <label for="exams">選擇測驗</label>
             <select id="exams"></select>
           </div>
-          <button type="button" id="refresh" class="stat-refresh-btn">重新整理</button>
+          <div class="stat-toolbar-actions">
+            <button type="button" id="refresh" class="stat-refresh-btn">重新整理</button>
+            <button type="button" id="downloadHtmlReport" class="stat-export-btn stat-export-html" disabled>⬇ 下載 HTML 報告</button>
+            <button type="button" id="exportPdfReport" class="stat-export-btn stat-export-pdf" disabled>🖨 下載 / 匯出 PDF 報告</button>
+          </div>
         </section>
 
         <p id="status" class="stat-status" role="status"></p>
