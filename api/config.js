@@ -9,10 +9,11 @@ export const IS_IN_DEV = true;
 export const PORT = 3000;
 
 // Path
-export const PATH_ROOT      = path.resolve(import.meta.dirname);
-export const PATH_LOG       = path.resolve(PATH_ROOT, ".logs");
-export const PATH_ROOT_LOGS = path.resolve(PATH_ROOT, "../.logs");
-export const PATH_SANDBOX   = path.resolve(PATH_ROOT, "sandbox");
+export const PATH_ROOT         = path.resolve(import.meta.dirname);
+export const PATH_LOG          = path.resolve(PATH_ROOT, ".logs");
+export const PATH_ROOT_LOGS    = path.resolve(PATH_ROOT, "../.logs");
+export const PATH_SANDBOX_LOGS = path.resolve(PATH_ROOT, "../.logs");
+export const PATH_SANDBOX      = path.resolve(PATH_ROOT, "sandbox");
 export const PATH_ROUTES  = path.resolve(PATH_ROOT, "src/routes");
 export const PATH_SQL       = path.resolve(PATH_ROOT, "sql");
 export const PATH_SBM             = path.resolve(PATH_ROOT, '../data/submissions');
@@ -33,6 +34,7 @@ export default {
   PATH_ROOT,
   PATH_LOG,
   PATH_ROOT_LOGS,
+  PATH_SANDBOX_LOGS,
   PATH_SANDBOX,
   PATH_ROUTES,
   PATH_SQL,

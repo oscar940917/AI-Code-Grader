@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const teacher = ['teacher', 'admin'].includes(ACG.user()?.role);
 let exams = [];
+let currentReportState = null;
 // Persist user-expanded code <details> panels & selected rule highlights across 15s auto-refreshes
 const openCodeDetails = new Set();
 const selectedRuleKeys = new Map();
@@ -415,34 +416,1065 @@ function renderStudentCard(record, exam, maxScore) {
     return card;
 }
 
+function setExportButtonsEnabled(enabled) {
+    const htmlBtn = $('downloadHtmlReport');
+    const pdfBtn = $('exportPdfReport');
+    if (htmlBtn) htmlBtn.disabled = !enabled;
+    if (pdfBtn) pdfBtn.disabled = !enabled;
+}
+
+function escapeReportHtml(value) {
+    if (typeof ACG?.esc === 'function') return ACG.esc(value);
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }[ch]));
+}
+
+function formatReportTimestampFile(date = new Date()) {
+    const pad2 = n => String(n).padStart(2, '0');
+    return (
+        `${date.getFullYear()}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}`
+        + `-${pad2(date.getHours())}${pad2(date.getMinutes())}`
+    );
+}
+
+function sanitizeFilenamePart(text, fallback = 'report') {
+    const cleaned = String(text ?? '')
+        .trim()
+        .replace(/[\\/:*?"<>|\r\n\t]+/g, '_')
+        .replace(/\s+/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 48);
+    return cleaned || fallback;
+}
+
+function resolveStudentDisplayName(record) {
+    const u = !teacher ? ACG.user() : null;
+    const username = String(record?.username || u?.username || '').trim();
+    const displayName = String(record?.name || u?.name || '').trim();
+    if (displayName && username && displayName !== username) {
+        return `${displayName} (${username})`;
+    }
+    return displayName || username || '學生';
+}
+
+function buildReportFileBase(exam, records, now = new Date()) {
+    const examPart = sanitizeFilenamePart(exam?.title, 'exam');
+    const primaryRecord = Array.isArray(records) && records.length === 1 ? records[0] : null;
+    const studentPart = primaryRecord
+        ? sanitizeFilenamePart(primaryRecord.username || ACG.user()?.username, 'student')
+        : 'all';
+    return `exam-report-${examPart}-${studentPart}-${formatReportTimestampFile(now)}`;
+}
+
+// Strict student-safe public test case extractor for exported reports (never emits hidden test cases)
+function extractPublicTestCasesForReport(item) {
+    if (Array.isArray(item?.test_cases) && item.test_cases.length) {
+        return item.test_cases
+            .filter(tc => !tc?.hidden)
+            .map((tc, idx) => ({
+                index: tc.index ?? (idx + 1),
+                input: String(tc.input ?? ''),
+                expected: String(tc.expected ?? ''),
+                actual: String(tc.actual ?? ''),
+                passed: Boolean(tc.passed),
+                error: tc.error ? String(tc.error) : null,
+            }));
+    }
+    const rawCases = item?.sandbox?.case_outputs;
+    if (Array.isArray(rawCases) && rawCases.length) {
+        return rawCases
+            .filter(tc => !tc?.hidden)
+            .map((tc, idx) => ({
+                index: idx + 1,
+                input: String(tc.input ?? ''),
+                expected: String(tc.expected ?? tc.standardOutput ?? ''),
+                actual: String(tc.actual ?? tc.userOutput ?? ''),
+                passed: Boolean(tc.passed),
+                error: tc.error ? String(tc.error) : null,
+            }));
+    }
+    return [];
+}
+
+function buildStandaloneReportCss() {
+    return `
+    :root {
+      color-scheme: light;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .report-shell {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 24px 40px;
+    }
+    .doc-header {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-top: 4px solid #1d4ed8;
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 18px;
+    }
+    .doc-kicker {
+      margin: 0 0 4px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #1d4ed8;
+    }
+    .doc-title {
+      margin: 0 0 10px;
+      font-size: 24px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .doc-meta-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      font-size: 13px;
+      color: #475569;
+    }
+    .doc-meta-item strong {
+      color: #1e293b;
+    }
+    .student-section {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+    }
+    .student-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #e2e8f0;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .student-name {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .student-sub {
+      margin: 4px 0 0;
+      font-size: 12.5px;
+      color: #475569;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-confirmed, .tier-full, .pill-pass {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #10b981;
+    }
+    .tier-mid {
+      background: #fff7ed;
+      color: #c2410c;
+      border-color: #f97316;
+    }
+    .badge-failed, .tier-low, .pill-fail {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #ef4444;
+    }
+    .badge-pending, .tier-pending {
+      background: #f1f5f9;
+      color: #475569;
+      border-color: #94a3b8;
+    }
+    .score-banner {
+      margin-top: 14px;
+      padding: 14px 18px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .score-banner-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .score-label {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #475569;
+    }
+    .score-value {
+      font-size: 24px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .score-value.is-full { color: #047857; }
+    .score-value.is-mid { color: #c2410c; }
+    .score-value.is-low { color: #b91c1c; }
+    .score-value.is-pending { color: #475569; }
+    .score-progress {
+      margin-top: 10px;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    .score-progress-bar {
+      height: 100%;
+      border-radius: 999px;
+    }
+    .score-progress-bar.is-full { background: #10b981; }
+    .score-progress-bar.is-mid { background: #f97316; }
+    .score-progress-bar.is-low { background: #ef4444; }
+    .overall-feedback {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 9px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      font-size: 13.5px;
+      white-space: pre-wrap;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .q-list {
+      margin-top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .q-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 16px 18px;
+      background: #ffffff;
+    }
+    .q-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .q-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .sub-block {
+      margin-top: 14px;
+    }
+    .sub-block-title {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e293b;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .code-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #475569;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .legend-dot.is-err { background: #ef4444; }
+    .legend-dot.is-pos { background: #10b981; }
+    .code-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .code-box-head {
+      padding: 6px 12px;
+      background: #f1f5f9;
+      border-bottom: 1px solid #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: #1d4ed8;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .code-empty {
+      padding: 12px 14px;
+      font-size: 13px;
+      color: #64748b;
+      font-style: italic;
+    }
+    .code-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+      tab-size: 4;
+    }
+    .code-row td {
+      padding: 1px 0;
+      vertical-align: top;
+    }
+    .code-ln {
+      width: 44px;
+      padding: 1px 8px 1px 6px !important;
+      text-align: right;
+      color: #64748b;
+      border-right: 1px solid #e2e8f0;
+      user-select: none;
+    }
+    .code-flag {
+      width: 22px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 11px;
+      user-select: none;
+    }
+    .code-text {
+      padding: 1px 10px 1px 4px !important;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      color: #1e293b;
+    }
+    .code-row.is-error-line {
+      background: #fee2e2;
+    }
+    .code-row.is-error-line .code-ln {
+      background: #fecaca;
+      color: #991b1b;
+      font-weight: 700;
+      box-shadow: inset 4px 0 0 #dc2626;
+    }
+    .code-row.is-error-line .code-flag {
+      color: #b91c1c;
+    }
+    .code-row.is-positive-line {
+      background: #dcfce7;
+    }
+    .code-row.is-positive-line .code-ln {
+      background: #bbf7d0;
+      color: #065f46;
+      font-weight: 700;
+      box-shadow: inset 4px 0 0 #059669;
+    }
+    .code-row.is-positive-line .code-flag {
+      color: #047857;
+    }
+    /* Monaco VS light syntax token colors */
+    .acg-tok-comment  { color: #008000; font-style: italic; }
+    .acg-tok-string   { color: #a31515; }
+    .acg-tok-preproc  { color: #af00db; }
+    .acg-tok-control  { color: #af00db; }
+    .acg-tok-keyword  { color: #0000ff; }
+    .acg-tok-type     { color: #267f99; }
+    .acg-tok-number   { color: #098658; }
+    .acg-tok-function { color: #795e26; }
+
+    .compile-error-box {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fef2f2;
+      border: 1px solid #ef4444;
+      color: #991b1b;
+      font-size: 12.5px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .compile-error-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .compile-error-body {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .rule-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .rule-table th,
+    .rule-table td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .rule-table th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 700;
+    }
+    .rule-table tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .rule-table th:nth-child(1),
+    .rule-table td:nth-child(1) { width: 36%; }
+    .rule-table th:nth-child(2),
+    .rule-table td:nth-child(2) { width: 78px; white-space: nowrap; }
+    .rule-score {
+      font-weight: 700;
+      color: #1d4ed8;
+      font-variant-numeric: tabular-nums;
+    }
+    .rule-pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .rule-pill.is-ai { background: #e0e7ff; color: #3730a3; }
+    .rule-pill.is-auto { background: #d1fae5; color: #065f46; }
+    .line-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #fff7ed;
+      border: 1px solid #f97316;
+      color: #c2410c;
+      white-space: nowrap;
+    }
+    .line-badge.is-positive {
+      background: #ecfdf5;
+      border-color: #10b981;
+      color: #047857;
+    }
+    .tests-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .test-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .test-card {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .test-card.is-pass { border-left: 4px solid #10b981; }
+    .test-card.is-fail { border-left: 4px solid #ef4444; }
+    .test-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .io-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .io-col { min-width: 0; }
+    .io-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
+      margin-bottom: 4px;
+    }
+    .io-pre {
+      margin: 0;
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #0f172a;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .io-pre.is-empty {
+      color: #64748b;
+      font-style: italic;
+    }
+    .test-err {
+      margin-top: 8px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: #fef2f2;
+      border: 1px solid #ef4444;
+      color: #991b1b;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .feedback-box {
+      padding: 11px 14px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      color: #1e293b;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .pending-note {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px dashed #94a3b8;
+      color: #475569;
+      font-size: 13px;
+    }
+    .doc-footer {
+      margin-top: 20px;
+      padding-top: 12px;
+      border-top: 1px solid #cbd5e1;
+      font-size: 12px;
+      color: #64748b;
+      text-align: center;
+    }
+    @page {
+      size: A4;
+      margin: 14mm;
+    }
+    @media (max-width: 720px) {
+      .io-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        font-size: 12px;
+      }
+      .report-shell {
+        max-width: none;
+        padding: 0;
+      }
+      .student-section {
+        border: 1px solid #cbd5e1;
+        padding: 14px 16px;
+      }
+      .doc-header {
+        padding: 14px 16px;
+      }
+    }
+    `;
+}
+
+function renderReportCodeHtml(code, errorLines, positiveLines) {
+    const raw = typeof code === 'string' ? code : '';
+    const errSet = new Set(ACGCode.sanitizeLineNumbers(errorLines));
+    const posSet = new Set(
+        ACGCode.sanitizeLineNumbers(positiveLines).filter(ln => !errSet.has(ln))
+    );
+
+    const legendParts = [];
+    if (errSet.size) {
+        legendParts.push(`<span><span class="legend-dot is-err"></span>問題／錯誤行（${errSet.size} 行）</span>`);
+    }
+    if (posSet.size) {
+        legendParts.push(`<span><span class="legend-dot is-pos"></span>正向／正確行（${posSet.size} 行）</span>`);
+    }
+    const legendHtml = legendParts.length
+        ? `<div class="code-legend">${legendParts.join('')}</div>`
+        : '';
+
+    if (!raw.trim()) {
+        return `
+          <div class="sub-block">
+            <div class="sub-block-title"><span>作答程式碼</span>${legendHtml}</div>
+            <div class="code-box"><div class="code-empty">（本題未作答）</div></div>
+          </div>
+        `;
+    }
+
+    const highlighted = ACGCode.highlightLines(raw);
+    const rowsHtml = highlighted.map((lineHtml, idx) => {
+        const lineNum = idx + 1;
+        const isErr = errSet.has(lineNum);
+        const isPos = !isErr && posSet.has(lineNum);
+        const rowCls = isErr ? 'code-row is-error-line' : (isPos ? 'code-row is-positive-line' : 'code-row');
+        const flag = isErr ? '✗' : (isPos ? '✓' : '');
+        return `<tr class="${rowCls}"><td class="code-ln">${lineNum}</td><td class="code-flag">${flag}</td><td class="code-text">${lineHtml || ' '}</td></tr>`;
+    }).join('');
+
+    return `
+      <div class="sub-block">
+        <div class="sub-block-title"><span>作答程式碼</span>${legendHtml}</div>
+        <div class="code-box">
+          <div class="code-box-head">C/C++ · 共 ${highlighted.length} 行</div>
+          <table class="code-table"><tbody>${rowsHtml}</tbody></table>
+        </div>
+      </div>
+    `;
+}
+
+function renderReportTestCasesHtml(item) {
+    const cases = extractPublicTestCasesForReport(item);
+    const hiddenSummary = item?.hidden_tests_summary;
+    const hasHiddenSummary = hiddenSummary && Number(hiddenSummary.total) > 0;
+    if (!cases.length && !hasHiddenSummary) return '';
+
+    const pills = [];
+    if (cases.length) {
+        const passedCnt = cases.filter(c => c.passed).length;
+        const cls = passedCnt === cases.length ? 'pill-pass' : 'pill-fail';
+        pills.push(`<span class="badge ${cls}">公開測資通過 ${passedCnt} / ${cases.length} 筆</span>`);
+    }
+    if (hasHiddenSummary) {
+        const hPassed = Number(hiddenSummary.passed) || 0;
+        const hTotal = Number(hiddenSummary.total) || 0;
+        const cls = hPassed === hTotal ? 'pill-pass' : 'pill-fail';
+        pills.push(`<span class="badge ${cls}">隱藏測資通過 ${hPassed} / ${hTotal} 筆</span>`);
+    }
+
+    const cardsHtml = cases.map(tc => {
+        const renderIo = (label, val, emptyHint) => {
+            const isEmpty = val === '';
+            return `
+              <div class="io-col">
+                <div class="io-label">${escapeReportHtml(label)}</div>
+                <pre class="io-pre${isEmpty ? ' is-empty' : ''}">${escapeReportHtml(isEmpty ? emptyHint : val)}</pre>
+              </div>
+            `;
+        };
+        const errHtml = tc.error
+            ? `<div class="test-err">執行錯誤：${escapeReportHtml(tc.error)}</div>`
+            : '';
+        return `
+          <div class="test-card ${tc.passed ? 'is-pass' : 'is-fail'}">
+            <div class="test-card-head">
+              <span>公開測資 #${escapeReportHtml(tc.index)}</span>
+              <span class="badge ${tc.passed ? 'pill-pass' : 'pill-fail'}">${tc.passed ? '通過 ✓' : '未通過 ✗'}</span>
+            </div>
+            <div class="io-grid">
+              ${renderIo('輸入 (stdin)', tc.input, '（無輸入）')}
+              ${renderIo('預期輸出 (expected)', tc.expected, '（空字串）')}
+              ${renderIo('實際輸出 (actual)', tc.actual, '（無輸出）')}
+            </div>
+            ${errHtml}
+          </div>
+        `;
+    }).join('');
+
+    return `
+      <div class="sub-block">
+        <div class="sub-block-title">
+          <span>公開測資輸入與輸出比對</span>
+          <div class="tests-summary">${pills.join('')}</div>
+        </div>
+        ${cases.length ? `<div class="test-list">${cardsHtml}</div>` : ''}
+      </div>
+    `;
+}
+
+function renderReportStudentSectionHtml(record, exam, maxScore) {
+    const st = STATUS_META[record.status] || { label: record.status || '未知', badgeCls: 'badge-pending' };
+    const isConfirmed = record.status === 'confirmed' && record.score !== null && record.score !== undefined;
+    const tier = isConfirmed ? getScoreTier(record.score, maxScore) : 'pending';
+    const pct = isConfirmed && maxScore > 0
+        ? Math.min(100, Math.max(0, (Number(record.score) / maxScore) * 100))
+        : 0;
+    const studentName = resolveStudentDisplayName(record);
+    const updatedText = ACG.formatLocalDateTime(record.updated_at);
+    const scoreDisplay = isConfirmed
+        ? `${record.score} / ${maxScore}（${Math.round(pct)}%）`
+        : (record.status === 'failed' ? '評分異常' : st.label);
+
+    const progressHtml = isConfirmed
+        ? `<div class="score-progress"><div class="score-progress-bar is-${tier}" style="width:${pct.toFixed(1)}%"></div></div>`
+        : '';
+
+    const overallFeedbackText = typeof record.result?.feedback === 'string' && record.result.feedback.trim()
+        ? record.result.feedback.trim()
+        : '';
+    const overallFeedbackHtml = overallFeedbackText
+        ? `<div class="overall-feedback"><strong>整體評語：</strong>\n${escapeReportHtml(overallFeedbackText)}</div>`
+        : '';
+
+    let bodyHtml = '';
+    const items = Array.isArray(record.result?.items) ? record.result.items : [];
+    const questions = Array.isArray(exam.questions) ? exam.questions : [];
+    const qCount = Math.max(items.length, questions.length);
+
+    if (isConfirmed && qCount > 0) {
+        const qCards = [];
+        for (let i = 0; i < qCount; i++) {
+            const item = items[i] || null;
+            const q = questions[i] || null;
+            const qMax = Number(item?.max_points ?? q?.points ?? 0);
+            const qScore = item?.score !== undefined && item?.score !== null ? Number(item.score) : null;
+            const qTier = qScore !== null ? getScoreTier(qScore, qMax) : 'pending';
+            const qTitle = `第 ${i + 1} 題 · ${item?.title || q?.title || '未命名題目'}`;
+            const qScorePill = qScore !== null && Number.isFinite(qScore)
+                ? `<span class="badge tier-${qTier}">${escapeReportHtml(`${qScore} / ${qMax}`)}</span>`
+                : '';
+
+            const compileErr = item?.compile_error || null;
+            const compileLines = compileErr
+                ? ACGCode.sanitizeLineNumbers(
+                    Array.isArray(compileErr.error_lines) && compileErr.error_lines.length
+                        ? compileErr.error_lines
+                        : ACGCode.extractCompileErrorLines(compileErr.message)
+                )
+                : [];
+
+            const breakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
+            const allErrorLines = [...compileLines, ...ACGCode.sanitizeLineNumbers(item?.error_lines)];
+            const allPositiveLines = [...ACGCode.sanitizeLineNumbers(item?.highlight_lines)];
+
+            const breakdownRowsHtml = breakdown.map((b, bIdx) => {
+                const isAuto = b.type === 'auto_test';
+                const { lines: resolvedLines, mode: resolvedMode } = ACGCode.resolveRuleHighlight(b, compileLines);
+                if (resolvedLines.length) {
+                    if (resolvedMode === 'positive') allPositiveLines.push(...resolvedLines);
+                    else allErrorLines.push(...resolvedLines);
+                }
+                const lineBadge = resolvedLines.length
+                    ? `<span class="line-badge${resolvedMode === 'positive' ? ' is-positive' : ''}">${escapeReportHtml(ACGCode.formatLineBadge(resolvedLines))}</span>`
+                    : '';
+                const ruleName = b.rule || `規則 ${(b.rule_index ?? bIdx) + 1}`;
+                return `
+                  <tr>
+                    <td>
+                      <span class="rule-pill ${isAuto ? 'is-auto' : 'is-ai'}">${isAuto ? '自動測資' : 'AI 評斷'}</span>
+                      <span>${escapeReportHtml(ruleName)}</span>${lineBadge}
+                    </td>
+                    <td class="rule-score">${escapeReportHtml(`${b.earned_score ?? 0} / ${b.max_score ?? 0}`)}</td>
+                    <td>${escapeReportHtml(b.reason || '—')}</td>
+                  </tr>
+                `;
+            }).join('');
+
+            const codeHtml = renderReportCodeHtml(record.answers?.[i], allErrorLines, allPositiveLines);
+
+            const compileErrHtml = compileErr && compileErr.message
+                ? `
+                  <div class="sub-block">
+                    <div class="compile-error-box">
+                      <div class="compile-error-head">
+                        <span>編譯錯誤訊息</span>
+                        ${compileLines.length ? `<span class="line-badge">${escapeReportHtml(ACGCode.formatLineBadge(compileLines))}</span>` : ''}
+                      </div>
+                      <pre class="compile-error-body">${escapeReportHtml(compileErr.message)}</pre>
+                    </div>
+                  </div>
+                `
+                : '';
+
+            const breakdownHtml = breakdown.length
+                ? `
+                  <div class="sub-block">
+                    <div class="sub-block-title"><span>評分規則得分與扣分原因</span></div>
+                    <table class="rule-table">
+                      <thead><tr><th>評分規則</th><th>得分</th><th>扣分原因與修正建議</th></tr></thead>
+                      <tbody>${breakdownRowsHtml}</tbody>
+                    </table>
+                  </div>
+                `
+                : '';
+
+            const testsHtml = renderReportTestCasesHtml(item);
+
+            const feedbackHtml = item?.feedback && String(item.feedback).trim()
+                ? `
+                  <div class="sub-block">
+                    <div class="sub-block-title"><span>AI 改進建議與整體評語</span></div>
+                    <div class="feedback-box">${escapeReportHtml(String(item.feedback).trim())}</div>
+                  </div>
+                `
+                : '';
+
+            qCards.push(`
+              <section class="q-card">
+                <div class="q-head">
+                  <h3 class="q-title">${escapeReportHtml(qTitle)}</h3>
+                  ${qScorePill}
+                </div>
+                ${codeHtml}
+                ${compileErrHtml}
+                ${breakdownHtml}
+                ${testsHtml}
+                ${feedbackHtml}
+              </section>
+            `);
+        }
+        bodyHtml = `<div class="q-list">${qCards.join('')}</div>`;
+    } else if (!isConfirmed) {
+        const pendingText = record.status === 'failed'
+            ? '本場測驗評分發生異常，請靜候教師處理後重新查看。'
+            : '成績尚未最終確認，確認後將顯示各題得分、程式碼標記與 AI 回饋。';
+        bodyHtml = `<div class="pending-note">${escapeReportHtml(pendingText)}</div>`;
+    }
+
+    return `
+      <article class="student-section">
+        <div class="student-head">
+          <div>
+            <h2 class="student-name">${escapeReportHtml(studentName)}</h2>
+            <p class="student-sub">紀錄更新時間：${escapeReportHtml(updatedText)}</p>
+          </div>
+          <span class="badge ${escapeReportHtml(st.badgeCls)}">${escapeReportHtml(st.label)}</span>
+        </div>
+        <div class="score-banner">
+          <div class="score-banner-top">
+            <span class="score-label">最終成績</span>
+            <strong class="score-value is-${tier}">${escapeReportHtml(scoreDisplay)}</strong>
+          </div>
+          ${progressHtml}
+        </div>
+        ${overallFeedbackHtml}
+        ${bodyHtml}
+      </article>
+    `;
+}
+
+function buildStandaloneReportHtml(state, options = {}) {
+    const { exam, records, maxScore } = state;
+    const now = options.now instanceof Date ? options.now : new Date();
+    const docTitle = options.title || buildReportFileBase(exam, records, now);
+    const examWindow = (exam?.start || exam?.end)
+        ? `${ACG.formatLocalDateTime(exam.start)} ～ ${ACG.formatLocalDateTime(exam.end)}`
+        : '未設定測驗時間';
+    const exportedText = ACG.formatLocalDateTime(now);
+    const sectionsHtml = records.map(r => renderReportStudentSectionHtml(r, exam, maxScore)).join('\n');
+
+    return `<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>${escapeReportHtml(docTitle)}</title>
+  <style>${buildStandaloneReportCss()}</style>
+</head>
+<body>
+  <div class="report-shell">
+    <header class="doc-header">
+      <p class="doc-kicker">AI Code Grader · 正式測驗分析報告</p>
+      <h1 class="doc-title">${escapeReportHtml(exam?.title || '正式考試成績')}</h1>
+      <div class="doc-meta-grid">
+        <div class="doc-meta-item"><strong>測驗時間：</strong>${escapeReportHtml(examWindow)}</div>
+        <div class="doc-meta-item"><strong>滿分：</strong>${escapeReportHtml(maxScore)} 分</div>
+        <div class="doc-meta-item"><strong>匯出時間：</strong>${escapeReportHtml(exportedText)}</div>
+      </div>
+    </header>
+    ${sectionsHtml}
+    <footer class="doc-footer">
+      本報告為離線自包含檔案，僅收錄學生端可見之評分結果與公開測資比對資訊，不包含隱藏測資內容或內部評分模型細節。
+    </footer>
+  </div>
+</body>
+</html>`;
+}
+
+function downloadHtmlReport() {
+    if (!currentReportState || !currentReportState.records.length) return;
+    const now = new Date();
+    const fileBase = buildReportFileBase(currentReportState.exam, currentReportState.records, now);
+    const html = buildStandaloneReportHtml(currentReportState, { now, title: fileBase });
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${fileBase}.html`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportPdfReport() {
+    if (!currentReportState || !currentReportState.records.length) return;
+    const now = new Date();
+    const fileBase = buildReportFileBase(currentReportState.exam, currentReportState.records, now);
+    const html = buildStandaloneReportHtml(currentReportState, { now, title: fileBase });
+
+    const prevTitle = document.title;
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    document.body.append(iframe);
+
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        document.title = prevTitle;
+        iframe.remove();
+    };
+
+    try {
+        const doc = iframe.contentDocument || iframe.contentWindow?.document;
+        if (!doc || !iframe.contentWindow) {
+            cleanup();
+            window.print();
+            return;
+        }
+        doc.open();
+        doc.write(html);
+        doc.close();
+
+        const triggerPrint = () => {
+            try {
+                document.title = fileBase;
+                iframe.contentWindow.focus();
+                iframe.contentWindow.onafterprint = cleanup;
+                iframe.contentWindow.print();
+            } catch {
+                cleanup();
+                window.print();
+                return;
+            }
+            setTimeout(cleanup, 2000);
+        };
+
+        if (doc.readyState === 'complete') {
+            setTimeout(triggerPrint, 80);
+        } else {
+            iframe.onload = () => setTimeout(triggerPrint, 80);
+        }
+    } catch {
+        cleanup();
+        window.print();
+    }
+}
+
+window.ACGExamReport = {
+    buildStandaloneReportHtml,
+    extractPublicTestCasesForReport,
+    buildReportFileBase,
+};
+
 async function render() {
     try {
         const examUuid = $('exams').value;
         const exam = exams.find(x => x.uuid === examUuid);
-        if (!exam) return;
+        if (!exam) {
+            currentReportState = null;
+            setExportButtonsEnabled(false);
+            return;
+        }
 
         const { data } = await Portal.request('/exams/' + encodeURIComponent(examUuid) + '/results');
         const maxScore = (exam.questions || []).reduce((s, q) => s + Number(q.points || 0), 0);
+        const records = Array.isArray(data) ? data : [];
 
         $('rows').replaceChildren();
-        if (!data || !data.length) {
+        if (!records.length) {
+            currentReportState = null;
+            setExportButtonsEnabled(false);
             const empty = document.createElement('div');
             empty.className = 'report-empty';
             empty.textContent = '目前尚未有這場測驗的作答或成績紀錄。';
             $('rows').append(empty);
         } else {
-            for (const record of data) {
+            currentReportState = { exam, records, maxScore };
+            setExportButtonsEnabled(true);
+            for (const record of records) {
                 $('rows').append(renderStudentCard(record, exam, maxScore));
             }
         }
         $('status').textContent = '最後更新：' + ACG.formatLocalDateTime(new Date());
     } catch (e) {
+        currentReportState = null;
+        setExportButtonsEnabled(false);
         $('status').textContent = e.message;
     }
 }
 
 $('refresh').onclick = render;
+if ($('downloadHtmlReport')) $('downloadHtmlReport').onclick = downloadHtmlReport;
+if ($('exportPdfReport')) $('exportPdfReport').onclick = exportPdfReport;
 $('exams').onchange = () => {
+    currentReportState = null;
+    setExportButtonsEnabled(false);
     const url = new URL(location.href);
     url.searchParams.set('exam', $('exams').value);
     history.replaceState(null, '', url.pathname + url.search);
