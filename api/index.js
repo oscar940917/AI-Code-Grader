@@ -1,9 +1,8 @@
-import 'dotenv/config';
+import CONFIG from './config.js';
 import path from 'path';
 import fs from 'fs/promises';
 import express from 'express';
 
-import CONFIG from './config.js';
 import { exeSB_cpp } from './src/exeSB.js';
 import { callAI_after_CPL } from './src/callAI.js';
 import APP from './src/app.js';

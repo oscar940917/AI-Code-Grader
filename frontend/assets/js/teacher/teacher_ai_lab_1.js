@@ -8,8 +8,9 @@ let busy = false;
 let stopped = false;
 
 async function py(path, body) {
-    const r = await fetch('http://127.0.0.1:8000/api/grading/' + path, {
+    const r = await fetch('/api/grading/' + path, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(65000)

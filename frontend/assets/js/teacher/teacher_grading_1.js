@@ -75,9 +75,10 @@ async function simulateAIGrading() {
             `;
     lucide.createIcons();
     try {
-        // 3. 發送 POST 請求到 FastAPI 後端 API
-        const response = await fetch('http://127.0.0.1:8000/api/grading/rubric-evaluate', {
+        // 3. 發送 POST 請求到 FastAPI 後端 API（經由 /api/grading 代理）
+        const response = await fetch('/api/grading/rubric-evaluate', {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 problem_title: selectedQuestion.title + "\n" + selectedQuestion.description,

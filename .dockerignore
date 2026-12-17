@@ -1,0 +1,32 @@
+# Git & editor metadata
+.git
+.gitignore
+.gitattributes
+*.code-workspace
+
+# Secrets (injected at runtime via env_file / environment, never baked into images)
+.env
+**/.env
+
+# Local dependencies & virtual environments
+node_modules
+**/node_modules
+.venv
+**/.venv
+venv
+**/venv
+__pycache__
+**/__pycache__
+*.pyc
+
+# Runtime data, logs, database files, and sandbox temp folders
+.logs
+**/.logs
+.tmp
+.old
+.ref
+.test
+.doc
+data
+database
+api/sandbox
