@@ -5,12 +5,13 @@ import fs from 'fs';
 import path from 'path';
 
 import CONFIG from '../config.js';
-import { softAuth } from './auth.js';
+import { auth, softAuth } from './auth.js';
 import { Roles } from './users.js';
 
 
 // app new, JSON (2mb limit to comfortably support rich HTML question descriptions)
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
@@ -152,6 +153,44 @@ async function registerRoutes(cPath, rPath = '') {
 
 // routes
 await registerRoutes(CONFIG.PATH_ROUTES);
+
+// proxy /api/grading/* to internal FastAPI (chatgpt-service) so browser clients never hit :8000 directly
+const FASTAPI_BASE_URL = (process.env.FASTAPI_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+const FASTAPI_ORIGIN = new URL(FASTAPI_BASE_URL).origin;
+const GRADING_PROXY_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS) || 60000) + 5000;
+
+app.use('/api/grading', auth, async (req, res) => {
+  try {
+    const targetUrl = new URL(req.originalUrl, FASTAPI_BASE_URL);
+    if (targetUrl.origin !== FASTAPI_ORIGIN || !targetUrl.pathname.startsWith('/api/grading')) {
+      return res.status(400).json({ detail: 'Invalid grading target path' });
+    }
+
+    const hasBody = !['GET', 'HEAD'].includes(req.method.toUpperCase());
+    const upstreamRes = await fetch(targetUrl, {
+      method: req.method,
+      headers: {
+        Accept: req.get('accept') || 'application/json',
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: hasBody ? JSON.stringify(req.body ?? {}) : undefined,
+      signal: AbortSignal.timeout(GRADING_PROXY_TIMEOUT_MS),
+    });
+
+    const contentType = upstreamRes.headers.get('content-type');
+    if (contentType) {
+      res.setHeader('Content-Type', contentType);
+    }
+    const bodyBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+    return res.status(upstreamRes.status).send(bodyBuffer);
+  } catch (err) {
+    const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+    console.error('[APP] /api/grading proxy error:', err?.message || err);
+    return res.status(isTimeout ? 504 : 502).json({
+      detail: isTimeout ? 'ChatGPT 評分服務逾時' : '無法連線至 ChatGPT 評分服務',
+    });
+  }
+});
 
 // errors
 app.use((err, req, res, next) => {

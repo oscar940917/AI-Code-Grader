@@ -39,8 +39,9 @@ async function runCode() {
         // ================================
         // 呼叫 FastAPI
         // ================================
-        const response = await fetch('http://localhost:8000/api/grading/', {
+        const response = await fetch('/api/grading/', {
             method: 'POST',
+            credentials: 'include',
             headers: {
                 'Content-Type': 'application/json'
             },

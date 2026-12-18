@@ -173,6 +173,12 @@ export function spawnProcess(bin, args, options = {}) {
   });
 }
 
+// resolve sandbox base dir: prefer SANDBOX_TMP_DIR so host & container share identical bind-mount paths
+export function getSandboxBaseDir() {
+  const customDir = process.env.SANDBOX_TMP_DIR?.trim();
+  return customDir ? path.resolve(customDir) : CONFIG.PATH_SANDBOX;
+}
+
 /**
  *  SB(Docker) compile and test
  * @name exeSB_cpp
@@ -190,7 +196,7 @@ export async function exeSB_cpp(topic_cases, inputCode) {
   const codeStats = computeCodeStats(codeText);
 
   // use an isolated per-run folder so concurrent exam grading calls don't overwrite each other
-  const runDir = path.join(CONFIG.PATH_SANDBOX, runId);
+  const runDir = path.join(getSandboxBaseDir(), runId);
 
   console.log(
     `[SB][START] run_id=${runId} started_at=${startedAtIso} cases=${cases.length} code_lines=${codeStats.lines} code_bytes=${codeStats.bytes}`
@@ -376,6 +382,7 @@ export async function exeSB_cpp(topic_cases, inputCode) {
 
 export default {
   exeSB_cpp,
+  getSandboxBaseDir,
   normalizeOutput,
   buildDockerRunArgs,
   spawnProcess,

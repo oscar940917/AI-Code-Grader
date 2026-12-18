@@ -1,9 +1,12 @@
+import dotenv from 'dotenv';
 import path from 'path';
 import url from 'url';
 
+// Load unified root .env for local execution (does not override container-injected env vars)
+dotenv.config({ path: path.resolve(import.meta.dirname, '../.env'), quiet: true });
 
 // constant
-export const IS_IN_DEV = true;
+export const IS_IN_DEV = process.env.NODE_ENV !== 'production';
 
 // Port
 export const PORT = 3000;

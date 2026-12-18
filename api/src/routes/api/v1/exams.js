@@ -22,7 +22,8 @@ const MAX_QUESTIONS = 50;
 const MAX_RULES_PER_QUESTION = 50;
 const MAX_CODE_LENGTH = 50000;
 const AI_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS) || 60000);
-const GPT_EXAM_API_URL = 'http://127.0.0.1:8000/api/grading/automatic-exam';
+const FASTAPI_BASE_URL = (process.env.FASTAPI_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+const GPT_EXAM_API_URL = `${FASTAPI_BASE_URL}/api/grading/automatic-exam`;
 
 const DEFAULT_AI_GRADING_CONFIG = {
   criteria: '',
