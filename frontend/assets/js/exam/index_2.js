@@ -5,6 +5,38 @@ let isExamSandboxRunning = false;
 let lastExamClosedState = false;
 let examDescPanelOpen = true;
 
+function renderExamIoPre(pre, val, emptyFallback) {
+    if (window.ACGInvisible?.renderIntoPre) {
+        return window.ACGInvisible.renderIntoPre(pre, val, {
+            emptyText: emptyFallback,
+            emptyClass: 'is-muted',
+        });
+    }
+    if (val === null || val === undefined || val === '') {
+        pre.className = 'is-muted';
+        pre.textContent = emptyFallback;
+    } else {
+        pre.classList.remove('is-muted');
+        pre.textContent = String(val);
+    }
+    return null;
+}
+
+if (window.ACGInvisible) {
+    const outWrap = document.querySelector('.output-container');
+    if (outWrap) {
+        window.ACGInvisible.bindContainer(outWrap, 'io');
+    }
+    const actionsWrap = document.querySelector('.exam-test-actions');
+    if (actionsWrap && !actionsWrap.querySelector('[data-acg-invis-toggle="io"]')) {
+        actionsWrap.prepend(window.ACGInvisible.createToggleButton({
+            scope: 'io',
+            label: '顯示不可見字元',
+            compact: true,
+        }));
+    }
+}
+
 function getQuestionPublicTests(q) {
     if (!q || !Array.isArray(q.public_tests)) return [];
     return q.public_tests
@@ -127,12 +159,7 @@ function renderExamDefaultTests(publicTests) {
             const lbl = document.createElement('label');
             lbl.textContent = lblTxt;
             const pre = document.createElement('pre');
-            if (val === '') {
-                pre.className = 'is-muted';
-                pre.textContent = emptyFallback;
-            } else {
-                pre.textContent = val;
-            }
+            renderExamIoPre(pre, val, emptyFallback);
             col.append(lbl, pre);
             return col;
         };
@@ -305,12 +332,7 @@ function renderExamSandboxResult(data) {
             const lbl = document.createElement('label');
             lbl.textContent = lblTxt;
             const pre = document.createElement('pre');
-            if (val === null || val === undefined || val === '') {
-                pre.className = 'is-muted';
-                pre.textContent = mutedFallback;
-            } else {
-                pre.textContent = String(val);
-            }
+            renderExamIoPre(pre, val, mutedFallback);
             col.append(lbl, pre);
             return col;
         };

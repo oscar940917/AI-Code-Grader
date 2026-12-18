@@ -700,11 +700,17 @@ html[data-acg-theme="light"] .q-tag-diff-none {
     border: 1px solid #1e293b;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12px;
+    line-height: 1.55;
     color: #e2e8f0;
     white-space: pre-wrap;
     word-break: break-word;
     max-height: 110px;
     overflow: auto;
+}
+
+.q-test-io-two pre.is-muted {
+    color: #64748b;
+    font-style: italic;
 }
 
 .q-custom-textarea {
@@ -752,7 +758,8 @@ html[data-acg-theme="light"] .q-tag-diff-none {
     margin-bottom: 12px;
 }
 
-.q-run-summary-left {
+.q-run-summary-left,
+.q-run-summary-right {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -860,6 +867,7 @@ html[data-acg-theme="light"] .q-tag-diff-none {
     border: 1px solid #1e293b;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12px;
+    line-height: 1.55;
     color: #e2e8f0;
     white-space: pre-wrap;
     word-break: break-word;

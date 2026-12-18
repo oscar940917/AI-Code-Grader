@@ -62,6 +62,7 @@ function renderTestCasesSection(item) {
 
     const wrap = document.createElement('div');
     wrap.className = 'report-tests-section';
+    window.ACGInvisible?.bindContainer(wrap, 'io');
 
     const head = document.createElement('div');
     head.className = 'report-tests-head';
@@ -70,6 +71,9 @@ function renderTestCasesSection(item) {
     title.className = 'report-tests-title';
     title.textContent = '測資輸入與輸出比對';
     head.append(title);
+
+    const controls = document.createElement('div');
+    controls.className = 'report-tests-controls';
 
     const pills = document.createElement('div');
     pills.className = 'report-tests-pills';
@@ -86,7 +90,17 @@ function renderTestCasesSection(item) {
         hp.textContent = `隱藏測資通過 ${hiddenSummary.passed} / ${hiddenSummary.total} 筆`;
         pills.append(hp);
     }
-    head.append(pills);
+    controls.append(pills);
+
+    if (cases.length && window.ACGInvisible?.createToggleButton) {
+        controls.append(window.ACGInvisible.createToggleButton({
+            scope: 'io',
+            label: '顯示不可見字元',
+            compact: true,
+        }));
+    }
+
+    head.append(controls);
     wrap.append(head);
 
     if (cases.length) {
@@ -131,7 +145,12 @@ function renderTestCasesSection(item) {
                 lbl.textContent = label;
                 const pre = document.createElement('pre');
                 pre.className = 'report-test-io-pre';
-                if (value === '') {
+                if (window.ACGInvisible?.renderIntoPre) {
+                    window.ACGInvisible.renderIntoPre(pre, value, {
+                        emptyText: emptyHint,
+                        emptyClass: 'is-empty',
+                    });
+                } else if (value === '') {
                     pre.classList.add('is-empty');
                     pre.textContent = emptyHint;
                 } else {

@@ -160,6 +160,34 @@ window.getLoadedQuestionUuid = () => loaded;
 // =========================================================
 // Default & Custom Test Case UI
 // =========================================================
+function renderTestIoPre(pre, value, emptyFallback) {
+  if (window.ACGInvisible?.renderIntoPre) {
+    return window.ACGInvisible.renderIntoPre(pre, value, {
+      emptyText: emptyFallback,
+      emptyClass: 'is-muted',
+    });
+  }
+  if (value === null || value === undefined || value === '') {
+    pre.classList.add('is-muted');
+    pre.textContent = emptyFallback;
+  } else {
+    pre.classList.remove('is-muted');
+    pre.textContent = String(value);
+  }
+  return null;
+}
+
+if (window.ACGInvisible) {
+  window.ACGInvisible.bindContainer($('sandboxPanel'), 'io');
+  const defHeadRight = $('defaultTestsHeadRight');
+  if (defHeadRight && !defHeadRight.querySelector('[data-acg-invis-toggle="io"]')) {
+    defHeadRight.prepend(window.ACGInvisible.createToggleButton({
+      scope: 'io',
+      label: '顯示不可見字元',
+    }));
+  }
+}
+
 function updateActionButtons() {
   if ($('send')) $('send').disabled = isTeacher || !loaded;
   if ($('runDefaultBtn')) {
@@ -202,14 +230,14 @@ function renderDefaultTestsPreview(tests) {
     const lblIn = document.createElement('label');
     lblIn.textContent = '輸入 (stdin)';
     const preIn = document.createElement('pre');
-    preIn.textContent = t.input === '' ? '（無輸入）' : String(t.input);
+    renderTestIoPre(preIn, t.input, '（無輸入）');
     colIn.append(lblIn, preIn);
 
     const colOut = document.createElement('div');
     const lblOut = document.createElement('label');
     lblOut.textContent = '預期輸出 (expected)';
     const preOut = document.createElement('pre');
-    preOut.textContent = t.output === '' ? '（空字串）' : String(t.output);
+    renderTestIoPre(preOut, t.output, '（空字串）');
     colOut.append(lblOut, preOut);
 
     grid.append(colIn, colOut);
@@ -348,11 +376,22 @@ function renderSandboxResult(data) {
 
   left.append(badge);
 
+  const right = document.createElement('div');
+  right.className = 'q-run-summary-right';
+
+  if (window.ACGInvisible?.createToggleButton) {
+    right.append(window.ACGInvisible.createToggleButton({
+      scope: 'io',
+      label: '顯示不可見字元',
+    }));
+  }
+
   const dur = document.createElement('span');
   dur.className = 'q-run-duration';
   dur.textContent = Number.isFinite(data.duration_ms) ? `耗時 ${data.duration_ms} ms` : '';
+  if (dur.textContent) right.append(dur);
 
-  bar.append(left, dur);
+  bar.append(left, right);
   area.append(bar);
 
   if (data.status === 'COMPILATION_ERROR' || data.status === 'UNAVAILABLE') {
@@ -407,12 +446,7 @@ function renderSandboxResult(data) {
       const lbl = document.createElement('label');
       lbl.textContent = label;
       const pre = document.createElement('pre');
-      if (text === null || text === undefined || text === '') {
-        pre.className = 'is-muted';
-        pre.textContent = mutedFallback;
-      } else {
-        pre.textContent = String(text);
-      }
+      renderTestIoPre(pre, text, mutedFallback);
       col.append(lbl, pre);
       return col;
     };

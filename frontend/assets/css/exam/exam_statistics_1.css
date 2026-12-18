@@ -516,6 +516,13 @@ main.exam-stat-main {
   color: #e2e8f0;
 }
 
+.report-tests-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .report-tests-pills {
   display: flex;
   flex-wrap: wrap;
@@ -639,7 +646,7 @@ main.exam-stat-main {
   border: 1px solid #1e293b;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.55;
   color: #e2e8f0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -863,8 +870,34 @@ main.exam-stat-main {
   .stat-back-link,
   .stat-status,
   .acg-code-copy,
+  .acg-iv-toggle,
   .report-code-panel-hint {
     display: none !important;
+  }
+
+  :root {
+    --acg-iv-sp-bg: rgba(2, 132, 199, 0.1);
+    --acg-iv-sp-bg-alt: rgba(2, 132, 199, 0.19);
+    --acg-iv-sp-border: rgba(2, 132, 199, 0.32);
+    --acg-iv-sp-dot: rgba(3, 105, 161, 0.56);
+    --acg-iv-tab-bg: rgba(79, 70, 229, 0.11);
+    --acg-iv-tab-border: rgba(79, 70, 229, 0.34);
+    --acg-iv-tab-fg: #4338ca;
+    --acg-iv-nl-bg: rgba(100, 116, 139, 0.12);
+    --acg-iv-nl-border: rgba(100, 116, 139, 0.34);
+    --acg-iv-nl-fg: #475569;
+    --acg-iv-cr-bg: #fffbeb;
+    --acg-iv-cr-border: #f59e0b;
+    --acg-iv-cr-fg: #b45309;
+    --acg-iv-zw-bg: #fdf2f8;
+    --acg-iv-zw-border: #db2777;
+    --acg-iv-zw-fg: #9d174d;
+    --acg-iv-sp-special-bg: #fffbeb;
+    --acg-iv-sp-special-border: #d97706;
+    --acg-iv-sp-special-fg: #92400e;
+    --acg-iv-ctrl-bg: #fef2f2;
+    --acg-iv-ctrl-border: #dc2626;
+    --acg-iv-ctrl-fg: #991b1b;
   }
 
   .acg-layout {

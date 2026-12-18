@@ -396,6 +396,13 @@ body.exam-workspace .main-container {
     gap: 6px;
 }
 
+.exam-test-actions button.acg-iv-toggle {
+    min-height: 27px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+}
+
 .exam-mini-run-btn,
 .exam-mini-tool-btn {
     padding: 5px 11px;
@@ -604,7 +611,7 @@ body.exam-workspace .main-container {
     color: #e2e8f0;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12px;
-    line-height: 1.45;
+    line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: break-word;
