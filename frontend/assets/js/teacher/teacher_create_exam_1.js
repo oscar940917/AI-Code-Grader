@@ -1,14 +1,67 @@
-// /teacher/exam/create - build/edit draft exams with per-question hybrid (ai / auto_test) grading rules
-if (ACG.user()?.role !== 'teacher') {
-    location.replace('/login');
-}
+// /teacher/exam/create - build/edit draft or published exams with per-question hybrid (ai / auto_test) grading rules
+const sessionReady = ['teacher', 'admin'].includes(ACG.user()?.role)
+    ? Promise.resolve(ACG.user())
+    : ACG.ensureSession(['teacher', 'admin']);
 
 const $ = id => document.getElementById(id);
 
 let examUuid = new URLSearchParams(location.search).get('uuid');
+let isEditingExisting = false;
+let isEditingPublished = false;
 let bankQuestions = []; // full question bank from GET /api/v1/questions
-// ordered list: [{ question_uuid, points, grading_rules: [{ type, rule, points, stdin?, expected_output? }] }]
+// ordered list: [{ question_uuid, points, grading_rules: [{ type, rule, points, visible_to_student, stdin?, expected_output? }] }]
 let selectedItems = [];
+// Single shared bank panel position state machine: 'top' (default, order: 2) | 'bottom' (order: 4) | 'closed' (display: none)
+let bankPanelPos = 'top';
+
+function applyBankPanelState() {
+    const panel = $('questionBankPanel');
+    const topBtn = $('bankToggleTopBtn');
+    const bottomBtn = $('bankToggleBottomBtn');
+    const quickBtn = $('bankQuickCollapseBtn');
+    const flow = $('examQuestionsFlow');
+    if (!panel) return;
+
+    const isTopOpen = bankPanelPos === 'top';
+    const isBottomOpen = bankPanelPos === 'bottom';
+    const isClosed = bankPanelPos === 'closed';
+
+    panel.classList.toggle('is-top', isTopOpen);
+    panel.classList.toggle('is-bottom', isBottomOpen);
+    panel.classList.toggle('is-closed', isClosed);
+    if (flow) flow.dataset.bankPos = bankPanelPos;
+
+    if (topBtn) {
+        topBtn.classList.toggle('is-active', isTopOpen);
+        topBtn.setAttribute('aria-expanded', String(isTopOpen));
+        topBtn.textContent = isTopOpen ? '▲ 收合題庫' : '▼ 新增題目';
+    }
+    if (bottomBtn) {
+        bottomBtn.classList.toggle('is-active', isBottomOpen);
+        bottomBtn.setAttribute('aria-expanded', String(isBottomOpen));
+        bottomBtn.textContent = isBottomOpen ? '▲ 收合題庫' : '▼ 新增題目';
+    }
+    if (quickBtn) {
+        quickBtn.textContent = isBottomOpen ? '▼ 收合題庫' : '▲ 收合題庫';
+    }
+}
+
+function toggleBankPanel(side) {
+    if (side !== 'top' && side !== 'bottom') return;
+    bankPanelPos = bankPanelPos === side ? 'closed' : side;
+    applyBankPanelState();
+}
+
+function closeBankPanel() {
+    bankPanelPos = 'closed';
+    applyBankPanelState();
+}
+
+window.ExamBankPanel = {
+    getState: () => bankPanelPos,
+    toggle: toggleBankPanel,
+    close: closeBankPanel,
+};
 
 function parseGrades(raw) {
     if (!raw) return {};
@@ -30,6 +83,7 @@ function extractInitialRulesFromBank(bankQ) {
             type: 'ai',
             rule: String(r?.name ?? r?.rule ?? '').trim(),
             points: Math.max(0, Number(r?.score ?? r?.points) || 0),
+            visible_to_student: r?.visible_to_student !== false,
         }));
     }
     if (Array.isArray(grades.rules) && grades.rules.length) {
@@ -37,9 +91,9 @@ function extractInitialRulesFromBank(bankQ) {
         for (const ruleText of grades.rules) {
             const m = String(ruleText).match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
             if (m) {
-                parsed.push({ type: 'ai', rule: m[1].trim(), points: Number(m[2]) });
+                parsed.push({ type: 'ai', rule: m[1].trim(), points: Number(m[2]), visible_to_student: true });
             } else if (String(ruleText).trim()) {
-                parsed.push({ type: 'ai', rule: String(ruleText).trim(), points: 0 });
+                parsed.push({ type: 'ai', rule: String(ruleText).trim(), points: 0, visible_to_student: true });
             }
         }
         return parsed;
@@ -73,7 +127,7 @@ function refreshRuleSumBadge(badgeEl, item) {
     const targetPts = Number(item.points) || 0;
     if (!rules.length) {
         badgeEl.className = 'q-rules-sum';
-        badgeEl.textContent = `未設定自訂規則（0 / ${targetPts} 分，將沿用預設規準）`;
+        badgeEl.textContent = `未設定自訂規則（0 / ${targetPts} 分，將沿用預設規則）`;
         return;
     }
     const sum = rules.reduce((acc, r) => acc + (Number(r.points) || 0), 0);
@@ -131,8 +185,8 @@ function addRuleToItem(itemIndex, ruleType = 'ai') {
     const remaining = Math.max(0, (Number(item.points) || 0) - used);
     item.grading_rules.push(
         ruleType === 'auto_test'
-            ? { type: 'auto_test', rule: `自動測資 #${item.grading_rules.length + 1}`, points: remaining, stdin: '', expected_output: '' }
-            : { type: 'ai', rule: '', points: remaining }
+            ? { type: 'auto_test', rule: `自動測資 #${item.grading_rules.length + 1}`, points: remaining, visible_to_student: true, stdin: '', expected_output: '' }
+            : { type: 'ai', rule: '', points: remaining, visible_to_student: true }
     );
     renderSelectedList();
 }
@@ -200,7 +254,7 @@ function renderBankList() {
             q.grades?.chapter || '未分類',
             q.grades?.difficulty || '未設定難度',
             `預設配分 ${Number(q.grades?.total) || 100} 分`,
-            `規準 ${ruleCount} 項`,
+            `規則 ${ruleCount} 項`,
             `測資 ${testCount} 筆`,
         ].join(' · ');
 
@@ -218,7 +272,7 @@ function renderSelectedList() {
     if (!selectedItems.length) {
         const p = document.createElement('p');
         p.className = 'text-sm text-slate-400';
-        p.textContent = '尚未勾選任何題目，請從左側題庫勾選加入。';
+        p.textContent = '尚未勾選任何題目，請從題庫面板勾選加入。';
         container.append(p);
         return;
     }
@@ -331,6 +385,7 @@ function renderSelectedList() {
             row.className = 'q-rule-row';
 
             const typeSelect = document.createElement('select');
+            typeSelect.className = 'rule-type-select';
             typeSelect.setAttribute('aria-label', '規則類型');
             typeSelect.add(new Option('AI 評斷', 'ai'));
             typeSelect.add(new Option('自動測資', 'auto_test'));
@@ -345,19 +400,44 @@ function renderSelectedList() {
                 renderSelectedList();
             };
 
-            const textInput = document.createElement('input');
-            textInput.type = 'text';
+            const textWrap = document.createElement('div');
+            textWrap.className = 'rule-text-wrap';
+
+            const textInput = document.createElement('textarea');
+            textInput.rows = 1;
             textInput.className = 'rule-text-input';
             textInput.placeholder = ruleType === 'auto_test'
                 ? `測資名稱（例如：基本測資 #${rIdx + 1}）`
-                : `規則 ${rIdx + 1}：例如正確讀取輸入並處理邊界條件`;
+                : `規則 ${rIdx + 1}：例如正確讀取輸入並處理邊界條件（點擊展開多行編輯）`;
             textInput.value = ruleObj.rule ?? '';
-            textInput.oninput = () => {
-                ruleObj.rule = textInput.value;
+
+            const autoResizeRuleTextarea = () => {
+                textInput.style.height = 'auto';
+                const nextH = Math.min(240, Math.max(112, (textInput.scrollHeight || 0) + 4));
+                textInput.style.height = `${nextH}px`;
             };
 
-            const ptsWrap = document.createElement('div');
-            ptsWrap.className = 'rule-pts-wrap';
+            textInput.addEventListener('focus', () => {
+                textWrap.classList.add('is-focused');
+                rCard.classList.add('is-editing-rule');
+                autoResizeRuleTextarea();
+            });
+            textInput.addEventListener('blur', () => {
+                textWrap.classList.remove('is-focused');
+                rCard.classList.remove('is-editing-rule');
+                textInput.style.height = '';
+                textInput.scrollTop = 0;
+            });
+            textInput.oninput = () => {
+                ruleObj.rule = textInput.value;
+                if (textWrap.classList.contains('is-focused')) {
+                    autoResizeRuleTextarea();
+                }
+            };
+            textInput.onchange = () => {
+                ruleObj.rule = textInput.value;
+            };
+            textWrap.append(textInput);
 
             const rPtsInput = document.createElement('input');
             rPtsInput.type = 'number';
@@ -366,22 +446,51 @@ function renderSelectedList() {
             rPtsInput.className = 'rule-pts-input';
             rPtsInput.value = String(ruleObj.points ?? 0);
             rPtsInput.oninput = () => {
-                ruleObj.points = Number(rPtsInput.value);
+                ruleObj.points = Math.max(0, Number(rPtsInput.value) || 0);
                 refreshRuleSumBadge(sumBadge, item);
             };
+            const ptsWrap = window.ScoreStepper
+                ? window.ScoreStepper.wrap(rPtsInput, { min: 0, unit: '分' })
+                : (() => {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'rule-pts-wrap';
+                    const unit = document.createElement('span');
+                    unit.className = 'text-xs text-slate-400';
+                    unit.textContent = '分';
+                    wrap.append(rPtsInput, unit);
+                    return wrap;
+                })();
 
-            const unit = document.createElement('span');
-            unit.className = 'text-xs text-slate-400';
-            unit.textContent = '分';
-            ptsWrap.append(rPtsInput, unit);
+            const isRuleVisible = ruleObj.visible_to_student !== false;
+            ruleObj.visible_to_student = isRuleVisible;
+            const visBtn = document.createElement('button');
+            visBtn.type = 'button';
+            visBtn.className = 'rule-vis-btn' + (isRuleVisible ? '' : ' is-hidden-rule');
+            visBtn.setAttribute('aria-pressed', String(isRuleVisible));
+            visBtn.textContent = isRuleVisible ? '公開' : '隱藏';
+            visBtn.title = isRuleVisible
+                ? '目前狀態：公開（學生可見此規則，點擊切換為隱藏）'
+                : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
+            visBtn.onclick = () => {
+                const nextVis = !(ruleObj.visible_to_student !== false);
+                ruleObj.visible_to_student = nextVis;
+                visBtn.textContent = nextVis ? '公開' : '隱藏';
+                visBtn.setAttribute('aria-pressed', String(nextVis));
+                visBtn.classList.toggle('is-hidden-rule', !nextVis);
+                visBtn.title = nextVis
+                    ? '目前狀態：公開（學生可見此規則，點擊切換為隱藏）'
+                    : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
+            };
 
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
-            delBtn.className = 'danger';
-            delBtn.textContent = '刪除';
+            delBtn.className = 'rule-del-btn';
+            delBtn.textContent = '×';
+            delBtn.title = '刪除此規則';
+            delBtn.setAttribute('aria-label', '刪除此規則');
             delBtn.onclick = () => removeRuleFromItem(index, rIdx);
 
-            row.append(typeSelect, textInput, ptsWrap, delBtn);
+            row.append(typeSelect, textWrap, ptsWrap, visBtn, delBtn);
             rCard.append(row);
 
             // when auto_test is selected, render stdin / expected_output editor + optional bank test import
@@ -516,6 +625,7 @@ async function store(pub) {
                     type,
                     rule: String(r.rule ?? '').trim(),
                     points: Number(r.points) || 0,
+                    visible_to_student: r.visible_to_student !== false,
                 };
                 if (type === 'auto_test') {
                     base.stdin = String(r.stdin ?? '');
@@ -568,7 +678,11 @@ async function store(pub) {
 
     try {
         $('msg').textContent = '儲存中...';
-        await Portal.request('/exams', 'POST', payload);
+        if (isEditingExisting && examUuid) {
+            await Portal.request('/exams/' + encodeURIComponent(examUuid), 'PUT', payload);
+        } else {
+            await Portal.request('/exams', 'POST', payload);
+        }
         location.href = '/teacher/exam/management';
     } catch (e) {
         $('msg').textContent = e.message;
@@ -580,13 +694,19 @@ window.store = store;
 for (const id of ['bankChapter', 'bankDifficulty', 'bankKeyword']) {
     $(id).oninput = renderBankList;
 }
+$('bankToggleTopBtn')?.addEventListener('click', () => toggleBankPanel('top'));
+$('bankToggleBottomBtn')?.addEventListener('click', () => toggleBankPanel('bottom'));
+$('bankQuickCollapseBtn')?.addEventListener('click', closeBankPanel);
+applyBankPanelState();
 for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPercent']) {
     $(id).addEventListener('input', updateCapHint);
     $(id).addEventListener('change', updateCapHint);
 }
 
-// load question bank first, then hydrate existing draft exam if ?uuid=... is present
+// load question bank first, then hydrate existing draft or published exam if ?uuid=... is present
 (async () => {
+    const user = await sessionReady;
+    if (!user) return;
     try {
         const qRes = await Portal.request('/questions');
         bankQuestions = (qRes.data || []).map(q => ({
@@ -599,12 +719,19 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
         }
 
         if (examUuid) {
-            $('pageTitle').textContent = '編輯考試';
             const eRes = await Portal.request('/exams/' + encodeURIComponent(examUuid));
             const old = eRes.data;
+            isEditingExisting = true;
+            isEditingPublished = old.status === 'published';
 
-            if (old.status === 'published') {
-                return location.replace('/teacher/ai/review?exam=' + encodeURIComponent(examUuid));
+            $('pageTitle').textContent = isEditingPublished ? '編輯考試（已發布）' : '編輯考試草稿';
+            if (isEditingPublished) {
+                if ($('saveDraftBtn')) $('saveDraftBtn').hidden = Number(old.attempt_count || 0) > 0;
+                if ($('publishBtn')) $('publishBtn').textContent = '儲存考試變更';
+                if (Number(old.attempt_count || 0) > 0) {
+                    $('msg').textContent = `提醒：此考試已有 ${old.attempt_count} 筆學生作答紀錄，修改題目或配分時請留意影響。`;
+                    $('msg').style.color = '#fcd34d';
+                }
             }
 
             $('title').value = old.title ?? '';
@@ -632,6 +759,7 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
                             type: r.type === 'auto_test' ? 'auto_test' : 'ai',
                             rule: String(r.rule ?? ''),
                             points: Number(r.points) || 0,
+                            visible_to_student: r.visible_to_student !== false,
                             ...(r.type === 'auto_test'
                                 ? {
                                     stdin: String(r.stdin ?? r.input ?? ''),

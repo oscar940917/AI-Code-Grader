@@ -1,3 +1,31 @@
+// 將登入錯誤映射為友善中文提示，嚴格避免渲染 Internal Error 或原始 Exception 字串
+function formatFriendlyLoginError(err) {
+    if (!err) return '登入失敗，請稍後再試';
+    const status = Number(err.status);
+    const code = String(err.code || '').toUpperCase();
+    const rawMsg = typeof err.message === 'string' ? err.message.trim() : '';
+
+    if (status === 401 || code === 'INVALID_CREDENTIALS') {
+        return '帳號或密碼錯誤';
+    }
+    if (status === 400) {
+        if (rawMsg && !/internal|error:|exception|syntaxerror|typeerror|http\s*\d+/i.test(rawMsg)) {
+            return rawMsg;
+        }
+        return '請輸入帳號與密碼';
+    }
+    if (status === 403) {
+        return '此帳號目前無法登入，請聯繫管理員';
+    }
+    if (status >= 500 || err.isNonJson || err.name === 'TypeError') {
+        return '伺服器暫時無法回應，請稍後再試';
+    }
+    if (!rawMsg || /internal|server\s*error|unknown\s*error|exception|stack|typeerror|syntaxerror|referenceerror|failed\s*to\s*fetch|networkerror|http\s*\d+/i.test(rawMsg)) {
+        return '登入失敗，請稍後再試';
+    }
+    return rawMsg;
+}
+
 // 正式資料庫登入
 async function handleLogin(event) {
     event.preventDefault();
@@ -5,9 +33,15 @@ async function handleLogin(event) {
     const password = document.getElementById('password').value;
     const btn = document.getElementById('submitBtn');
     const status = document.getElementById('status');
+
+    if (!username || !password) {
+        status.textContent = '請輸入帳號與密碼';
+        return;
+    }
+
     btn.disabled = true;
-    btn.textContent = "登入中...";
-    status.textContent = "";
+    btn.textContent = '登入中...';
+    status.textContent = '';
     try {
         // 呼叫 Node.js 登入 API
         const d = await Portal.request('/tokens', 'POST', {
@@ -15,20 +49,11 @@ async function handleLogin(event) {
             password
         });
         if (!d.user) {
-            throw new Error('登入回傳缺少使用者資料');
+            throw new Error('登入資料不完整，請稍後再試');
         }
         // 依照資料庫身分決定使用者權限
-        let actualRole;
-        if (d.user.role === 'admin') {
-            actualRole = 'teacher';
-        }
-        else if (d.user.role === 'ta') {
-            actualRole = 'ta';
-        }
-        else if (d.user.role === 'member') {
-            actualRole = 'student';
-        }
-        else {
+        const actualRole = ACG.normalizeRole(d.user.role);
+        if (!actualRole) {
             throw new Error('無法辨識使用者身分');
         }
         const u = {
@@ -40,21 +65,27 @@ async function handleLogin(event) {
         // 儲存前端登入資訊
         sessionStorage.setItem('acg_mode', 'live');
         sessionStorage.setItem('acg_user', JSON.stringify(u));
-        // 依照資料庫身分跳轉
+
+        // 若帶有合法的 next / redirect 參數，登入後優先跳回原目標頁
+        const params = new URLSearchParams(location.search);
+        const rawNext = params.get('next') || params.get('redirect') || '';
+        const safeNext = ACG.getSafeNextUrl(rawNext, actualRole);
+        if (safeNext) {
+            location.replace(safeNext);
+            return;
+        }
+
+        // 否則依照資料庫身分導向對應主頁
         if (actualRole === 'ta') {
             location.href = '/ta/dashboard';
-        }
-        else if (actualRole === 'teacher') {
+        } else if (actualRole === 'teacher') {
             location.href = '/teacher/dashboard';
-        }
-        else {
+        } else {
             location.href = '/student/dashboard';
         }
-    }
-    catch (e) {
-        status.textContent = e.message || '登入失敗';
-    }
-    finally {
+    } catch (e) {
+        status.textContent = formatFriendlyLoginError(e);
+    } finally {
         btn.disabled = false;
         btn.textContent = '登入';
     }

@@ -1,9 +1,8 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 
-import CONFIG from '../../../../config.js';
 import Users from '../../../users.js';
-import { auth } from '../../../auth.js';
+import { auth, getAuthCookieOptions } from '../../../auth.js';
 import { ErrorsCodes } from '../../../errors.js';
 
 const TOKEN_LIFE_TIME = '1h';
@@ -16,7 +15,11 @@ async function user_login(req, res) {
     if (typeof username !== 'string' || !username.trim() ||
         typeof password !== 'string' || !password ||
         username.length > 32 || password.length > 128) {
-      return res.status(400).json({ success: false, message: '請輸入帳號與密碼' });
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_INPUT',
+        message: '請輸入帳號與密碼',
+      });
     }
     const user = await Users.login(username.trim(), password);
     const activeRole = user.role === 'ta' ? 'member' : user.role;
@@ -33,14 +36,8 @@ async function user_login(req, res) {
       }
     );
 
-    // 設定 Cookie
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: !CONFIG.IS_IN_DEV,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 3600000
-    });
+    // 設定 Cookie（依實際 HTTP/HTTPS 請求動態設定 secure，確保本機 HTTP 與 Cloudflare Tunnel HTTPS 皆可用）
+    res.cookie('token', token, getAuthCookieOptions(req, { maxAge: 3600000 }));
 
     return res.json({
       message: 'Login successful',
@@ -54,21 +51,24 @@ async function user_login(req, res) {
     });
 
   } catch (e) {
-    console.error('[APP] Login error:', e);
-
     if (
-      e.code === ErrorsCodes.User.PasswordIncorrect ||
-      e.code === ErrorsCodes.User.UserNotFound
+      e?.code === ErrorsCodes.User.PasswordIncorrect ||
+      e?.code === ErrorsCodes.User.UserNotFound ||
+      e?.code === ErrorsCodes.User.LoginIncorrect
     ) {
       return res.status(401).json({
         success: false,
-        message: '帳號或密碼錯誤'
+        code: 'INVALID_CREDENTIALS',
+        message: '帳號或密碼錯誤',
       });
     }
 
+    console.error('[APP] Login error:', e?.message || e);
+
     return res.status(500).json({
       success: false,
-      message: '登入失敗，請稍後再試'
+      code: 'LOGIN_FAILED',
+      message: '登入失敗，請稍後再試',
     });
   }
 }
@@ -77,12 +77,7 @@ async function user_login(req, res) {
 async function user_logout(req, res) {
   try {
     // 即使 JWT 過期，也允許清除 Cookie
-    res.clearCookie('token', {
-      httpOnly: true,
-      secure: !CONFIG.IS_IN_DEV,
-      sameSite: 'lax',
-      path: '/'
-    });
+    res.clearCookie('token', getAuthCookieOptions(req));
 
     return res.json({
       success: true,
@@ -90,7 +85,7 @@ async function user_logout(req, res) {
     });
 
   } catch (e) {
-    console.error('[APP] Logout error:', e);
+    console.error('[APP] Logout error:', e?.message || e);
 
     return res.status(500).json({
       success: false,
@@ -130,13 +125,7 @@ function user_switchRole(req, res) {
     process.env.JWT_SECRET
   );
 
-  res.cookie('token', token, {
-    httpOnly: true,
-    secure: !CONFIG.IS_IN_DEV,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: remainingMs,
-  });
+  res.cookie('token', token, getAuthCookieOptions(req, { maxAge: remainingMs }));
 
   return res.status(200).json({
     success: true,

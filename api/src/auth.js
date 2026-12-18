@@ -3,6 +3,43 @@ import jwt from 'jsonwebtoken';
 
 import Users, {Roles} from './users.js';
 
+/**
+ * Determine whether the incoming request arrived over HTTPS (directly or via trusted reverse proxy
+ * such as Cloudflare Tunnel / ngrok). Allows local HTTP dev/test to retain auth cookies cleanly
+ * even when NODE_ENV=production.
+ * @param {ExpressRequest} req
+ * @returns {boolean}
+ */
+export function isHttpsRequest(req) {
+  if (!req) return false;
+  if (req.secure === true) return true;
+  const forwardedProto = typeof req.get === 'function'
+    ? req.get('x-forwarded-proto')
+    : req.headers?.['x-forwarded-proto'];
+  if (typeof forwardedProto === 'string') {
+    const firstProto = forwardedProto.split(',')[0].trim().toLowerCase();
+    if (firstProto === 'https') return true;
+  }
+  return false;
+}
+
+/**
+ * Consistent cookie options for setting and clearing the HttpOnly JWT auth cookie
+ * across both HTTPS (Cloudflare Tunnel / TLS) and local HTTP environments.
+ * @param {ExpressRequest} req
+ * @param {Object} [extra={}]
+ * @returns {Object}
+ */
+export function getAuthCookieOptions(req, extra = {}) {
+  return {
+    httpOnly: true,
+    secure: isHttpsRequest(req),
+    sameSite: 'lax',
+    path: '/',
+    ...extra,
+  };
+}
+
 // Database role is authoritative; only a TA may use student mode.
 function activeUser(user, claims) {
   const accountRole = user.role;
@@ -147,4 +184,6 @@ export default {
   softAuth,
   checkRole,
   softCheckRole,
+  isHttpsRequest,
+  getAuthCookieOptions,
 };

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"/>
   <link rel="stylesheet" href="/assets/css/common/question_renderer.css"/>
   <link rel="stylesheet" href="/assets/css/common/question_designer.css"/>
+  <link rel="stylesheet" href="/assets/css/common/score_stepper.css"/>
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -41,17 +42,20 @@
               上傳先前匯出的題目 JSON 檔案，驗證通過後將自動填入下方所有欄位供檢視與微調；檔案內既有 <code>id</code> / <code>uuid</code> 會一律忽略，確保建立為全新題目。
             </p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <input
               type="file"
               id="importJsonInput"
               accept=".json,application/json"
               class="sr-only"
-              aria-label="匯入題目 JSON 檔案"
+              aria-label="匯入單題 JSON 檔案"
             />
             <label for="importJsonInput" id="importJsonLabel" class="btn secondary" style="margin:0;cursor:pointer">
-              匯入題目 JSON（.json）
+              匯入單題 JSON
             </label>
+            <button type="button" id="openBatchImportBtn" class="btn secondary">
+              批量匯入 JSON（多題）
+            </button>
           </div>
         </div>
         <p id="importStatus" class="text-sm mt-2" role="status" aria-live="polite"></p>
@@ -123,12 +127,12 @@
         <section class="panel">
           <div class="section-head">
             <div>
-              <h2 style="margin:0">預設評分規準（<code>grades.rubrics</code>）</h2>
+              <h2 style="margin:0">預設評分規則（<code>grades.rubrics</code>）</h2>
               <p class="text-xs text-slate-400 mt-1">將同步維護 <code>grades.rules</code> 與預設總分。</p>
             </div>
             <div class="flex items-center gap-3">
               <span id="rubricTotalBadge" class="total-badge">預設總分：0 分</span>
-              <button type="button" id="addRubricBtn" class="secondary">＋ 新增規準</button>
+              <button type="button" id="addRubricBtn" class="secondary">＋ 新增規則</button>
             </div>
           </div>
           <div id="rubricsList" class="dynamic-list"></div>
@@ -136,15 +140,65 @@
 
         <div class="flex flex-wrap items-center gap-3">
           <button type="submit" id="saveBtn">建立題目</button>
-          <a id="view" class="btn secondary hidden" href="/questions" target="_blank" rel="noopener">檢視新題目</a>
+          <a id="view" class="btn secondary hidden" href="/questions">檢視新題目</a>
         </div>
         <p id="status" class="mt-4 text-sm" role="status" aria-live="polite"></p>
       </form>
     </main>
   </div>
+
+  <!-- Batch JSON Import Modal -->
+  <div id="batchImportModal" class="batch-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="batchModalTitle">
+    <div class="batch-modal-dialog">
+      <div class="batch-modal-head">
+        <div>
+          <h2 id="batchModalTitle" style="margin:0">批量匯入題目 JSON</h2>
+          <p class="text-xs text-slate-400 mt-1">可一次多選多個 <code>.json</code> 檔（單檔支援單題物件、題目陣列或 <code>{ "questions": [...] }</code>），單次合計最多 100 題；既有 id / uuid 會自動忽略。</p>
+        </div>
+        <button type="button" id="closeBatchModalBtn" class="secondary" style="min-height:34px;padding:4px 10px">✕</button>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-3">
+        <div>
+          <label for="batchFileInput" style="margin-top:0">選擇題目 JSON 檔案（可多選 .json）</label>
+          <input type="file" id="batchFileInput" accept=".json,application/json" multiple/>
+        </div>
+        <div>
+          <label for="batchDuplicatePolicy" style="margin-top:0">重複題目標題處理方式（冪等防護）</label>
+          <select id="batchDuplicatePolicy">
+            <option value="skip" selected>略過已存在同名題目（建議，防止重傳重複建立）</option>
+            <option value="overwrite">覆蓋更新已存在同名題目</option>
+            <option value="create">一律建立為全新題目</option>
+          </select>
+        </div>
+      </div>
+
+      <p id="batchModalStatus" class="text-sm mt-3" role="status" aria-live="polite"></p>
+      <div id="batchPreviewWrap" class="batch-preview-list hidden">
+        <table class="batch-preview-table">
+          <thead>
+            <tr>
+              <th style="width:44px">#</th>
+              <th>題目標題／來源檔案</th>
+              <th style="width:110px">章節／難度</th>
+              <th style="width:105px">測資／規則</th>
+              <th style="width:185px">預檢／建立結果</th>
+            </tr>
+          </thead>
+          <tbody id="batchPreviewBody"></tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2 mt-4">
+        <button type="button" id="cancelBatchBtn" class="secondary">關閉</button>
+        <button type="button" id="submitBatchBtn" disabled>開始批量建立</button>
+      </div>
+    </div>
+  </div>
   <script src="/assets/js/common/question_renderer.js"></script>
   <script src="/assets/js/common/question_designer.js"></script>
   <script src="/assets/js/common/question_json.js"></script>
+  <script src="/assets/js/common/score_stepper.js"></script>
   <script src="/assets/js/teacher/question_create_1.js"></script>
   <script src="/assets/js/teacher/question_create_2.js"></script>
 </body>

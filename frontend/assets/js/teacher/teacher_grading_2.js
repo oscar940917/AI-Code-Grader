@@ -12,11 +12,11 @@
         const grades = typeof q.grades === 'string' ? JSON.parse(q.grades) : q.grades;
         const rubrics = grades.rules.map(x => {
             const m = x.match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
-            if (!m) throw Error('無法解析規準：' + x);
+            if (!m) throw Error('無法解析規則：' + x);
             return { name: m[1], score: Number(m[2]) };
         });
         if (rubrics.reduce((a, r) => a + r.score, 0) !== Number(grades.total)) {
-            throw Error('規準總分不符');
+            throw Error('規則總分不符');
         }
         selectedSubmission = s;
         selectedQuestion = { ...q, rubrics, points: grades.total };

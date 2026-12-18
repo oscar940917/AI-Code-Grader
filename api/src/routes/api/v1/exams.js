@@ -141,6 +141,7 @@ function extractRubricsFromGrades(grades = {}, fallbackPoints = 0) {
     return grades.rubrics.map((r) => ({
       name: String(r?.name ?? ''),
       score: Number(r?.score) || 0,
+      visible_to_student: r?.visible_to_student !== false,
     }));
   }
 
@@ -149,7 +150,7 @@ function extractRubricsFromGrades(grades = {}, fallbackPoints = 0) {
     for (const ruleText of grades.rules) {
       const m = String(ruleText).match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
       if (m) {
-        parsed.push({ name: m[1].trim(), score: Number(m[2]) });
+        parsed.push({ name: m[1].trim(), score: Number(m[2]), visible_to_student: true });
       }
     }
     if (parsed.length) return parsed;
@@ -158,7 +159,7 @@ function extractRubricsFromGrades(grades = {}, fallbackPoints = 0) {
   // fallback single rubric so bank questions without explicit rules can still be graded cleanly
   const pts = Number(fallbackPoints) || Number(grades.total) || 0;
   if (pts > 0) {
-    return [{ name: '程式正確性與完整度', score: pts }];
+    return [{ name: '程式正確性與完整度', score: pts, visible_to_student: true }];
   }
   return [];
 }
@@ -183,6 +184,7 @@ export function normalizeGradingRules(raw) {
       points: Number.isFinite(Number(item?.points ?? item?.score))
         ? Math.max(0, Number(item?.points ?? item?.score))
         : 0,
+      visible_to_student: item?.visible_to_student !== false,
     };
     if (type === 'auto_test') {
       base.stdin = String(item?.stdin ?? item?.input ?? '').slice(0, 10000);
@@ -202,6 +204,7 @@ export function getEffectiveGradingRules(question) {
         type,
         rule: String(r.rule || '').trim() || (type === 'auto_test' ? `自動測資 #${idx + 1}` : '評分項目'),
         points: Math.max(0, Number(r.points) || 0),
+        visible_to_student: r?.visible_to_student !== false,
         ...(type === 'auto_test'
           ? {
               stdin: String(r.stdin ?? r.input ?? ''),
@@ -216,10 +219,11 @@ export function getEffectiveGradingRules(question) {
       type: 'ai',
       rule: String(r.name || '').trim() || '評分項目',
       points: Math.max(0, Number(r.score) || 0),
+      visible_to_student: r?.visible_to_student !== false,
     }));
   }
   const fallbackPts = Math.max(0, Number(question.points) || 0);
-  return [{ type: 'ai', rule: '程式正確性與完整度', points: fallbackPts }];
+  return [{ type: 'ai', rule: '程式正確性與完整度', points: fallbackPts, visible_to_student: true }];
 }
 
 // turn a joined exam_questions + questions row into internal model (with non-enumerable _id)
@@ -228,7 +232,11 @@ function mapExamQuestionRow(row) {
   const points = Number(row.points ?? grades.total ?? 0);
   const customRules = normalizeGradingRules(parseJsonField(row.grading_rules));
   const rubrics = customRules.length
-    ? customRules.map((r) => ({ name: r.rule, score: r.points }))
+    ? customRules.map((r) => ({
+        name: r.rule,
+        score: r.points,
+        visible_to_student: r.visible_to_student !== false,
+      }))
     : extractRubricsFromGrades(grades, points);
 
   const question = {
@@ -314,8 +322,68 @@ async function loadExamById(examId, executor = DB) {
   return buildExamModel(examRows[0], questionRows);
 }
 
-// hide rubrics/hidden tests/ai_grading_config from students, and hide question details before exam starts
-function maskExamForStudent(examData) {
+// compute exam phase string strictly from UTC timestamps
+export function resolveExamPhase(examData, nowMs = Date.now()) {
+  if (examData?.status === 'draft') return 'draft';
+  const startMs = parseUtcMs(examData?.start);
+  const endMs = parseUtcMs(examData?.end);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return 'unscheduled';
+  }
+  if (nowMs < startMs) return 'upcoming';
+  if (nowMs >= endMs) return 'ended';
+  return 'active';
+}
+
+// build safe pre-exam preview payload (exposes schedule, full description, question count & point distribution,
+// NEVER leaks question titles, statements, hidden tests, or hidden rubrics before exam starts)
+export function buildPreExamPreview(examData, attemptStatus = null, nowMs = Date.now()) {
+  const startMs = parseUtcMs(examData?.start);
+  const endMs = parseUtcMs(examData?.end);
+  const durationMinutes = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+    ? Math.round((endMs - startMs) / 60000)
+    : null;
+  const questions = Array.isArray(examData?.questions) ? examData.questions : [];
+  const totalPoints = questions.reduce((sum, q) => sum + (Number(q?.points) || 0), 0);
+  const aiCfg = normalizeAiGradingConfig(examData?.ai_grading_config);
+
+  const answeringRules = [
+    '作答期間系統將自動暫存各題程式碼草稿，請於截止時間前確認提交。',
+    '考試時間結束時，尚未手動交卷的作答將自動鎖定並送入評分排程。',
+    '作答過程中僅提供各題公開範例測資與自訂測資沙盒試跑，隱藏測資僅於正式評分時執行。',
+  ];
+  if (aiCfg.allow_partial_on_compile_error || aiCfg.allow_partial_on_test_fail) {
+    answeringRules.push(`本場測驗支援部分給分機制（未通過編譯或測資時，單題最高給分上限為 ${aiCfg.partial_score_cap_percent}%）。`);
+  } else {
+    answeringRules.push('本場測驗須通過編譯與測資驗證才可取得對應分數。');
+  }
+
+  return {
+    uuid: examData.uuid,
+    title: examData.title,
+    desc: examData.description ?? examData.desc ?? '',
+    description: examData.description ?? examData.desc ?? '',
+    start: examData.start,
+    end: examData.end,
+    status: examData.status,
+    phase: resolveExamPhase(examData, nowMs),
+    duration_minutes: durationMinutes,
+    question_count: questions.length,
+    total_points: totalPoints,
+    questions_summary: questions.map((q, idx) => ({
+      index: idx + 1,
+      order_index: q.order_index ?? idx,
+      points: Number(q.points) || 0,
+    })),
+    answering_rules: answeringRules,
+    attempt_status: attemptStatus,
+    server_now: new Date(nowMs).toISOString(),
+  };
+}
+
+// hide hidden rubrics/hidden tests/ai_grading_config from students, and hide question details before exam starts
+// strictly preserves full question.points (total denominator never shrinks)
+export function maskExamForStudent(examData) {
   const now = Date.now();
   const startMs = parseUtcMs(examData.start);
   const notStartedYet = Number.isFinite(startMs) && now < startMs;
@@ -323,7 +391,8 @@ function maskExamForStudent(examData) {
 
   return {
     ...publicExam,
-    questions: examData.questions.map(({ grading_rules, rubrics, tests, ...publicQuestion }) => {
+    questions: (examData.questions || []).map((q) => {
+      const { grading_rules, rubrics, tests, ...publicQuestion } = q;
       if (notStartedYet) {
         return {
           uuid: publicQuestion.uuid,
@@ -331,8 +400,24 @@ function maskExamForStudent(examData) {
           points: publicQuestion.points,
         };
       }
+      // Strictly expose ONLY rules marked visible_to_student !== false (and never expose auto_test stdin/expected_output)
+      const effectiveRules = getEffectiveGradingRules(q);
+      const visibleRules = effectiveRules
+        .filter((r) => r.visible_to_student !== false)
+        .map((r) => ({
+          type: r.type === 'auto_test' ? 'auto_test' : 'ai',
+          rule: r.rule,
+          points: r.points,
+          visible_to_student: true,
+        }));
       return {
         ...publicQuestion,
+        grading_rules: visibleRules,
+        rubrics: visibleRules.map((r) => ({
+          name: r.rule,
+          score: r.points,
+          visible_to_student: true,
+        })),
         // Strictly expose only non-hidden example test cases for live exam dry-run preview
         public_tests: filterPublicQuestionTests(tests),
       };
@@ -541,7 +626,13 @@ async function exams_list(req, res) {
     for (const examRow of examRows) {
       const [questionRows] = await DB.query(DB.STMT.exam_questions.get_by_exam, [examRow.id]);
       const formatted = buildExamModel(examRow, questionRows);
-      exams.push(isAdmin ? formatted : maskExamForStudent(formatted));
+      if (isAdmin) {
+        const [attCntRows] = await DB.query(DB.STMT.exams.count_attempts, [examRow.id]);
+        formatted.attempt_count = Number(attCntRows[0]?.cnt || 0);
+        exams.push(formatted);
+      } else {
+        exams.push(maskExamForStudent(formatted));
+      }
     }
 
     return res.status(200).json({
@@ -554,141 +645,170 @@ async function exams_list(req, res) {
 }
 
 /**
+ * Create or update an exam (shared helper for POST /api/v1/exams and PUT /api/v1/exams/:uuid) - Admin only
+ * @param {ExpressRequest} req
+ * @param {Object} payload
+ * @param {Object} [options={}]
+ * @param {boolean} [options.allowUpdatePublished=false]
+ * @param {string|null} [options.explicitExamUuid=null]
+ * @returns {Promise<{ examUuid: string, updated: boolean }>}
+ */
+async function persistExamPayload(req, payload, { allowUpdatePublished = false, explicitExamUuid = null } = {}) {
+  const effectivePayload = explicitExamUuid
+    ? { ...payload, uuid: explicitExamUuid }
+    : payload;
+  validateExamPayload(effectivePayload);
+
+  const examUuid = (typeof effectivePayload.uuid === 'string' && effectivePayload.uuid.trim())
+    ? effectivePayload.uuid.trim()
+    : randomUUID();
+  const description = String(effectivePayload.desc ?? effectivePayload.description ?? '');
+  // store strictly normalized UTC ISO 8601 strings ending in 'Z'
+  const startTime = normalizeToUtcIso(effectivePayload.start);
+  const endTime = normalizeToUtcIso(effectivePayload.end);
+  const aiGradingConfigJson = JSON.stringify(normalizeAiGradingConfig(effectivePayload.ai_grading_config));
+
+  let wasUpdated = false;
+  await DB.transaction(async (tx) => {
+    const [existingRows] = await tx.query(DB.STMT.exams.get_by_uuid_for_update, [examUuid]);
+    let examId;
+
+    if (existingRows.length) {
+      const existing = existingRows[0];
+      if (existing.owner_id !== req.user._id) {
+        throw createHttpError('不可修改此考試', 403);
+      }
+      if (existing.status === 'published' && !allowUpdatePublished) {
+        throw createHttpError('不可修改此考試', 403);
+      }
+      // Prevent reverting a published exam with existing student attempts back to draft
+      if (existing.status === 'published' && effectivePayload.status === 'draft') {
+        const [attRows] = await tx.query(DB.STMT.exams.count_attempts, [existing.id]);
+        if (Number(attRows[0]?.cnt || 0) > 0) {
+          throw createHttpError('已有學生作答紀錄的已發布考試不可退回草稿狀態', 400);
+        }
+      }
+      examId = existing.id;
+      wasUpdated = true;
+      await tx.query(DB.STMT.exams.update, [
+        effectivePayload.title.trim(),
+        description,
+        startTime,
+        endTime,
+        effectivePayload.status,
+        effectivePayload.mode,
+        effectivePayload.threshold,
+        aiGradingConfigJson,
+        examId,
+      ]);
+    } else {
+      if (explicitExamUuid) {
+        throw createHttpError('找不到考試', 404);
+      }
+      const [insertRes] = await tx.query(DB.STMT.exams.create, [
+        examUuid,
+        req.user._id,
+        effectivePayload.title.trim(),
+        description,
+        startTime,
+        endTime,
+        effectivePayload.status,
+        effectivePayload.mode,
+        effectivePayload.threshold,
+        aiGradingConfigJson,
+      ]);
+      examId = insertRes.insertId;
+    }
+
+    // track old question links so we can unlink removed ones at the end
+    const [currentLinks] = await tx.query(DB.STMT.exam_questions.get_by_exam, [examId]);
+    const oldQuestionIds = new Set(currentLinks.map((row) => row.question_id));
+    const keptQuestionIds = new Set();
+
+    // normalize and sort incoming question_uuid list by order_index (or array order)
+    const normalizedItems = effectivePayload.questions.map((rawItem, idx) => {
+      const questionUuid = typeof rawItem === 'string'
+        ? rawItem
+        : (rawItem.question_uuid ?? rawItem.uuid);
+      const orderIndex = typeof rawItem === 'object' && Number.isInteger(rawItem.order_index)
+        ? rawItem.order_index
+        : idx;
+      const explicitPoints = typeof rawItem === 'object' && rawItem.points !== undefined
+        ? Number(rawItem.points)
+        : undefined;
+      const gradingRules = typeof rawItem === 'object' && Array.isArray(rawItem.grading_rules)
+        ? normalizeGradingRules(rawItem.grading_rules)
+        : [];
+      return { questionUuid, orderIndex, explicitPoints, gradingRules };
+    }).sort((a, b) => a.orderIndex - b.orderIndex);
+
+    // strictly bind existing questions from the questions bank (never duplicate rows in questions)
+    for (let i = 0; i < normalizedItems.length; i++) {
+      const item = normalizedItems[i];
+      const [qRows] = await tx.query(DB.STMT.questions.get_by_uuid, [item.questionUuid]);
+      if (!qRows.length) {
+        throw createHttpError(`找不到指定的題庫題目 (${item.questionUuid})`, 404);
+      }
+
+      const existingQuestion = qRows[0];
+      const existingGrades = parseJsonField(existingQuestion.grades) ?? {};
+      const questionId = existingQuestion.id;
+
+      if (keptQuestionIds.has(questionId)) {
+        throw createHttpError('同一場考試不可重複加入相同題目', 400);
+      }
+
+      const defaultPoints = Number(existingGrades.total) > 0 ? Number(existingGrades.total) : 100;
+      const points = item.explicitPoints !== undefined ? item.explicitPoints : defaultPoints;
+
+      if (effectivePayload.status === 'published') {
+        validatePublishedQuestion({
+          title: existingQuestion.title,
+          description: existingQuestion.description,
+          points,
+        });
+        // enforce rule sum === question points strictly on publish (draft allows partial work in progress)
+        if (item.gradingRules.length > 0) {
+          const rulePointsSum = item.gradingRules.reduce((sum, r) => sum + Number(r.points || 0), 0);
+          if (rulePointsSum !== points) {
+            throw createHttpError(
+              `第 ${i + 1} 題的 AI 評分規則配分總和（${rulePointsSum} 分）必須等於該題配分（${points} 分）`,
+              400
+            );
+          }
+        }
+      }
+
+      keptQuestionIds.add(questionId);
+      const gradingRulesJson = item.gradingRules.length ? JSON.stringify(item.gradingRules) : null;
+      await tx.query(DB.STMT.exam_questions.upsert, [
+        examId,
+        questionId,
+        i,
+        points,
+        gradingRulesJson,
+      ]);
+    }
+
+    // unlink any questions removed from this exam (keep them in questions bank for reuse)
+    for (const oldQuestionId of oldQuestionIds) {
+      if (keptQuestionIds.has(oldQuestionId)) continue;
+      await tx.query(DB.STMT.exam_questions.delete_link, [examId, oldQuestionId]);
+    }
+  });
+
+  return { examUuid, updated: wasUpdated };
+}
+
+/**
  * Create or update a draft exam (POST /api/v1/exams) - Admin only
- * Supports creating new questions or reusing existing bank questions via UUID
- * through the M2M exam_questions table with order_index.
  * @param {ExpressRequest} req
  * @param {ExpressResponse} res
  * @returns {Promise<void>}
  */
 async function exams_save(req, res) {
   try {
-    const payload = req.body;
-    validateExamPayload(payload);
-
-    const examUuid = (typeof payload.uuid === 'string' && payload.uuid.trim())
-      ? payload.uuid.trim()
-      : randomUUID();
-    const description = String(payload.desc ?? payload.description ?? '');
-    // store strictly normalized UTC ISO 8601 strings ending in 'Z'
-    const startTime = normalizeToUtcIso(payload.start);
-    const endTime = normalizeToUtcIso(payload.end);
-    const aiGradingConfigJson = JSON.stringify(normalizeAiGradingConfig(payload.ai_grading_config));
-
-    await DB.transaction(async (tx) => {
-      const [existingRows] = await tx.query(DB.STMT.exams.get_by_uuid_for_update, [examUuid]);
-      let examId;
-
-      if (existingRows.length) {
-        const existing = existingRows[0];
-        if (existing.owner_id !== req.user._id || existing.status === 'published') {
-          throw createHttpError('不可修改此考試', 403);
-        }
-        examId = existing.id;
-        await tx.query(DB.STMT.exams.update, [
-          payload.title.trim(),
-          description,
-          startTime,
-          endTime,
-          payload.status,
-          payload.mode,
-          payload.threshold,
-          aiGradingConfigJson,
-          examId,
-        ]);
-      } else {
-        const [insertRes] = await tx.query(DB.STMT.exams.create, [
-          examUuid,
-          req.user._id,
-          payload.title.trim(),
-          description,
-          startTime,
-          endTime,
-          payload.status,
-          payload.mode,
-          payload.threshold,
-          aiGradingConfigJson,
-        ]);
-        examId = insertRes.insertId;
-      }
-
-      // track old question links so we can unlink removed ones at the end
-      const [currentLinks] = await tx.query(DB.STMT.exam_questions.get_by_exam, [examId]);
-      const oldQuestionIds = new Set(currentLinks.map((row) => row.question_id));
-      const keptQuestionIds = new Set();
-
-      // normalize and sort incoming question_uuid list by order_index (or array order)
-      const normalizedItems = payload.questions.map((rawItem, idx) => {
-        const questionUuid = typeof rawItem === 'string'
-          ? rawItem
-          : (rawItem.question_uuid ?? rawItem.uuid);
-        const orderIndex = typeof rawItem === 'object' && Number.isInteger(rawItem.order_index)
-          ? rawItem.order_index
-          : idx;
-        const explicitPoints = typeof rawItem === 'object' && rawItem.points !== undefined
-          ? Number(rawItem.points)
-          : undefined;
-        const gradingRules = typeof rawItem === 'object' && Array.isArray(rawItem.grading_rules)
-          ? normalizeGradingRules(rawItem.grading_rules)
-          : [];
-        return { questionUuid, orderIndex, explicitPoints, gradingRules };
-      }).sort((a, b) => a.orderIndex - b.orderIndex);
-
-      // strictly bind existing questions from the questions bank (never duplicate rows in questions)
-      for (let i = 0; i < normalizedItems.length; i++) {
-        const item = normalizedItems[i];
-        const [qRows] = await tx.query(DB.STMT.questions.get_by_uuid, [item.questionUuid]);
-        if (!qRows.length) {
-          throw createHttpError(`找不到指定的題庫題目 (${item.questionUuid})`, 404);
-        }
-
-        const existingQuestion = qRows[0];
-        const existingGrades = parseJsonField(existingQuestion.grades) ?? {};
-        const questionId = existingQuestion.id;
-
-        if (keptQuestionIds.has(questionId)) {
-          throw createHttpError('同一場考試不可重複加入相同題目', 400);
-        }
-
-        const defaultPoints = Number(existingGrades.total) > 0 ? Number(existingGrades.total) : 100;
-        const points = item.explicitPoints !== undefined ? item.explicitPoints : defaultPoints;
-
-        if (payload.status === 'published') {
-          validatePublishedQuestion({
-            title: existingQuestion.title,
-            description: existingQuestion.description,
-            points,
-          });
-          // enforce rule sum === question points strictly on publish (draft allows partial work in progress)
-          if (item.gradingRules.length > 0) {
-            const rulePointsSum = item.gradingRules.reduce((sum, r) => sum + Number(r.points || 0), 0);
-            if (rulePointsSum !== points) {
-              throw createHttpError(
-                `第 ${i + 1} 題的 AI 評分規則配分總和（${rulePointsSum} 分）必須等於該題配分（${points} 分）`,
-                400
-              );
-            }
-          }
-        }
-
-        keptQuestionIds.add(questionId);
-        const gradingRulesJson = item.gradingRules.length ? JSON.stringify(item.gradingRules) : null;
-        await tx.query(DB.STMT.exam_questions.upsert, [
-          examId,
-          questionId,
-          i,
-          points,
-          gradingRulesJson,
-        ]);
-      }
-
-      // unlink any questions removed from this exam (keep them in questions bank for reuse)
-      for (const oldQuestionId of oldQuestionIds) {
-        if (keptQuestionIds.has(oldQuestionId)) continue;
-        await tx.query(DB.STMT.exam_questions.delete_link, [examId, oldQuestionId]);
-      }
-    });
-
+    const { examUuid } = await persistExamPayload(req, req.body, { allowUpdatePublished: false });
     return res.status(200)
       .location(`/api/v1/exams/${examUuid}`)
       .json({
@@ -697,6 +817,146 @@ async function exams_save(req, res) {
       });
   } catch (err) {
     return handleExamError(err, res, '/api/v1/exams');
+  }
+}
+
+/**
+ * Update an existing exam (draft or published) by UUID (PUT /api/v1/exams/:uuid) - Admin owner only
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<void>}
+ */
+async function exams_update(req, res) {
+  try {
+    const examUuid = req.params?.uuid;
+    if (!isValidUUID(examUuid)) {
+      throw createHttpError('考試 UUID 格式錯誤', 400);
+    }
+    await persistExamPayload(req, req.body, {
+      allowUpdatePublished: true,
+      explicitExamUuid: examUuid,
+    });
+    const refreshed = await loadExamByUuid(examUuid);
+    const [attCntRows] = await DB.query(DB.STMT.exams.count_attempts, [refreshed._id]);
+    refreshed.attempt_count = Number(attCntRows[0]?.cnt || 0);
+    return res.status(200).json({
+      success: true,
+      uuid: examUuid,
+      data: refreshed,
+    });
+  } catch (err) {
+    return handleExamError(err, res, `PUT /api/v1/exams/${req.params?.uuid}`);
+  }
+}
+
+/**
+ * Delete an exam by UUID (DELETE /api/v1/exams/:uuid) - Admin owner only
+ * Safely removes exam-scoped submissions & attempts without affecting question bank or practice records.
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<void>}
+ */
+async function exams_delete(req, res) {
+  try {
+    const examUuid = req.params?.uuid;
+    if (!isValidUUID(examUuid)) {
+      throw createHttpError('考試 UUID 格式錯誤', 400);
+    }
+
+    const result = await DB.transaction(async (tx) => {
+      const [examRows] = await tx.query(DB.STMT.exams.get_by_uuid_for_update, [examUuid]);
+      if (!examRows.length) {
+        throw createHttpError('找不到考試', 404);
+      }
+      const examRow = examRows[0];
+      if (examRow.owner_id !== req.user._id) {
+        throw createHttpError('無權限刪除此考試', 403);
+      }
+
+      const [subFiles] = await tx.query(DB.STMT.exams.get_attempt_submission_files, [examRow.id]);
+      const [attCntRows] = await tx.query(DB.STMT.exams.count_attempts, [examRow.id]);
+      const deletedAttempts = Number(attCntRows[0]?.cnt || 0);
+      const deletedSubmissions = subFiles.length;
+
+      // Must delete exam-scoped submissions first due to fk_submissions_exam_attempt ON DELETE RESTRICT
+      if (deletedSubmissions > 0) {
+        await tx.query(DB.STMT.exams.delete_submissions_by_exam, [examRow.id]);
+      }
+      if (deletedAttempts > 0) {
+        await tx.query(DB.STMT.exams.delete_attempts_by_exam, [examRow.id]);
+      }
+      await tx.query(DB.STMT.exams.delete_questions_by_exam, [examRow.id]);
+      await tx.query(DB.STMT.exams.delete, [examRow.id]);
+
+      return {
+        title: examRow.title,
+        deletedAttempts,
+        deletedSubmissions,
+        submissionFileUuids: subFiles.map((s) => s.file_path).filter(Boolean),
+      };
+    });
+
+    // Clean up deleted exam submission source files on disk after commit
+    for (const fileUuid of result.submissionFileUuids) {
+      const fullPath = path.join(SBM_PATH, `${fileUuid}.cpp`);
+      await fs.unlink(fullPath).catch(() => {});
+    }
+
+    return res.status(200).json({
+      success: true,
+      uuid: examUuid,
+      title: result.title,
+      deleted_attempts: result.deletedAttempts,
+      deleted_submissions: result.deletedSubmissions,
+      message: `已成功刪除考試「${result.title}」`,
+    });
+  } catch (err) {
+    return handleExamError(err, res, `DELETE /api/v1/exams/${req.params?.uuid}`);
+  }
+}
+
+/**
+ * Get safe pre-exam preview info (GET /api/v1/exams/:uuid/preview)
+ * Accessible by students (for published exams) and owning admin (for draft/published exams).
+ * Strictly never leaks question contents, titles, tests, or hidden rubrics.
+ * @param {ExpressRequest} req
+ * @param {ExpressResponse} res
+ * @returns {Promise<void>}
+ */
+async function exams_preview(req, res) {
+  try {
+    const examData = await loadExamByUuid(req.params.uuid);
+    const isAdmin = req.user.role === Users.Roles.Admin;
+
+    if (isAdmin) {
+      if (examData._ownerId !== req.user._id) {
+        throw createHttpError('無權限', 403);
+      }
+      return res.status(200).json({
+        success: true,
+        data: buildPreExamPreview(examData, null),
+      });
+    }
+
+    if (req.user.role !== Users.Roles.Member) {
+      throw createHttpError('僅學生或測驗教師可預覽考試資訊', 403);
+    }
+    if (examData.status !== 'published') {
+      throw createHttpError('此考試尚未發布', 403);
+    }
+
+    const [attemptRows] = await DB.query(DB.STMT.exam_attempts.get_by_exam_user, [
+      examData._id,
+      req.user._id,
+    ]);
+    const attemptStatus = attemptRows[0]?.status ?? null;
+
+    return res.status(200).json({
+      success: true,
+      data: buildPreExamPreview(examData, attemptStatus),
+    });
+  } catch (err) {
+    return handleExamError(err, res, `/api/v1/exams/${req.params?.uuid}/preview`);
   }
 }
 
@@ -714,6 +974,8 @@ async function exams_get(req, res) {
       if (examData._ownerId !== req.user._id) {
         throw createHttpError('無權限', 403);
       }
+      const [attCntRows] = await DB.query(DB.STMT.exams.count_attempts, [examData._id]);
+      examData.attempt_count = Number(attCntRows[0]?.cnt || 0);
       return res.status(200).json({
         success: true,
         data: examData,
@@ -921,9 +1183,9 @@ export function computeSingleModelTotal(resultObj, modelKey) {
   return validCount > 0 ? Math.round(sum * 100) / 100 : null;
 }
 
-// merge dual-AI per-rule breakdown into a student-safe array without exposing model names or score diffs
-// when adoptedModel ('gpt' | 'gemini') is specified, prioritize that adopted model's breakdown
-function buildStudentBreakdown(rawItem, adoptedModel = null) {
+// merge dual-AI per-rule breakdown into a student-safe array without exposing model names, score diffs,
+// or any rule marked visible_to_student === false
+function buildStudentBreakdown(rawItem, adoptedModel = null, effectiveRules = []) {
   const preferred = adoptedModel && Array.isArray(rawItem?.[adoptedModel]?.breakdown)
     ? rawItem[adoptedModel].breakdown
     : null;
@@ -942,6 +1204,18 @@ function buildStudentBreakdown(rawItem, adoptedModel = null) {
     const g2 = gemList.find((b) => Number(b?.rule_index) === idx) ?? gemList[idx] ?? null;
     const primary = g1 || g2;
     if (!primary) continue;
+
+    const ruleIdx = Number.isInteger(Number(primary.rule_index)) ? Number(primary.rule_index) : idx;
+    const ruleDef = Array.isArray(effectiveRules) ? effectiveRules[ruleIdx] : null;
+    // Strictly hide any rule marked visible_to_student === false in either the rule definition or breakdown entry
+    if (
+      ruleDef?.visible_to_student === false
+      || primary?.visible_to_student === false
+      || g1?.visible_to_student === false
+      || g2?.visible_to_student === false
+    ) {
+      continue;
+    }
 
     const s1 = g1 && Number.isFinite(Number(g1.earned_score)) ? Number(g1.earned_score) : null;
     const s2 = g2 && Number.isFinite(Number(g2.earned_score)) ? Number(g2.earned_score) : null;
@@ -966,7 +1240,7 @@ function buildStudentBreakdown(rawItem, adoptedModel = null) {
 
     const reason = String(g1?.reason || g2?.reason || '').trim();
     result.push({
-      rule_index: primary.rule_index ?? idx,
+      rule_index: ruleIdx,
       type: primary.type === 'auto_test' ? 'auto_test' : 'ai',
       rule: String(primary.rule || `規則 ${idx + 1}`),
       max_score: Math.max(0, Number(primary.max_score) || 0),
@@ -974,12 +1248,28 @@ function buildStudentBreakdown(rawItem, adoptedModel = null) {
       reason,
       error_lines: mergedErrorLines,
       highlight_lines: mergedHighlightLines,
+      visible_to_student: true,
     });
   }
   return result;
 }
 
-// sanitize exam_attempts.result for students so internal dual-AI fields (gpt/gemini/diff/errors) never leak
+// remove lines from auto-assembled feedback that mention hidden rules so hidden rubric text never leaks
+function sanitizeFeedbackForHiddenRules(rawFeedback, hiddenRules) {
+  const text = String(rawFeedback || '').trim();
+  if (!text || !Array.isArray(hiddenRules) || !hiddenRules.length) return text;
+  const hiddenRuleTexts = hiddenRules
+    .map((r) => String(r?.rule || r?.name || '').trim())
+    .filter(Boolean);
+  if (!hiddenRuleTexts.length) return text;
+  const filteredLines = text
+    .split(/\r?\n/)
+    .filter((line) => !hiddenRuleTexts.some((hiddenName) => line.includes(hiddenName)));
+  return filteredLines.join('\n').trim();
+}
+
+// sanitize exam_attempts.result for students so internal dual-AI fields (gpt/gemini/diff/errors)
+// and hidden rubrics (visible_to_student === false) never leak while preserving exact full totals
 export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
   const maxScore = (examData?.questions || []).reduce((sum, q) => sum + Number(q.points || 0), 0);
   if (attemptStatus !== 'confirmed' || !rawResult || typeof rawResult !== 'object') {
@@ -997,6 +1287,8 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
   for (let i = 0; i < count; i++) {
     const q = questions[i];
     const rawItem = rawItems[i] || null;
+    const effectiveRules = q ? getEffectiveGradingRules(q) : [];
+    const hiddenRules = effectiveRules.filter((r) => r.visible_to_student === false);
     let questionScore = null;
     const gptTotal = rawItem?.gpt?.total;
     const geminiTotal = rawItem?.gemini?.total;
@@ -1013,8 +1305,9 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
     }
 
     const adoptedFeedback = adoptedModel ? rawItem?.[adoptedModel]?.feedback : '';
-    const feedback = String(adoptedFeedback || rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
-    const breakdown = buildStudentBreakdown(rawItem, adoptedModel);
+    const rawFeedback = String(adoptedFeedback || rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
+    const feedback = sanitizeFeedbackForHiddenRules(rawFeedback, hiddenRules);
+    const breakdown = buildStudentBreakdown(rawItem, adoptedModel, effectiveRules);
     const compileErrorLines = rawItem?.sandbox?.status === 'COMPILATION_ERROR'
       ? sanitizeErrorLines(
           Array.isArray(rawItem.sandbox.error_lines) && rawItem.sandbox.error_lines.length
@@ -1294,6 +1587,7 @@ function buildZeroResult(effectiveRules, feedback, errorLines = []) {
     reason: feedback,
     error_lines: cleanedLines,
     highlight_lines: [],
+    visible_to_student: r.visible_to_student !== false,
   }));
   return {
     breakdown,
@@ -1355,6 +1649,7 @@ export function normalizeAiGradingResult(raw, effectiveRules, options = {}) {
       reason,
       error_lines: errorLines,
       highlight_lines: highlightLines,
+      visible_to_student: ruleDef.visible_to_student !== false,
     });
   }
 
@@ -1385,9 +1680,10 @@ export function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult
   }
 
   const merged = effectiveRules.map((r, idx) => {
+    const visibleToStudent = r.visible_to_student !== false;
     if (r.type === 'auto_test') {
       const existing = autoBreakdownMap.get(idx);
-      if (existing) return existing;
+      if (existing) return { ...existing, visible_to_student: visibleToStudent };
       const maxScore = Math.max(0, Number(r.points ?? r.max_score) || 0);
       const passedBySandbox = sandboxSummary?.status === 'PASSED';
       return {
@@ -1400,9 +1696,12 @@ export function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult
         reason: passedBySandbox ? '測資比對通過' : '自動測資未通過',
         error_lines: [],
         highlight_lines: [],
+        visible_to_student: visibleToStudent,
       };
     }
-    return aiMap.get(idx) || {
+    const aiEntry = aiMap.get(idx);
+    if (aiEntry) return { ...aiEntry, visible_to_student: visibleToStudent };
+    return {
       rule_index: idx,
       type: 'ai',
       rule: r.rule,
@@ -1411,6 +1710,7 @@ export function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult
       reason: aiFeedbackOverride || '無 AI 評分結果',
       error_lines: [],
       highlight_lines: [],
+      visible_to_student: visibleToStudent,
     };
   });
 
@@ -1538,6 +1838,7 @@ export function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
   for (let idx = 0; idx < autoTestRules.length; idx++) {
     const ruleDef = autoTestRules[idx];
     const maxScore = Math.max(0, Number(ruleDef.points ?? ruleDef.max_score) || 0);
+    const visibleToStudent = ruleDef.visible_to_student !== false;
 
     if (sandboxSummary?.status === 'COMPILATION_ERROR') {
       map.set(ruleDef.origIndex, {
@@ -1550,6 +1851,7 @@ export function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
         reason: `編譯失敗：${sandboxSummary.stderr || 'Compile failed'}`,
         error_lines: compileLines,
         highlight_lines: [],
+        visible_to_student: visibleToStudent,
       });
       continue;
     }
@@ -1565,6 +1867,7 @@ export function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
         reason: `沙盒未啟動，無法執行自動測資（${sandboxSummary.note || 'Docker unavailable'}）`,
         error_lines: [],
         highlight_lines: [],
+        visible_to_student: visibleToStudent,
       });
       continue;
     }
@@ -1590,6 +1893,7 @@ export function buildAutoTestBreakdownMap(autoTestRules, sandboxSummary) {
       reason,
       error_lines: [],
       highlight_lines: [],
+      visible_to_student: visibleToStudent,
     });
   }
   return map;
@@ -2599,7 +2903,11 @@ router.route('/')
   .post(checkRole(Users.Roles.Admin), exams_save);
 
 // resource endpoints: /api/v1/exams/:uuid
-router.get('/:uuid', exams_get);
+router.get('/:uuid/preview', exams_preview);
+router.route('/:uuid')
+  .get(exams_get)
+  .put(checkRole(Users.Roles.Admin), exams_update)
+  .delete(checkRole(Users.Roles.Admin), exams_delete);
 router.post('/:uuid/questions/:questionUuid/run', exams_runQuestion);
 router.post('/:uuid/answer', checkRole(Users.Roles.Member), exams_saveAnswer);
 router.post('/:uuid/finish', checkRole(Users.Roles.Member), exams_finish);

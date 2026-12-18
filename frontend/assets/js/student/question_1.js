@@ -1,4 +1,7 @@
-const current = ACG.user();
-if (!current) {
-    location.replace('/login');
-}
+let current = ACG.user();
+const acgSessionReady = current
+    ? Promise.resolve(current)
+    : ACG.ensureSession(['teacher', 'admin', 'student']).then((restored) => {
+        if (restored) current = restored;
+        return restored;
+    });

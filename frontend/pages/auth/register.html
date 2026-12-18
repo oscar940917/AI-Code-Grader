@@ -1,1 +1,38 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/css/common/portal.css"><script src="/assets/js/common/shared.js"></script><script src="/assets/js/common/portal.js"></script></head><body><main style="max-width:480px"><h1>註冊帳號</h1><form id="reg"><label for="username">學號／帳號</label><input id="username" required><label for="email">Email</label><input id="email" type="email" required><label for="pw">密碼</label><input id="pw" type="password" required minlength="8"><label for="pw2">確認密碼</label><input id="pw2" type="password" required><button>註冊</button><p id="status" role="status"></p></form><a href="/login">返回登入</a></main><script src="/assets/js/auth/register_1.js"></script></body></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>註冊帳號 | AI Code Grader</title>
+  <link rel="stylesheet" href="/assets/css/common/portal.css"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+</head>
+<body>
+  <main style="max-width:480px">
+    <h1>註冊帳號</h1>
+    <form id="reg">
+      <label for="username">使用者帳號（username）</label>
+      <input
+        id="username"
+        name="username"
+        required
+        minlength="3"
+        maxlength="32"
+        autocomplete="username"
+        placeholder="(英數字、點、底線或連字號，3~32字)"
+      />
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" required autocomplete="email" placeholder="name@example.com"/>
+      <label for="pw">密碼</label>
+      <input id="pw" name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="至少 8 個字元"/>
+      <label for="pw2">確認密碼</label>
+      <input id="pw2" name="confirm_password" type="password" required autocomplete="new-password" placeholder="再次輸入密碼"/>
+      <button type="submit" id="registerBtn">註冊</button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </form>
+    <a href="/login">返回登入</a>
+  </main>
+  <script src="/assets/js/auth/register_1.js"></script>
+</body>
+</html>

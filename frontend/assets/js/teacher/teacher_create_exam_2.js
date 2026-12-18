@@ -10,9 +10,12 @@
     const endDateVal = document.getElementById('endDateVal');
     const endTimeVal = document.getElementById('endTimeVal');
     const startDateInput = document.getElementById('startDateInput');
+    const startTimeInput = document.getElementById('startTimeInput');
     const endDateInput = document.getElementById('endDateInput');
+    const endTimeInput = document.getElementById('endTimeInput');
     const summary = document.getElementById('schedule-summary');
     const setStartNowBtn = document.getElementById('setStartNowBtn');
+    const setEndNowBtn = document.getElementById('setEndNowBtn');
 
     // analog clock modal elements
     const clockModal = document.getElementById('clockModal');
@@ -54,6 +57,17 @@
         return `${pad2(slot.hour)}:${pad2(slot.minute)}`;
     }
 
+    function formatLocalDateTimeValue(slot) {
+        if (slot.year === null || slot.hour === null) return '';
+        return `${slot.year}-${pad2(slot.month)}-${pad2(slot.day)}T${pad2(slot.hour)}:${pad2(slot.minute)}`;
+    }
+
+    function dispatchFieldEvents(el) {
+        if (!el) return;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     function slotToDate(slot) {
         if (slot.year === null || slot.hour === null) return null;
         const d = new Date(slot.year, slot.month - 1, slot.day, slot.hour, slot.minute, 0, 0);
@@ -75,7 +89,7 @@
 
     let datePickers = { startDate: null, endDate: null };
 
-    function syncPickersAndButtons() {
+    function syncPickersAndButtons(dispatchScope = false) {
         startDateVal.textContent = formatDatePart(state.start);
         startTimeVal.textContent = formatTimePart(state.start);
         endDateVal.textContent = formatDatePart(state.end);
@@ -93,7 +107,35 @@
             else datePickers.endDate.clear(false);
         }
 
+        const startDtLocal = formatLocalDateTimeValue(state.start);
+        const endDtLocal = formatLocalDateTimeValue(state.end);
+        if (startDateInput) {
+            startDateInput.value = sDate ? formatDatePart(state.start) : '';
+            startDateInput.dataset.datetimeLocal = startDtLocal;
+        }
+        if (startTimeInput) {
+            startTimeInput.value = sDate ? formatTimePart(state.start) : '';
+            startTimeInput.dataset.datetimeLocal = startDtLocal;
+        }
+        if (endDateInput) {
+            endDateInput.value = eDate ? formatDatePart(state.end) : '';
+            endDateInput.dataset.datetimeLocal = endDtLocal;
+        }
+        if (endTimeInput) {
+            endTimeInput.value = eDate ? formatTimePart(state.end) : '';
+            endTimeInput.dataset.datetimeLocal = endDtLocal;
+        }
+
         updateSummary();
+
+        if (dispatchScope === true || dispatchScope === 'all' || dispatchScope === 'start') {
+            dispatchFieldEvents(startDateInput);
+            dispatchFieldEvents(startTimeInput);
+        }
+        if (dispatchScope === true || dispatchScope === 'all' || dispatchScope === 'end') {
+            dispatchFieldEvents(endDateInput);
+            dispatchFieldEvents(endTimeInput);
+        }
     }
 
     function updateSummary() {
@@ -137,7 +179,7 @@
             slot.hour = now.getHours();
             slot.minute = now.getMinutes();
         }
-        syncPickersAndButtons();
+        syncPickersAndButtons(true);
     }
 
     // ---------- Custom SVG 24-Hour Dual-Ring Analog Clock + Synchronized HH:mm Input ----------
@@ -264,7 +306,7 @@
         }
         slot.hour = clockState.hour;
         slot.minute = clockState.minute;
-        syncPickersAndButtons();
+        syncPickersAndButtons(true);
     }
 
     function syncClockTextFromDial() {
@@ -418,24 +460,49 @@
             const now = new Date();
             now.setSeconds(0, 0);
             applyDateToSlot('start', now);
-            if (!slotToDate(state.end)) {
-                applyDateToSlot('end', new Date(now.getTime() + 60 * 60000));
-            }
-            syncPickersAndButtons();
+            syncPickersAndButtons('start');
         });
     }
 
-    document.querySelectorAll('[data-minutes]').forEach(btn => {
+    if (setEndNowBtn) {
+        setEndNowBtn.addEventListener('click', () => {
+            const now = new Date();
+            now.setSeconds(0, 0);
+            applyDateToSlot('end', now);
+            syncPickersAndButtons('end');
+        });
+    }
+
+    document.querySelectorAll('[data-end-delta]').forEach(btn => {
         btn.addEventListener('click', () => {
+            const deltaMins = Number(btn.dataset.endDelta);
+            if (!Number.isFinite(deltaMins) || deltaMins === 0) return;
+
             let startDate = slotToDate(state.start);
+            let touchedStart = false;
             if (!startDate) {
                 startDate = new Date();
                 startDate.setSeconds(0, 0);
                 applyDateToSlot('start', startDate);
+                touchedStart = true;
             }
-            const endDate = new Date(startDate.getTime() + Number(btn.dataset.minutes) * 60000);
-            applyDateToSlot('end', endDate);
-            syncPickersAndButtons();
+
+            const baseEnd = slotToDate(state.end) || startDate;
+            let nextEnd = new Date(baseEnd.getTime() + deltaMins * 60000);
+            let clamped = false;
+
+            const minAllowedEndMs = startDate.getTime() + 60000;
+            if (deltaMins < 0 && nextEnd.getTime() < minAllowedEndMs) {
+                nextEnd = new Date(minAllowedEndMs);
+                clamped = true;
+            }
+
+            applyDateToSlot('end', nextEnd);
+            syncPickersAndButtons(touchedStart ? 'all' : 'end');
+
+            if (clamped) {
+                summary.textContent += '（已達最短限制：結束時間不可早於開始時間，已自動保留為開始時間 + 1 分鐘）';
+            }
         });
     });
 

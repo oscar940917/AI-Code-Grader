@@ -31,7 +31,7 @@
 **AI Code Grader** 針對上述痛點設計了一套**「確定性 Docker 沙盒編譯測試 + 雙 AI 模型（GPT 與 Gemini）獨立評分 + 教師專家複核」**的混合式評測架構：
 
 - 系統透過 `Node.js (Express 5)` 作為統一入口與核心業務閘道，統一承載前端 Clean URL 頁面、JWT 權限守衛、MySQL 8 資料層、Docker `gcc:latest` 隔離沙盒與 Gemini SDK 評分引擎。
-- 搭配 `Python (FastAPI)` AI 輔助微服務，負責 OpenAI `gpt-4o-mini` 考試自動評分、自訂規準行號標註、班級學習弱點分析與 AI 自動出題。
+- 搭配 `Python (FastAPI)` AI 輔助微服務，負責 OpenAI `gpt-4o-mini` 考試自動評分、自訂規則行號標註、班級學習弱點分析與 AI 自動出題。
 
 ### 核心亮點（Core Features）
 
@@ -40,7 +40,7 @@
 | **視覺化無程式碼出題設計器** | 內建 WYSIWYG 積木式題目編輯器（段落／標題／清單／表格、圖片上傳、LaTeX 公式、I/O 測資展示、Raw HTML 語法高亮），搭配白名單 HTML 消毒器與 KaTeX `0.16.11` 即時數學公式渲染，兼顧富文本排版與防 XSS 安全。 |
 | **混合式沙盒＋雙 AI 評分引擎** | 考試題目支援混搭 `auto_test`（Docker `gcc:latest` 自動測資比對）與 `ai`（GPT `gpt-4o-mini` + Gemini 獨立逐條評分）規則；支援「編譯失敗／測資未過部分給分」與可調式上限比例（預設 50%），並由後端嚴格夾限分數與重算總分。 |
 | **雙 AI 差異複核與精準局部重評** | 內建背景排程 Worker（每 5 秒輪詢）自動收卷與批改；雙模型總分差距低於門檻（`points` 或 `percent`）即自動定案並同步成績表，超出門檻則自動進入「待專家複核」。重評時採**精準局部重評（Surgical Partial Regrade）**，僅重跑失敗模型並保留已成功結果，亦可採計單一模型直接發布。 |
-| **多層次資料與測資安全隔離** | API 邊界全面採用 RFC 4122 UUID（隱藏內部整數 PK）；嚴格區分「公開題庫」與「僅限考試（`is_public = 0`）」題目；透過 `attempt_scope_key` 隔離一般練習與正式考試作答；學生端自動過濾隱藏測資、評分規準、雙 AI 內部差異與未開考題目內容。 |
+| **多層次資料與測資安全隔離** | API 邊界全面採用 RFC 4122 UUID（隱藏內部整數 PK）；嚴格區分「公開題庫」與「僅限考試（`is_public = 0`）」題目；透過 `attempt_scope_key` 隔離一般練習與正式考試作答；學生端自動過濾隱藏測資、評分規則、雙 AI 內部差異與未開考題目內容。 |
 | **即時試跑與線上 IDE 體驗** | 練習區與正式考試皆內嵌 Monaco Editor `0.43.0`（支援 C/C++ 語法高亮與深淺主題），提供 **Compile Once, Run Many** 沙盒試跑端點，支援「公開範例測資」或最多 5 組「自訂測資」即時測試且不汙染正式成績。 |
 | **教學分析、AI 實驗室與報表匯出** | 提供分頁考試統計與百分位 KPI、GPT 班級學習弱點診斷、多輪雙模型信效度比對（AI 評分研究）、課程教材上傳／線上預覽（PDF/TXT/CPP/Office），以及 SheetJS `0.18.5` 一鍵匯出 Excel 成績總表。 |
 
@@ -77,7 +77,7 @@ flowchart LR
     end
 
     Client <-->|"HTTP + HttpOnly JWT Cookie"| Express
-    Client -.->|"教師自訂規準 / 班級分析 / AI 出題 / 實驗室"| FastAPI
+    Client -.->|"教師自訂規則 / 班級分析 / AI 出題 / 實驗室"| FastAPI
 
     Express <-->|"mysql2 連線池 (UTC)"| MySQL
     Express <--> Storage
@@ -143,7 +143,7 @@ AI-Code-Grader/
 │   ├── config.py                      # 載入根目錄 .env（OPENAI_API_KEY、DEBUG）
 │   ├── requirements.txt               # Python 依賴套件（fastapi, uvicorn, openai, python-dotenv）
 │   ├── routes/
-│   │   └── grading.py                 # 雙 AI 考試評分、自訂規準評分、班級學習分析與 AI 出題端點
+│   │   └── grading.py                 # 雙 AI 考試評分、自訂規則評分、班級學習分析與 AI 出題端點
 │   └── services/
 │       ├── openai_service.py          # OpenAI gpt-4o-mini 結構化 JSON 呼叫邏輯
 │       └── grading_service.py         # 評分計分輔助模組
@@ -229,7 +229,7 @@ docker pull gcc:latest
 
 | 變數名稱 | 必填 | 預設值 | 說明 |
 | :--- | :---: | :--- | :--- |
-| `OPENAI_API_KEY` | 是（啟用 GPT） | — | OpenAI API Key（供 `gpt-4o-mini` 考試批改、規準評估、班級分析與 AI 出題使用） |
+| `OPENAI_API_KEY` | 是（啟用 GPT） | — | OpenAI API Key（供 `gpt-4o-mini` 考試批改、規則評估、班級分析與 AI 出題使用） |
 | `DEBUG` | 否 | `False` | FastAPI 除錯模式開關 |
 
 ### 步驟三：安裝依賴並啟動前後端服務
@@ -322,16 +322,16 @@ uvicorn app:app --reload --port 8000
 | :--- | :--- |
 | `/teacher/dashboard` | 教師專區總覽與快速入口（整合講義與教材管理區塊 `#materials`） |
 | `/teacher/questions` | 練習題庫查詢（依章節、難度、關鍵字、公開／僅限考試狀態篩選，並支援一鍵切換公開度） |
-| `/teacher/questions/create` | 視覺化無程式碼出題設計器（積木式編輯、圖片上傳、KaTeX 公式預覽、公開／隱藏測資與評分規準、GPT AI 自動生題） |
-| `/teacher/questions/edit` | 既有題庫題目編輯與測資／規準維護 |
-| `/teacher/exam/create` | 正式考試建立與發布（Flatpickr 日期＋24 小時時鐘設定、從題庫組卷配分、每題自訂 `auto_test`／`ai` 混合規準、部分給分上限與雙 AI 差異門檻設定） |
+| `/teacher/questions/create` | 視覺化無程式碼出題設計器（積木式編輯、圖片上傳、KaTeX 公式預覽、公開／隱藏測資與評分規則、GPT AI 自動生題） |
+| `/teacher/questions/edit` | 既有題庫題目編輯與測資／規則維護 |
+| `/teacher/exam/create` | 正式考試建立與發布（Flatpickr 日期＋24 小時時鐘設定、從題庫組卷配分、每題自訂 `auto_test`／`ai` 混合規則、部分給分上限與雙 AI 差異門檻設定） |
 | `/teacher/exam/management` | 考試管理列表（檢視草稿與已發布測驗、編輯草稿、快速前往統計與 AI 評斷頁） |
 | `/teacher/ai/review` | AI 評斷總控頁（檢視沙盒與雙 AI 批改進度、觸發單筆／批次精準局部重評與強制全重評） |
 | `/teacher/expert/review` | 專家複核工作台（並排檢視語法高亮程式碼、GPT vs. Gemini 逐條評分差異，支援人工核定分數或採計單一模型直接發布） |
 | `/teacher/grades` | 考試成績分析儀表板（分頁考試清單、平均／中位數／四分位數 KPI、分數分佈、GPT 班級學習弱點分析） |
 | `/teacher/grade/manage` | 學生成績管理中心（整合正式考試與題庫成績、手動新增／補登／編修／刪除題庫成績、唯讀程式碼檢視、SheetJS 匯出 Excel） |
 | `/teacher/submissions` | 全班程式碼繳交檢視與批改（依學生、題目、關鍵字與練習／考試範圍篩選，可觸發單筆 Gemini 批改） |
-| `/teacher/grading` | 自訂規準單題 AI 評分介面（串接 FastAPI `/api/grading/rubric-evaluate` 進行行號標註評分） |
+| `/teacher/grading` | 自訂規則單題 AI 評分介面（串接 FastAPI `/api/grading/rubric-evaluate` 進行行號標註評分） |
 | `/teacher/ai_lab` | AI 評分研究實驗室（針對同批提交執行 1–5 輪 GPT／Gemini 重複評分，統計平均差距與標準差） |
 | `/teacher/material_upload` | 上傳新課程講義並設定章節、說明、排序、發布狀態與關聯題目 |
 | `/teacher/accounts` | 教師（`admin`）與助教（`ta`）教職員帳號列表與建立管理 |
@@ -356,9 +356,9 @@ uvicorn app:app --reload --port 8000
 - **Node.js 核心 API（`http://localhost:3000/api/v1/*`）**：包含 `ping`、`tokens`、`users`、`questions`、`submissions`、`exams`、`grades`、`materials`、`jobs`。完整請求參數與回應格式請參閱 [api/README.md](api/README.md)。
 - **Python FastAPI AI 服務（`http://127.0.0.1:8000/api/grading/*`）**：
   - `POST /api/grading/automatic-exam`：供 Node.js 雙 AI 考試批改 Worker 呼叫之 GPT 評分端點
-  - `POST /api/grading/rubric-evaluate`：教師自訂規準評分與行號標註
+  - `POST /api/grading/rubric-evaluate`：教師自訂規則評分與行號標註
   - `POST /api/grading/class-analysis`：班級彙整統計之教學弱點診斷
-  - `POST /api/grading/generate-practice`：依主題與難度自動生成 C++ 練習題、測資與規準
+  - `POST /api/grading/generate-practice`：依主題與難度自動生成 C++ 練習題、測資與規則
 
 ---
 

@@ -24,7 +24,7 @@ EXAM_MODEL = (
 )
 
 
-# 定義單一規準格式
+# 定義單一規則格式
 class RubricItem(BaseModel):
     name: str
     max_score: int
@@ -40,13 +40,13 @@ class GradingRequest(BaseModel):
 @router.post("/rubric-evaluate")
 def evaluate_rubrics(request: GradingRequest):
     """
-    接受老師自定義規準，呼叫 AI 進行程式碼評分與行號標註
+    接受老師自定義規則，呼叫 AI 進行程式碼評分與行號標註
     """
     if not request.student_code.strip():
         raise HTTPException(status_code=400, detail="學生程式碼不能為空")
 
     if not request.rubrics:
-        raise HTTPException(status_code=400, detail="請至少設定一項評分規準")
+        raise HTTPException(status_code=400, detail="請至少設定一項評分規則")
 
     rubric_list = [r.model_dump() for r in request.rubrics]
 

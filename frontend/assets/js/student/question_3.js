@@ -3,13 +3,19 @@ let allQuestions = [];
 const submittedQuestionUuids = new Set();
 const gradedQuestionMap = new Map(); // question_uuid -> { score, max_score }
 
-const isStudentViewer = current?.role === 'student';
+let isStudentViewer = current?.role === 'student';
 
-if (!isStudentViewer) {
+function syncCompletionFilterUi() {
     const wrap = $('completionFilterWrap');
-    if (wrap) wrap.hidden = true;
-    $('pickerFiltersBar')?.classList.add('no-status-filter');
+    if (!isStudentViewer) {
+        if (wrap) wrap.hidden = true;
+        $('pickerFiltersBar')?.classList.add('no-status-filter');
+    } else {
+        if (wrap) wrap.hidden = false;
+        $('pickerFiltersBar')?.classList.remove('no-status-filter');
+    }
 }
+syncCompletionFilterUi();
 
 function getCompletionState(questionUuid) {
     if (!isStudentViewer) return null;
@@ -147,6 +153,11 @@ window.markQuestionSubmitted = (uuid) => {
 };
 
 (async () => {
+    const sessionUser = await acgSessionReady;
+    if (!sessionUser) return;
+    current = sessionUser;
+    isStudentViewer = current?.role === 'student';
+    syncCompletionFilterUi();
     try {
         const requests = [Portal.request('/questions')];
         if (isStudentViewer && !Portal.demo) {

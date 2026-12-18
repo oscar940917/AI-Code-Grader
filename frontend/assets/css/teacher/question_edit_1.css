@@ -186,7 +186,7 @@ h2 {
 }
 .rubric-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 116px auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     gap: 10px;
     align-items: center;
     background: #0f172a;
@@ -194,13 +194,174 @@ h2 {
     border-radius: 10px;
     padding: 12px 14px;
 }
-@media (max-width: 640px) {
+.rubric-row .rubric-score-input {
+    width: 68px !important;
+    min-height: 36px !important;
+    padding: 6px 8px !important;
+    text-align: center;
+}
+.json-io-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+button.json-io-btn,
+label.btn.json-io-btn {
+    min-height: 34px !important;
+    padding: 5px 12px !important;
+    font-size: 13px !important;
+    border-radius: 7px;
+}
+/* Pure color-coded visibility toggle button (no checkbox): 公開 / 隱藏 */
+button.rubric-vis-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 58px;
+    height: 36px;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    color: #6ee7b7;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+button.rubric-vis-btn:hover {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(52, 211, 153, 0.72);
+}
+button.rubric-vis-btn.is-hidden-rule {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.52);
+    color: #fcd34d;
+}
+button.rubric-vis-btn.is-hidden-rule:hover {
+    background: rgba(245, 158, 11, 0.28);
+    border-color: rgba(251, 191, 36, 0.75);
+}
+@media (max-width: 760px) {
     .rubric-row {
         grid-template-columns: 1fr auto;
     }
     .rubric-row .rubric-name {
         grid-column: 1 / -1;
     }
+}
+html[data-acg-theme="light"] button.rubric-vis-btn {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
+}
+html[data-acg-theme="light"] button.rubric-vis-btn:hover {
+    background: #d1fae5;
+    border-color: #059669;
+}
+html[data-acg-theme="light"] button.rubric-vis-btn.is-hidden-rule {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+}
+html[data-acg-theme="light"] button.rubric-vis-btn.is-hidden-rule:hover {
+    background: #fef3c7;
+    border-color: #d97706;
+}
+
+/* Batch JSON import modal */
+.batch-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.batch-modal-backdrop.hidden {
+    display: none;
+}
+.batch-modal-dialog {
+    width: min(820px, 100%);
+    max-height: 88vh;
+    overflow-y: auto;
+    background: #111c30;
+    border: 1px solid #475569;
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.batch-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.batch-preview-list {
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #0f172a;
+    margin-top: 12px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+.batch-preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.batch-preview-table th,
+.batch-preview-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #1e293b;
+    text-align: left;
+}
+.batch-preview-table th {
+    background: #172235;
+    color: #94a3b8;
+    position: sticky;
+    top: 0;
+}
+.batch-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.batch-badge.is-ok { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+.batch-badge.is-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.batch-badge.is-err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+.batch-badge.is-info { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+html[data-acg-theme="light"] .batch-modal-dialog {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+html[data-acg-theme="light"] .batch-preview-list {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+html[data-acg-theme="light"] .batch-preview-table th {
+    background: #e2e8f0;
+    color: #334155;
+}
+html[data-acg-theme="light"] .batch-preview-table td {
+    border-color: #e2e8f0;
 }
 .rubric-row input {
     min-height: 38px;

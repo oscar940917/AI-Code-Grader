@@ -401,7 +401,7 @@ function renderAttempts() {
         regradeBtn.disabled = isBusy;
         regradeBtn.textContent = isBusy
             ? '評斷中...'
-            : (attempt.status === 'failed' ? '精準單筆重試（僅重跑失敗項）' : (attempt.result ? '檢查／局部重評' : '手動評斷'));
+            : (attempt.status === 'failed' ? '重新評斷未評部分' : (attempt.result ? '檢查／局部重評' : '手動評斷'));
         regradeBtn.onclick = () => runSingleRegrade(attempt.user_uuid, { forceAll: false });
 
         actions.append(toggleBtn, regradeBtn);

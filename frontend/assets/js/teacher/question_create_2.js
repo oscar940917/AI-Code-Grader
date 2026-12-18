@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 
 let createTests = []; // [{ input, output, hidden }]
-let createRubrics = []; // [{ name, score }]
+let createRubrics = []; // [{ name, score, visible_to_student }]
 let fallbackTotal = 0; // preserved if imported JSON specifies total without rubrics
 let descDesigner = null;
 let cleanSnapshot = '';
@@ -26,6 +26,7 @@ function computeFormSnapshot() {
         rubrics: createRubrics.map(r => ({
             name: String(r?.name ?? ''),
             score: Math.max(0, Number(r?.score) || 0),
+            visible_to_student: r?.visible_to_student !== false,
         })),
     });
 }
@@ -166,7 +167,7 @@ function renderRubrics() {
     if (!createRubrics.length) {
         const p = document.createElement('p');
         p.className = 'text-sm text-slate-400';
-        p.textContent = '尚未設定預設評分規準，點擊右上「＋ 新增規準」加入。';
+        p.textContent = '尚未設定預設評分規則，點擊右上「＋ 新增規則」加入。';
         list.append(p);
         return;
     }
@@ -178,26 +179,55 @@ function renderRubrics() {
         const nameInput = document.createElement('input');
         nameInput.type = 'text';
         nameInput.className = 'rubric-name';
-        nameInput.placeholder = `規準 ${idx + 1}：例如正確處理輸入與輸出格式`;
+        nameInput.placeholder = `規則 ${idx + 1}：例如正確處理輸入與輸出格式`;
         nameInput.value = r.name ?? '';
         nameInput.oninput = () => { r.name = nameInput.value; syncDirtyState(); };
 
-        const scoreWrap = document.createElement('div');
-        scoreWrap.className = 'rubric-score-wrap';
         const scoreInput = document.createElement('input');
         scoreInput.type = 'number';
         scoreInput.min = '0';
         scoreInput.step = '1';
+        scoreInput.className = 'rubric-score-input';
         scoreInput.value = String(r.score ?? 0);
         scoreInput.oninput = () => {
             r.score = Math.max(0, Number(scoreInput.value) || 0);
             updateRubricTotal();
             syncDirtyState();
         };
-        const unit = document.createElement('span');
-        unit.className = 'text-xs text-slate-400';
-        unit.textContent = '分';
-        scoreWrap.append(scoreInput, unit);
+        const scoreWrap = window.ScoreStepper
+            ? window.ScoreStepper.wrap(scoreInput, { min: 0, unit: '分' })
+            : (() => {
+                const wrap = document.createElement('div');
+                wrap.className = 'rubric-score-wrap';
+                const unit = document.createElement('span');
+                unit.className = 'text-xs text-slate-400';
+                unit.textContent = '分';
+                wrap.append(scoreInput, unit);
+                return wrap;
+            })();
+
+        const isVisible = r.visible_to_student !== false;
+        r.visible_to_student = isVisible;
+        const visBtn = document.createElement('button');
+        visBtn.type = 'button';
+        visBtn.className = 'rubric-vis-btn' + (isVisible ? '' : ' is-hidden-rule');
+        visBtn.setAttribute('aria-pressed', String(isVisible));
+        visBtn.textContent = isVisible ? '公開' : '隱藏';
+        visBtn.title = isVisible
+            ? '目前狀態：公開（學生於題目頁與成績報表可見此評分規則，點擊切換為隱藏）'
+            : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
+        visBtn.onclick = () => {
+            const nextVis = !(r.visible_to_student !== false);
+            r.visible_to_student = nextVis;
+            visBtn.textContent = nextVis ? '公開' : '隱藏';
+            visBtn.setAttribute('aria-pressed', String(nextVis));
+            visBtn.classList.toggle('is-hidden-rule', !nextVis);
+            visBtn.title = nextVis
+                ? '目前狀態：公開（學生於題目頁與成績報表可見此評分規則，點擊切換為隱藏）'
+                : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
+            visBtn.dispatchEvent(new Event('change', { bubbles: true }));
+            syncDirtyState();
+        };
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
@@ -210,7 +240,7 @@ function renderRubrics() {
             syncDirtyState();
         };
 
-        row.append(nameInput, scoreWrap, delBtn);
+        row.append(nameInput, scoreWrap, visBtn, delBtn);
         list.append(row);
     });
 }
@@ -269,7 +299,7 @@ $('importJsonInput').addEventListener('change', async (e) => {
         const rubricCount = createRubrics.length;
         const idNote = result.ignoredIdentifiers ? '（已自動忽略原檔 id / uuid）' : '';
         setImportStatus(
-            `已成功匯入「${result.data.title}」（${testCount} 筆測資、${rubricCount} 條評分規準）${idNote}，請檢視並確認無誤後點擊「建立題目」。`
+            `已成功匯入「${result.data.title}」（${testCount} 筆測資、${rubricCount} 條評分規則）${idNote}，請檢視並確認無誤後點擊「建立題目」。`
         );
     } catch (err) {
         setImportStatus(`讀取檔案失敗：${err.message}`, true);
@@ -286,7 +316,7 @@ $('addTestBtn').addEventListener('click', () => {
 });
 
 $('addRubricBtn').addEventListener('click', () => {
-    createRubrics.push({ name: '', score: 0 });
+    createRubrics.push({ name: '', score: 0, visible_to_student: true });
     renderRubrics();
     syncDirtyState();
 });
@@ -315,6 +345,7 @@ $('create').addEventListener('submit', async (e) => {
         .map(r => ({
             name: String(r.name ?? '').trim(),
             score: Math.max(0, Math.round(Number(r.score) || 0)),
+            visible_to_student: r.visible_to_student !== false,
         }))
         .filter(r => r.name !== '');
 
@@ -390,3 +421,210 @@ window.addEventListener('beforeunload', (e) => {
 renderTests();
 renderRubrics();
 markFormClean();
+
+// =========================================================
+// Batch JSON Import Modal (POST /api/v1/questions/batch)
+// =========================================================
+(() => {
+    const modal = $('batchImportModal');
+    const openBtn = $('openBatchImportBtn');
+    const closeBtn = $('closeBatchModalBtn');
+    const cancelBtn = $('cancelBatchBtn');
+    const fileInput = $('batchFileInput');
+    const policySelect = $('batchDuplicatePolicy');
+    const statusEl = $('batchModalStatus');
+    const previewWrap = $('batchPreviewWrap');
+    const previewBody = $('batchPreviewBody');
+    const submitBtn = $('submitBatchBtn');
+    if (!modal || !openBtn) return;
+
+    let parsedItems = [];
+
+    const setBatchStatus = (msg, isError = false) => {
+        statusEl.textContent = msg || '';
+        statusEl.style.color = isError ? '#fca5a5' : '#6ee7b7';
+    };
+
+    const renderBatchPreview = (serverResults = null) => {
+        previewBody.replaceChildren();
+        if (!parsedItems.length) {
+            previewWrap.classList.add('hidden');
+            submitBtn.disabled = true;
+            return;
+        }
+        previewWrap.classList.remove('hidden');
+
+        const resultByIndex = new Map();
+        if (Array.isArray(serverResults)) {
+            for (const r of serverResults) {
+                resultByIndex.set(Number(r.index), r);
+            }
+        }
+
+        const seenTitles = new Set();
+        parsedItems.forEach((item) => {
+            const tr = document.createElement('tr');
+            const tdIdx = document.createElement('td');
+            tdIdx.textContent = String(item.index);
+
+            const tdTitle = document.createElement('td');
+            const titleMain = document.createElement('div');
+            titleMain.className = 'font-semibold';
+            titleMain.textContent = item.title || `第 ${item.index} 筆`;
+            tdTitle.append(titleMain);
+            if (item.sourceFile) {
+                const fileSub = document.createElement('div');
+                fileSub.className = 'text-xs text-slate-400';
+                fileSub.textContent = `來源：${item.sourceFile}`;
+                tdTitle.append(fileSub);
+            }
+
+            const tdMeta = document.createElement('td');
+            const g = item.data?.grades || {};
+            tdMeta.textContent = item.ok
+                ? `${g.chapter || '未分類'} / ${g.difficulty || '未設定'}`
+                : '—';
+
+            const tdCounts = document.createElement('td');
+            tdCounts.textContent = item.ok
+                ? `${(g.tests || []).length} 測資 · ${(g.rubrics || []).length} 規則`
+                : '—';
+
+            const tdStatus = document.createElement('td');
+            const badge = document.createElement('span');
+            const srv = resultByIndex.get(item.index);
+
+            if (srv) {
+                if (srv.status === 'created') {
+                    badge.className = 'batch-badge is-ok';
+                    badge.textContent = '建立成功';
+                } else if (srv.status === 'updated') {
+                    badge.className = 'batch-badge is-info';
+                    badge.textContent = '已覆蓋更新';
+                } else if (srv.status === 'skipped') {
+                    badge.className = 'batch-badge is-warn';
+                    badge.textContent = '已略過重複';
+                } else {
+                    badge.className = 'batch-badge is-err';
+                    badge.textContent = '建立失敗';
+                }
+                tdStatus.append(badge);
+                if (srv.reason) {
+                    const note = document.createElement('div');
+                    note.className = 'text-xs text-slate-400 mt-1';
+                    note.textContent = srv.reason;
+                    tdStatus.append(note);
+                }
+            } else if (!item.ok) {
+                badge.className = 'batch-badge is-err';
+                badge.textContent = item.fileError ? '檔案解析失敗' : '格式錯誤';
+                const note = document.createElement('div');
+                note.className = 'text-xs text-red-300 mt-1';
+                note.textContent = item.error;
+                tdStatus.append(badge, note);
+            } else {
+                const key = item.title.trim().toLowerCase();
+                if (seenTitles.has(key)) {
+                    badge.className = 'batch-badge is-warn';
+                    badge.textContent = '批次內標題重複';
+                } else {
+                    seenTitles.add(key);
+                    badge.className = 'batch-badge is-ok';
+                    badge.textContent = '格式正確，待建立';
+                }
+                tdStatus.append(badge);
+            }
+
+            tr.append(tdIdx, tdTitle, tdMeta, tdCounts, tdStatus);
+            previewBody.append(tr);
+        });
+
+        submitBtn.disabled = !parsedItems.some(i => i.ok);
+    };
+
+    const openModal = () => {
+        parsedItems = [];
+        fileInput.value = '';
+        setBatchStatus('');
+        renderBatchPreview();
+        modal.classList.remove('hidden');
+    };
+    const closeModal = () => modal.classList.add('hidden');
+
+    openBtn.addEventListener('click', openModal);
+    closeBtn?.addEventListener('click', closeModal);
+    cancelBtn?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    fileInput.addEventListener('change', async () => {
+        const files = Array.from(fileInput.files || []);
+        if (!files.length) return;
+        try {
+            const fileEntries = await Promise.all(
+                files.map(async (f) => {
+                    try {
+                        return { name: f.name, text: await f.text() };
+                    } catch (readErr) {
+                        return { name: f.name, text: '', readError: readErr.message };
+                    }
+                })
+            );
+            const parsed = QuestionJson.parseBatchFiles(fileEntries);
+            if (!parsed.ok) {
+                parsedItems = [];
+                renderBatchPreview();
+                setBatchStatus(`解析失敗：${parsed.error}`, true);
+                return;
+            }
+            parsedItems = parsed.items;
+            const validCount = parsedItems.filter(i => i.ok).length;
+            const invalidCount = parsedItems.length - validCount;
+            renderBatchPreview();
+            setBatchStatus(
+                `已讀取 ${parsed.fileCount} 個檔案，共 ${parsedItems.length} 筆（有效 ${validCount} 筆${invalidCount ? `、解析／格式錯誤 ${invalidCount} 筆，將略過不影響其他合法檔案` : ''}），確認後請點擊「開始批量建立」。`,
+                validCount === 0
+            );
+        } catch (err) {
+            parsedItems = [];
+            renderBatchPreview();
+            setBatchStatus(`讀取檔案失敗：${err.message}`, true);
+        }
+    });
+
+    submitBtn.addEventListener('click', async () => {
+        const validItems = parsedItems.filter(i => i.ok);
+        if (!validItems.length) return;
+        const payloadList = validItems.map(i => i.data);
+        const onDuplicate = policySelect.value || 'skip';
+        submitBtn.disabled = true;
+        submitBtn.textContent = '批量建立中...';
+        setBatchStatus('正在逐筆驗證並建立題目...');
+        try {
+            const res = await Portal.request('/questions/batch', 'POST', {
+                questions: payloadList,
+                on_duplicate: onDuplicate,
+            });
+            const s = res.summary || {};
+            const mappedResults = (res.results || []).map((r, pos) => ({
+                ...r,
+                index: validItems[pos]?.index ?? r.index,
+            }));
+            const localErrors = parsedItems
+                .filter(i => !i.ok)
+                .map(i => ({ index: i.index, title: i.title, status: 'failed', reason: i.error }));
+            renderBatchPreview([...mappedResults, ...localErrors]);
+            const totalFailed = (s.failed ?? 0) + localErrors.length;
+            setBatchStatus(
+                `批量匯入完成：共 ${parsedItems.length} 筆（成功建立 ${s.created ?? 0}、覆蓋更新 ${s.updated ?? 0}、略過重複 ${s.skipped ?? 0}、失敗 ${totalFailed}）。`,
+                totalFailed > 0 && (s.created ?? 0) === 0 && (s.updated ?? 0) === 0
+            );
+        } catch (err) {
+            setBatchStatus(`批量匯入失敗：${err.message}`, true);
+        } finally {
+            submitBtn.disabled = !parsedItems.some(i => i.ok);
+            submitBtn.textContent = '開始批量建立';
+        }
+    });
+})();

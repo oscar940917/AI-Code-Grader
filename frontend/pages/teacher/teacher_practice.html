@@ -17,7 +17,10 @@
     <aside class="acg-side" data-acg-side></aside>
     <main class="acg-content exam-view">
       <h1>練習題查詢</h1>
-      <a class="btn" href="/teacher/questions/create">＋ 新增練習題</a>
+      <div class="q-top-actions">
+        <a class="btn" href="/teacher/questions/create">＋ 新增練習題</a>
+        <button type="button" id="openBatchImportBtn" class="btn secondary">批量匯入 JSON</button>
+      </div>
       <section>
         <div class="tools">
           <div>
@@ -80,6 +83,52 @@
       </section>
       <p id="status" role="status"></p>
     </main>
+  </div>
+
+  <!-- Batch JSON Import Modal -->
+  <div id="batchImportModal" class="q-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="batchModalTitle">
+    <div class="q-modal-dialog">
+      <div class="q-modal-head">
+        <div>
+          <h2 id="batchModalTitle" style="margin:0">批量匯入題目 JSON</h2>
+          <p class="muted" style="margin:4px 0 0;font-size:13px">可一次多選多個 <code>.json</code> 檔（單檔支援單題物件、題目陣列或 <code>{ "questions": [...] }</code>），單次合計最多 100 題；既有 id / uuid 會自動忽略。</p>
+        </div>
+        <button type="button" id="closeBatchModalBtn" class="btn q-action-btn">✕</button>
+      </div>
+      <div class="q-batch-controls">
+        <div>
+          <label for="batchFileInput">選擇題目 JSON 檔案（可多選 .json）</label>
+          <input type="file" id="batchFileInput" accept=".json,application/json" multiple/>
+        </div>
+        <div>
+          <label for="batchDuplicatePolicy">重複題目標題處理方式（冪等防護）</label>
+          <select id="batchDuplicatePolicy">
+            <option value="skip" selected>略過已存在同名題目（建議）</option>
+            <option value="overwrite">覆蓋更新已存在同名題目</option>
+            <option value="create">一律建立為全新題目</option>
+          </select>
+        </div>
+      </div>
+      <p id="batchModalStatus" role="status" aria-live="polite" style="margin:10px 0 0;font-size:13.5px"></p>
+      <div id="batchPreviewWrap" class="q-batch-preview" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:44px">#</th>
+              <th>題目標題／來源檔案</th>
+              <th style="width:120px">章節／難度</th>
+              <th style="width:110px">測資／規則</th>
+              <th style="width:190px">預檢／建立結果</th>
+            </tr>
+          </thead>
+          <tbody id="batchPreviewBody"></tbody>
+        </table>
+      </div>
+      <div class="q-modal-footer">
+        <button type="button" id="cancelBatchBtn" class="btn q-action-btn">關閉</button>
+        <button type="button" id="submitBatchBtn" class="btn" disabled>開始批量建立</button>
+      </div>
+    </div>
   </div>
   <script src="/assets/js/common/question_renderer.js"></script>
   <script src="/assets/js/common/question_json.js"></script>
