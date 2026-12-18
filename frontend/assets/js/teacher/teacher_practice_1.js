@@ -264,7 +264,7 @@ function render() {
 
         const visLabel = document.createElement('span');
         visLabel.className = 'q-vis-label';
-        visLabel.textContent = isPublic ? '公開' : '僅限考試';
+        visLabel.textContent = isPublic ? '公開' : '隱藏';
 
         visBtn.append(track, visLabel);
         visBtn.onclick = async () => {

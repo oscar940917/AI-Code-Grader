@@ -91,16 +91,91 @@
             }
         }
 
+        function getRightBoundary() {
+            const vw = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0)
+                ? window.innerWidth
+                : 1280;
+            let bound = vw - 12;
+
+            if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+                let cur = anchor.parentElement;
+                while (cur && cur !== document.body && cur !== document.documentElement) {
+                    const cs = window.getComputedStyle(cur);
+                    const ox = cs?.overflowX;
+                    if (ox === 'auto' || ox === 'scroll' || ox === 'hidden' || ox === 'clip') {
+                        const r = cur.getBoundingClientRect?.();
+                        if (r && Number.isFinite(r.right) && r.width > 0) {
+                            bound = Math.min(bound, r.right - 8);
+                        }
+                    }
+                    cur = cur.parentElement;
+                }
+            }
+            return bound;
+        }
+
         function adjustViewportFit() {
             if (visibleCount <= 1) {
+                anchor.classList.remove('is-top-right', 'is-shifted-left');
+                rail.style.left = '';
+                rail.style.right = '';
                 rail.style.transform = '';
                 return;
             }
-            // Keep rightward expansion strictly inside the viewport if the row sits near the right edge
-            const anchorRect = anchor.getBoundingClientRect();
-            const estimatedWidth = 30 + (visibleCount - 1) * 34 + 2;
-            const overflow = (anchorRect.left + estimatedWidth) - (window.innerWidth - 12);
-            rail.style.transform = overflow > 0 ? `translateX(${-Math.ceil(overflow)}px)` : '';
+
+            const isBottomBank = Boolean(anchor.closest?.('[data-bank-pos="bottom"]'));
+            anchor.classList.toggle('is-top-right', isBottomBank);
+
+            const anchorRect = anchor.getBoundingClientRect
+                ? anchor.getBoundingClientRect()
+                : { left: 0, right: 32, width: 32 };
+            const railRect = rail.getBoundingClientRect ? rail.getBoundingClientRect() : null;
+            const targetWidth = 30 + (visibleCount - 1) * 34 + 4;
+            const effectiveWidth = Math.max(
+                targetWidth,
+                railRect && Number.isFinite(railRect.width) && railRect.width > 0 ? railRect.width : 0
+            );
+
+            const rightBound = getRightBoundary();
+            const leftBound = 12;
+
+            if (isBottomBank) {
+                // Float at upper-right above the anchor so nothing below is obstructed or clipped
+                rail.style.left = 'auto';
+                rail.style.transform = '';
+                const naturalRight = Number.isFinite(anchorRect.right) ? anchorRect.right : (anchorRect.left + 32);
+                const naturalLeft = naturalRight - effectiveWidth;
+                if (naturalRight > rightBound) {
+                    const shift = Math.ceil(naturalRight - rightBound);
+                    rail.style.right = `${shift}px`;
+                    anchor.classList.add('is-shifted-left');
+                } else if (naturalLeft < leftBound) {
+                    const pushRight = Math.ceil(leftBound - naturalLeft);
+                    rail.style.right = `${-pushRight}px`;
+                    anchor.classList.remove('is-shifted-left');
+                } else {
+                    rail.style.right = '0px';
+                    anchor.classList.remove('is-shifted-left');
+                }
+                return;
+            }
+
+            // Standard mode: shift layout box left (via left: -Npx) whenever expanding would exceed rightBound,
+            // preventing body / documentElement horizontal scrollbars completely.
+            const overflow = (anchorRect.left + effectiveWidth) - rightBound;
+            if (overflow > 0) {
+                const maxShift = Math.max(0, anchorRect.left - leftBound);
+                const shift = Math.min(Math.ceil(overflow), Math.floor(maxShift));
+                rail.style.left = `${-shift}px`;
+                rail.style.right = 'auto';
+                rail.style.transform = '';
+                anchor.classList.add('is-shifted-left');
+            } else {
+                rail.style.left = '';
+                rail.style.right = '';
+                rail.style.transform = '';
+                anchor.classList.remove('is-shifted-left');
+            }
         }
 
         function setVisibleCount(nextCount) {

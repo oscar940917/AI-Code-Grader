@@ -5,6 +5,8 @@ const EXAMS_PER_PAGE = 5;
 let exams = [];
 let selectedExamUuid = '';
 let examPage = 1;
+let studentPage = 1;
+let studentPageSize = 20;
 let currentExam = null;
 let attemptRecords = [];
 let seq = 0;
@@ -143,12 +145,74 @@ function renderExamTable() {
 
 function selectExam(examUuid) {
     selectedExamUuid = String(examUuid || '');
+    studentPage = 1;
     const url = new URL(location.href);
     if (selectedExamUuid) url.searchParams.set('exam', selectedExamUuid);
     else url.searchParams.delete('exam');
     history.replaceState(null, '', url.pathname + url.search);
     renderExamTable();
     render();
+}
+
+function hasAiGradingDetail(record) {
+    if (!record) return false;
+    if (record.status === 'confirmed' || record.status === 'review' || record.status === 'failed') {
+        return true;
+    }
+    const res = record.result;
+    if (res && typeof res === 'object') {
+        if (Array.isArray(res.items) && res.items.length > 0) return true;
+        if (res.gpt != null || res.gemini != null) return true;
+    }
+    return false;
+}
+
+function buildAiReviewUrl(examUuid, userUuid) {
+    return `/teacher/expert/review?exam=${encodeURIComponent(examUuid)}&user=${encodeURIComponent(userUuid)}&status=all`;
+}
+
+function getFilteredSortedStudents(records) {
+    const base = reviewOnly
+        ? records.filter(r => r.status === 'review' || r.status === 'failed')
+        : records.slice();
+
+    const q = ($('studentSearch')?.value || '').trim().toLowerCase();
+    const statusFilter = $('studentStatusFilter')?.value || 'all';
+    const sortBy = $('studentSort')?.value || 'default';
+
+    const filtered = base.filter((r) => {
+        if (statusFilter === 'grading') {
+            if (r.status !== 'queued' && r.status !== 'grading') return false;
+        } else if (statusFilter !== 'all') {
+            if (r.status !== statusFilter) return false;
+        }
+        if (q) {
+            const haystack = [r.username, r.name, r.student_id, r.user_uuid]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+            if (!haystack.includes(q)) return false;
+        }
+        return true;
+    });
+
+    if (sortBy === 'score_desc' || sortBy === 'score_asc') {
+        const dir = sortBy === 'score_desc' ? -1 : 1;
+        filtered.sort((a, b) => {
+            const sa = a.score == null ? null : Number(a.score);
+            const sb = b.score == null ? null : Number(b.score);
+            if (sa === null && sb === null) return 0;
+            if (sa === null) return 1;
+            if (sb === null) return -1;
+            return (sa - sb) * dir;
+        });
+    } else if (sortBy === 'name_asc') {
+        filtered.sort((a, b) =>
+            String(a.username || a.user_uuid || '').localeCompare(String(b.username || b.user_uuid || ''), 'zh-Hant')
+        );
+    }
+
+    return filtered;
 }
 
 function getModelTotal(modelData) {
@@ -582,6 +646,10 @@ function drawCurrentExam() {
     if (!e) {
         $('status').textContent = '尚無已發布考試';
         if ($('regradeAll')) $('regradeAll').disabled = true;
+        if ($('studentListMeta')) $('studentListMeta').textContent = '共 0 筆';
+        if ($('studentPageInfo')) $('studentPageInfo').textContent = '顯示第 0–0 筆，共 0 筆';
+        if ($('studentPrevPage')) $('studentPrevPage').disabled = true;
+        if ($('studentNextPage')) $('studentNextPage').disabled = true;
         return;
     }
 
@@ -626,10 +694,64 @@ function drawCurrentExam() {
         $('stats').innerHTML = `<section class="analytics-summary-head"><div><h2>${esc(e.title)}</h2><p>滿分 ${max} 分 · 自動雙 AI 評分 · 已確認 ${a.length}/${data.length} 筆作答</p></div><a class="btn" href="/teacher/expert/review?exam=${encodeURIComponent(e.uuid)}">查看待複核 (${pending})</a></section><div class="metrics analytics-kpi-strip">${metric('平均分數', f(mean))}${metric('標準差', f(sd))}${metric('最高分', f(maxScoreVal))}${metric('最低分', f(minScore))}${metric('及格率', passRateText)}${[['頂標 PR88', .88], ['前標 PR75', .75], ['均標 PR50', .5], ['後標 PR25', .25], ['底標 PR12', .12]].map(([n, p]) => metric(n, f(pr(a, p)))).join('')}</div><div class="analytics-charts-row"><section class="analytics-dist-card"><div class="analytics-card-head"><h2>班級成績分布</h2><small>區間不重複計數，最後一組含滿分（僅統計已確認成績）</small></div><div class="analytics-dist-chart">${distColsHtml}</div></section><section class="analytics-progress-card"><h2>評分處理進度</h2>${bar(a.length, data.length)}<p>已確認 ${a.length} · 待複核 ${pending} · 評分失敗 ${failed} · 其他 ${data.length - a.length - pending - failed}</p></section></div>`;
     }
 
-    const list = reviewOnly ? data.filter(r => r.status === 'review' || r.status === 'failed') : data;
-    for (const r of list) {
+    const filtered = getFilteredSortedStudents(data);
+    const totalFiltered = filtered.length;
+    const pageSize = Math.max(1, Number(studentPageSize) || 20);
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+    if (studentPage > totalPages) studentPage = totalPages;
+    if (studentPage < 1) studentPage = 1;
+
+    const startIdx = (studentPage - 1) * pageSize;
+    const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+    const fromIdx = totalFiltered ? startIdx + 1 : 0;
+    const toIdx = startIdx + pageItems.length;
+
+    if ($('studentListMeta')) {
+        $('studentListMeta').textContent = totalFiltered === data.length
+            ? `共 ${data.length} 筆`
+            : `篩選 ${totalFiltered} / 共 ${data.length} 筆`;
+    }
+    if ($('studentPageInfo')) {
+        $('studentPageInfo').textContent = totalFiltered
+            ? `顯示第 ${fromIdx}–${toIdx} 筆，共 ${totalFiltered} 筆（第 ${studentPage} / ${totalPages} 頁）`
+            : `顯示第 0–0 筆，共 0 筆`;
+    }
+    if ($('studentPrevPage')) $('studentPrevPage').disabled = studentPage <= 1;
+    if ($('studentNextPage')) $('studentNextPage').disabled = studentPage >= totalPages;
+
+    for (const r of pageItems) {
+        const canOpenAi = hasAiGradingDetail(r);
+        const targetUrl = canOpenAi ? buildAiReviewUrl(e.uuid, r.user_uuid) : '';
+
         const section = document.createElement('section');
-        section.className = 'expert-card' + (r.status === 'failed' ? ' is-failed' : '');
+        section.className = 'expert-card'
+            + (r.status === 'failed' ? ' is-failed' : '')
+            + (canOpenAi ? ' is-clickable' : ' is-ungraded');
+        section.dataset.userUuid = String(r.user_uuid || '');
+
+        if (canOpenAi) {
+            section.setAttribute('role', 'link');
+            section.setAttribute('tabindex', '0');
+            section.title = `點擊檢視 ${r.username || '該學生'} 的 AI 評斷結果明細`;
+            section.addEventListener('click', (ev) => {
+                if (ev.target?.closest?.('button, a, input, select, textarea, summary, details, label')) return;
+                location.href = targetUrl;
+            });
+            section.addEventListener('keydown', (ev) => {
+                if (ev.target !== section) return;
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault();
+                    location.href = targetUrl;
+                }
+            });
+        } else {
+            section.title = '此學生尚無可供檢視的 AI 評斷結果';
+            section.addEventListener('click', () => {
+                const who = r.username || r.user_uuid?.slice(0, 8) || '該學生';
+                const stText = labels[r.status] || r.status || '未評分';
+                $('status').textContent = `${who}目前狀態為「${stText}」，尚無可供檢視的 AI 評斷結果。`;
+            });
+        }
 
         const head = document.createElement('div');
         head.className = 'expert-card-head';
@@ -653,11 +775,19 @@ function drawCurrentExam() {
             idRow.append(adoptedPill);
         }
 
+        const scoreRight = document.createElement('div');
+        scoreRight.className = 'analytics-student-right';
+
         const finalScore = document.createElement('div');
         finalScore.className = 'expert-final-score';
         finalScore.textContent = `最終成績：${r.score == null ? '待確認' : r.score} / ${max}`;
 
-        head.append(idRow, finalScore);
+        const navHint = document.createElement('span');
+        navHint.className = canOpenAi ? 'analytics-view-ai-hint' : 'analytics-no-ai-hint';
+        navHint.textContent = canOpenAi ? '檢視 AI 評斷結果 →' : '尚無評斷紀錄';
+
+        scoreRight.append(finalScore, navHint);
+        head.append(idRow, scoreRight);
         section.append(head);
 
         // Structured failure diagnosis + preserved model visualization + single-AI publish shortcut
@@ -688,10 +818,12 @@ function drawCurrentExam() {
         $('rows').append(section);
     }
 
-    if (!list.length) {
+    if (!pageItems.length) {
         const empty = document.createElement('div');
         empty.className = 'expert-empty';
-        empty.textContent = reviewOnly ? '目前沒有待複核或評分失敗的作答' : '尚無作答紀錄';
+        empty.textContent = data.length
+            ? '沒有符合目前篩選條件的學生作答紀錄。'
+            : (reviewOnly ? '目前沒有待複核或評分失敗的作答' : '尚無作答紀錄');
         $('rows').append(empty);
     }
 }
@@ -764,6 +896,37 @@ $('examNextPage')?.addEventListener('click', () => {
     if (examPage < totalPages) {
         examPage += 1;
         renderExamTable();
+    }
+});
+$('studentSearch')?.addEventListener('input', () => {
+    studentPage = 1;
+    drawCurrentExam();
+});
+$('studentStatusFilter')?.addEventListener('change', () => {
+    studentPage = 1;
+    drawCurrentExam();
+});
+$('studentSort')?.addEventListener('change', () => {
+    studentPage = 1;
+    drawCurrentExam();
+});
+$('studentPageSize')?.addEventListener('change', () => {
+    const nextSize = Number($('studentPageSize')?.value);
+    studentPageSize = Number.isFinite(nextSize) && nextSize > 0 ? nextSize : 20;
+    studentPage = 1;
+    drawCurrentExam();
+});
+$('studentPrevPage')?.addEventListener('click', () => {
+    if (studentPage > 1) {
+        studentPage -= 1;
+        drawCurrentExam();
+    }
+});
+$('studentNextPage')?.addEventListener('click', () => {
+    const totalPages = Math.max(1, Math.ceil(getFilteredSortedStudents(attemptRecords).length / (Number(studentPageSize) || 20)));
+    if (studentPage < totalPages) {
+        studentPage += 1;
+        drawCurrentExam();
     }
 });
 

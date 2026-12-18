@@ -48,9 +48,15 @@ function toggleBankPanel(side) {
     applyBankPanelState();
 }
 
+function closeBankPanel() {
+    bankPanelPos = 'closed';
+    applyBankPanelState();
+}
+
 window.ExamBankPanel = {
     getState: () => bankPanelPos,
     toggle: toggleBankPanel,
+    close: closeBankPanel,
 };
 
 function parseGrades(raw) {
@@ -390,16 +396,44 @@ function renderSelectedList() {
                 renderSelectedList();
             };
 
-            const textInput = document.createElement('input');
-            textInput.type = 'text';
+            const textWrap = document.createElement('div');
+            textWrap.className = 'rule-text-wrap';
+
+            const textInput = document.createElement('textarea');
+            textInput.rows = 1;
             textInput.className = 'rule-text-input';
             textInput.placeholder = ruleType === 'auto_test'
                 ? `測資名稱（例如：基本測資 #${rIdx + 1}）`
-                : `規則 ${rIdx + 1}：例如正確讀取輸入並處理邊界條件`;
+                : `規則 ${rIdx + 1}：例如正確讀取輸入並處理邊界條件（點擊展開多行編輯）`;
             textInput.value = ruleObj.rule ?? '';
+
+            const autoResizeRuleTextarea = () => {
+                textInput.style.height = 'auto';
+                const nextH = Math.min(240, Math.max(112, (textInput.scrollHeight || 0) + 4));
+                textInput.style.height = `${nextH}px`;
+            };
+
+            textInput.addEventListener('focus', () => {
+                textWrap.classList.add('is-focused');
+                rCard.classList.add('is-editing-rule');
+                autoResizeRuleTextarea();
+            });
+            textInput.addEventListener('blur', () => {
+                textWrap.classList.remove('is-focused');
+                rCard.classList.remove('is-editing-rule');
+                textInput.style.height = '';
+                textInput.scrollTop = 0;
+            });
             textInput.oninput = () => {
                 ruleObj.rule = textInput.value;
+                if (textWrap.classList.contains('is-focused')) {
+                    autoResizeRuleTextarea();
+                }
             };
+            textInput.onchange = () => {
+                ruleObj.rule = textInput.value;
+            };
+            textWrap.append(textInput);
 
             const rPtsInput = document.createElement('input');
             rPtsInput.type = 'number';
@@ -452,7 +486,7 @@ function renderSelectedList() {
             delBtn.setAttribute('aria-label', '刪除此規則');
             delBtn.onclick = () => removeRuleFromItem(index, rIdx);
 
-            row.append(typeSelect, textInput, ptsWrap, visBtn, delBtn);
+            row.append(typeSelect, textWrap, ptsWrap, visBtn, delBtn);
             rCard.append(row);
 
             // when auto_test is selected, render stdin / expected_output editor + optional bank test import
@@ -658,6 +692,7 @@ for (const id of ['bankChapter', 'bankDifficulty', 'bankKeyword']) {
 }
 $('bankToggleTopBtn')?.addEventListener('click', () => toggleBankPanel('top'));
 $('bankToggleBottomBtn')?.addEventListener('click', () => toggleBankPanel('bottom'));
+$('bankQuickCollapseBtn')?.addEventListener('click', closeBankPanel);
 applyBankPanelState();
 for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPercent']) {
     $(id).addEventListener('input', updateCapHint);

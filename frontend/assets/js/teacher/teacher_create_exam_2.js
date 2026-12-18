@@ -15,6 +15,7 @@
     const endTimeInput = document.getElementById('endTimeInput');
     const summary = document.getElementById('schedule-summary');
     const setStartNowBtn = document.getElementById('setStartNowBtn');
+    const setEndNowBtn = document.getElementById('setEndNowBtn');
 
     // analog clock modal elements
     const clockModal = document.getElementById('clockModal');
@@ -88,7 +89,7 @@
 
     let datePickers = { startDate: null, endDate: null };
 
-    function syncPickersAndButtons(dispatchEvents = false) {
+    function syncPickersAndButtons(dispatchScope = false) {
         startDateVal.textContent = formatDatePart(state.start);
         startTimeVal.textContent = formatTimePart(state.start);
         endDateVal.textContent = formatDatePart(state.end);
@@ -127,9 +128,11 @@
 
         updateSummary();
 
-        if (dispatchEvents) {
+        if (dispatchScope === true || dispatchScope === 'all' || dispatchScope === 'start') {
             dispatchFieldEvents(startDateInput);
             dispatchFieldEvents(startTimeInput);
+        }
+        if (dispatchScope === true || dispatchScope === 'all' || dispatchScope === 'end') {
             dispatchFieldEvents(endDateInput);
             dispatchFieldEvents(endTimeInput);
         }
@@ -456,24 +459,17 @@
         setStartNowBtn.addEventListener('click', () => {
             const now = new Date();
             now.setSeconds(0, 0);
-            const prevStart = slotToDate(state.start);
-            const prevEnd = slotToDate(state.end);
-            const prevDurationMs = (prevStart && prevEnd)
-                ? (prevEnd.getTime() - prevStart.getTime())
-                : 0;
-
             applyDateToSlot('start', now);
-            let nextEnd;
-            if (prevDurationMs > 0) {
-                nextEnd = new Date(now.getTime() + prevDurationMs);
-            } else if (!prevStart && prevEnd && prevEnd.getTime() > now.getTime()) {
-                nextEnd = prevEnd;
-            } else {
-                nextEnd = new Date(now.getTime() + 60 * 60000);
-            }
-            applyDateToSlot('end', nextEnd);
-            syncPickersAndButtons(true);
-            summary.textContent += '（已設為目前時間並同步結束時間）';
+            syncPickersAndButtons('start');
+        });
+    }
+
+    if (setEndNowBtn) {
+        setEndNowBtn.addEventListener('click', () => {
+            const now = new Date();
+            now.setSeconds(0, 0);
+            applyDateToSlot('end', now);
+            syncPickersAndButtons('end');
         });
     }
 
@@ -483,10 +479,12 @@
             if (!Number.isFinite(deltaMins) || deltaMins === 0) return;
 
             let startDate = slotToDate(state.start);
+            let touchedStart = false;
             if (!startDate) {
                 startDate = new Date();
                 startDate.setSeconds(0, 0);
                 applyDateToSlot('start', startDate);
+                touchedStart = true;
             }
 
             const baseEnd = slotToDate(state.end) || startDate;
@@ -500,7 +498,7 @@
             }
 
             applyDateToSlot('end', nextEnd);
-            syncPickersAndButtons(true);
+            syncPickersAndButtons(touchedStart ? 'all' : 'end');
 
             if (clamped) {
                 summary.textContent += '（已達最短限制：結束時間不可早於開始時間，已自動保留為開始時間 + 1 分鐘）';

@@ -222,16 +222,21 @@ function renderRubrics() {
         const isVisible = r.visible_to_student !== false;
         r.visible_to_student = isVisible;
         visLabel.className = 'rubric-vis-toggle' + (isVisible ? '' : ' is-hidden-rule');
-        visLabel.title = '勾選表示學生於題目頁與成績報表可見此評分標準；取消勾選則僅教師與 AI 評分使用';
+        visLabel.title = isVisible
+            ? '目前狀態：公開（學生於題目頁與成績報表可見此評分規則，取消勾選切換為隱藏）'
+            : '目前狀態：隱藏（僅教師與 AI 評分使用，勾選切換為公開）';
         const visCb = document.createElement('input');
         visCb.type = 'checkbox';
         visCb.checked = isVisible;
         const visTxt = document.createElement('span');
-        visTxt.textContent = isVisible ? '學生可見' : '僅教師可見';
+        visTxt.textContent = isVisible ? '公開' : '隱藏';
         visCb.onchange = () => {
             r.visible_to_student = visCb.checked;
-            visTxt.textContent = visCb.checked ? '學生可見' : '僅教師可見';
+            visTxt.textContent = visCb.checked ? '公開' : '隱藏';
             visLabel.classList.toggle('is-hidden-rule', !visCb.checked);
+            visLabel.title = visCb.checked
+                ? '目前狀態：公開（學生於題目頁與成績報表可見此評分規則，取消勾選切換為隱藏）'
+                : '目前狀態：隱藏（僅教師與 AI 評分使用，勾選切換為公開）';
             syncDirtyState();
         };
         visLabel.append(visCb, visTxt);

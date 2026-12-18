@@ -220,13 +220,17 @@ label.btn.json-io-btn {
     margin: 0;
     padding: 5px 10px;
     border-radius: 8px;
-    background: rgba(30, 41, 59, 0.75);
-    border: 1px solid #334155;
-    color: #cbd5e1;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    color: #6ee7b7;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.rubric-vis-toggle:hover {
+    background: rgba(16, 185, 129, 0.26);
 }
 .rubric-vis-toggle input[type="checkbox"] {
     width: 16px;
@@ -237,9 +241,12 @@ label.btn.json-io-btn {
     cursor: pointer;
 }
 .rubric-vis-toggle.is-hidden-rule {
-    background: rgba(245, 158, 11, 0.14);
-    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.52);
     color: #fcd34d;
+}
+.rubric-vis-toggle.is-hidden-rule:hover {
+    background: rgba(245, 158, 11, 0.26);
 }
 @media (max-width: 760px) {
     .rubric-row {
@@ -250,9 +257,9 @@ label.btn.json-io-btn {
     }
 }
 html[data-acg-theme="light"] .rubric-vis-toggle {
-    background: #f8fafc;
-    border-color: #cbd5e1;
-    color: #334155;
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
 }
 html[data-acg-theme="light"] .rubric-vis-toggle.is-hidden-rule {
     background: #fffbeb;

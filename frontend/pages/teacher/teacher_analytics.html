@@ -74,7 +74,61 @@
       </section>
 
       <div id="stats"></div>
-      <div id="rows" class="expert-rows"></div>
+
+      <!-- Student Score List with Filter, Sort, Pagination & Direct AI Review Link -->
+      <section class="analytics-student-panel" id="studentListPanel" aria-label="學生分數列表">
+        <div class="analytics-student-head">
+          <div class="analytics-exam-title-wrap">
+            <h2>學生分數列表</h2>
+            <span id="studentListMeta" class="analytics-count-pill">共 0 筆</span>
+          </div>
+          <span class="analytics-student-hint">點擊有評分紀錄的學生列可直接檢視 AI 評斷結果</span>
+        </div>
+
+        <div class="analytics-student-filters">
+          <div class="analytics-filter-field">
+            <label for="studentSearch">搜尋學生（帳號 / UUID）</label>
+            <input id="studentSearch" type="search" placeholder="輸入學生帳號或 UUID 關鍵字..."/>
+          </div>
+          <div class="analytics-filter-field">
+            <label for="studentStatusFilter">評分狀態</label>
+            <select id="studentStatusFilter">
+              <option value="all">全部狀態</option>
+              <option value="confirmed">已確認</option>
+              <option value="review">待專家複核</option>
+              <option value="failed">評分失敗</option>
+              <option value="grading">評分／等待中</option>
+              <option value="draft">作答中（未評分）</option>
+            </select>
+          </div>
+          <div class="analytics-filter-field">
+            <label for="studentSort">排序方式</label>
+            <select id="studentSort">
+              <option value="default">預設順序</option>
+              <option value="score_desc">分數：高 → 低</option>
+              <option value="score_asc">分數：低 → 高</option>
+              <option value="name_asc">帳號：A → Z</option>
+            </select>
+          </div>
+          <div class="analytics-filter-field is-compact">
+            <label for="studentPageSize">每頁顯示</label>
+            <select id="studentPageSize">
+              <option value="20" selected>20 筆</option>
+              <option value="50">50 筆</option>
+              <option value="100">100 筆</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="rows" class="expert-rows"></div>
+
+        <div class="analytics-pagination" id="studentPagination">
+          <button type="button" id="studentPrevPage" class="analytics-page-btn">← 上一頁</button>
+          <span id="studentPageInfo" class="analytics-page-info">顯示第 0–0 筆，共 0 筆</span>
+          <button type="button" id="studentNextPage" class="analytics-page-btn">下一頁 →</button>
+        </div>
+      </section>
+
       <p id="status" role="status"></p>
     </main>
   </div>

@@ -4,6 +4,7 @@ let exams = [];
 let currentExam = null;
 let attemptRecords = [];
 let seq = 0;
+let focusedUserUuid = new URLSearchParams(location.search).get('user') || '';
 const retryingUsers = new Set();
 const publishingUsers = new Set();
 
@@ -413,6 +414,9 @@ function drawCurrentExam() {
     const studentQuery = ($('studentSearch')?.value || '').trim().toLowerCase();
 
     const list = attemptRecords.filter((r) => {
+        if (focusedUserUuid && String(r.user_uuid) !== String(focusedUserUuid)) {
+            return false;
+        }
         if (statusMode === 'pending') {
             if (!(r.status === 'review' || r.status === 'failed' || r.status === 'grading')) return false;
         } else if (statusMode !== 'all') {
@@ -424,6 +428,29 @@ function drawCurrentExam() {
         }
         return true;
     });
+
+    if (focusedUserUuid) {
+        const matched = attemptRecords.find(r => String(r.user_uuid) === String(focusedUserUuid));
+        const banner = document.createElement('div');
+        banner.className = 'expert-focus-banner';
+        const info = document.createElement('span');
+        info.textContent = matched
+            ? `目前鎖定檢視學生：${matched.username || matched.user_uuid}`
+            : `目前鎖定檢視學生 UUID：${focusedUserUuid}`;
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'analytics-page-btn';
+        clearBtn.textContent = '顯示本場全部學生';
+        clearBtn.onclick = () => {
+            focusedUserUuid = '';
+            const url = new URL(location.href);
+            url.searchParams.delete('user');
+            history.replaceState(null, '', url.pathname + url.search);
+            drawCurrentExam();
+        };
+        banner.append(info, clearBtn);
+        $('stats').append(banner);
+    }
 
     if ($('filterCount')) {
         $('filterCount').textContent = `顯示 ${list.length} / 共 ${attemptRecords.length} 筆`;
@@ -663,6 +690,9 @@ function drawCurrentExam() {
         if (r.status === 'confirmed') {
             const details = document.createElement('details');
             details.className = 'expert-visual-details';
+            if ((focusedUserUuid && String(r.user_uuid) === String(focusedUserUuid)) || list.length === 1) {
+                details.open = true;
+            }
             const sum = document.createElement('summary');
             sum.textContent = result.adopted_model
                 ? `檢視已確認評分明細（單模型定案：${result.adopted_model === 'gpt' ? 'GPT' : 'Gemini'}）`
@@ -703,24 +733,45 @@ async function render() {
 
 $('refresh').onclick = render;
 $('exams').onchange = () => {
+    focusedUserUuid = '';
     const url = new URL(location.href);
     if ($('exams').value) url.searchParams.set('exam', $('exams').value);
+    url.searchParams.delete('user');
     history.replaceState(null, '', url.pathname + url.search);
     render();
 };
 $('statusFilter')?.addEventListener('change', drawCurrentExam);
-$('studentSearch')?.addEventListener('input', drawCurrentExam);
+$('studentSearch')?.addEventListener('input', () => {
+    if (focusedUserUuid) {
+        focusedUserUuid = '';
+        const url = new URL(location.href);
+        url.searchParams.delete('user');
+        history.replaceState(null, '', url.pathname + url.search);
+    }
+    drawCurrentExam();
+});
 
 if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
     location.replace('/login');
 } else {
+    const initParams = new URLSearchParams(location.search);
+    const statusParam = initParams.get('status');
+    const validStatuses = ['pending', 'review', 'failed', 'confirmed', 'all'];
+    if ($('statusFilter')) {
+        if (statusParam && validStatuses.includes(statusParam)) {
+            $('statusFilter').value = statusParam;
+        } else if (focusedUserUuid) {
+            $('statusFilter').value = 'all';
+        }
+    }
+
     Portal.request('/exams')
         .then(r => {
             exams = (r.data || []).filter(e => e.status === 'published');
             for (const e of exams) {
                 $('exams').add(new Option(e.title, e.uuid));
             }
-            const examUuid = new URLSearchParams(location.search).get('exam');
+            const examUuid = initParams.get('exam');
             if (exams.some(e => String(e.uuid) === examUuid)) {
                 $('exams').value = examUuid;
             }

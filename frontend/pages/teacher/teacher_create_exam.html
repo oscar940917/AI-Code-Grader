@@ -105,7 +105,10 @@
             </div>
           </div>
           <div class="quick-times-panel" aria-label="快捷調整考試時間">
-            <button type="button" id="setStartNowBtn" class="quick-now-span-btn">設為目前時間</button>
+            <div class="quick-now-stack" role="group" aria-label="重置為目前時間">
+              <button type="button" id="setStartNowBtn" class="quick-now-btn-item is-start" title="將開始時間設為目前本地時間（不更動結束時間）">重置開始時間</button>
+              <button type="button" id="setEndNowBtn" class="quick-now-btn-item is-end" title="將結束時間設為目前本地時間（不更動開始時間）">重置結束時間</button>
+            </div>
             <div class="quick-times-rows">
               <div class="quick-times-row is-add" role="group" aria-label="增加結束時間">
                 <button type="button" data-end-delta="1">+1分</button>
@@ -229,7 +232,10 @@
               <input id="bankKeyword" placeholder="搜尋題目標題、關鍵字"/>
             </div>
             <p id="bankStatus" class="text-sm text-slate-400 mb-3"></p>
-            <div id="bankList" class="bank-list"></div>
+            <div class="bank-list-viewport">
+              <div id="bankList" class="bank-list"></div>
+              <button type="button" id="bankQuickCollapseBtn" class="bank-quick-collapse-btn" title="快速收合題庫面板" aria-label="收合題庫面板">▲ 收合題庫</button>
+            </div>
           </div>
         </div>
       </section>
