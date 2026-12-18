@@ -186,13 +186,32 @@ h2 {
 }
 .rubric-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 116px auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     gap: 10px;
     align-items: center;
     background: #0f172a;
     border: 1px solid #334155;
     border-radius: 10px;
     padding: 12px 14px;
+}
+.rubric-row .rubric-score-input {
+    width: 68px !important;
+    min-height: 36px !important;
+    padding: 6px 8px !important;
+    text-align: center;
+}
+.json-io-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+button.json-io-btn,
+label.btn.json-io-btn {
+    min-height: 34px !important;
+    padding: 5px 12px !important;
+    font-size: 13px !important;
+    border-radius: 7px;
 }
 .rubric-vis-toggle {
     display: inline-flex;

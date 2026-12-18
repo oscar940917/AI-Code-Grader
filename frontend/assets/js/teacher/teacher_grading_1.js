@@ -23,23 +23,27 @@ function renderCode() {
 function escapeHtml(text) {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
-// 新增規準橫列
+// 新增規則橫列
 function addRubricRow() {
     const container = document.getElementById('rubricContainer');
     const newRow = document.createElement('div');
     newRow.className = 'flex items-center space-x-2 rubric-row';
     newRow.innerHTML = `
                 <input type="text" placeholder="輸入評分條件..." class="flex-1 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 rubric-name">
-                <input type="number" value="10" class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score">
+                <input type="number" min="0" step="1" value="10" class="w-16 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg text-xs text-white text-center focus:outline-none focus:border-indigo-500 rubric-score">
                 <span class="text-xs text-slate-400">分</span>
                 <button onclick="removeRubricRow(this)" class="text-slate-500 hover:text-red-400 p-1">
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>
             `;
     container.appendChild(newRow);
+    const scoreInput = newRow.querySelector('.rubric-score');
+    if (scoreInput && window.ScoreStepper) {
+        window.ScoreStepper.attach(scoreInput, { min: 0 });
+    }
     lucide.createIcons();
 }
-// 刪除規準橫列
+// 刪除規則橫列
 function removeRubricRow(btn) {
     btn.closest('.rubric-row').remove();
 }
@@ -49,7 +53,7 @@ async function simulateAIGrading() {
         return alert("尚未載入提交");
     const resultsContainer = document.getElementById('aiEvaluationResults');
     const aiTotalScoreEl = document.getElementById('aiTotalScore');
-    // 1. 讀取當前老師設定的所有規準
+    // 1. 讀取當前老師設定的所有規則
     const rows = document.querySelectorAll('.rubric-row');
     const rubrics = [];
     rows.forEach(row => {
@@ -59,7 +63,7 @@ async function simulateAIGrading() {
             rubrics.push({ name: name, max_score: maxScore });
     });
     if (rubrics.length === 0) {
-        alert("請至少設定一項評分規準！");
+        alert("請至少設定一項評分規則！");
         return;
     }
     const rubricKey = JSON.stringify(readRules());
@@ -93,7 +97,7 @@ async function simulateAIGrading() {
         const data = await response.json();
         // 4. 渲染 AI 回傳結果
         if (rubricKey !== JSON.stringify(readRules()))
-            throw new Error("規準已變更，請重新評分");
+            throw new Error("規則已變更，請重新評分");
         renderAIEvaluationResults(data);
     }
     catch (error) {
@@ -116,7 +120,7 @@ function readRules() { return [...document.querySelectorAll('.rubric-row')].map(
 let gemini = null, finalRules = [], mode = '';
 function validRules() { if (!selectedQuestion)
     throw Error("尚未載入提交"); const r = readRules(); if (!r.length || r.some(x => !x.name || !Number.isFinite(x.max_score) || x.max_score <= 0))
-    throw Error('請填寫有效的規準與配分'); return r; }
+    throw Error('請填寫有效的規則與配分'); return r; }
 function resetFinal() { finalRules = []; mode = ''; document.getElementById('finalRows').replaceChildren(); document.getElementById('finalTotal').textContent = '--'; document.getElementById('gradeMode').textContent = '尚未選擇評分方式'; }
 function invalidate() { lastAI = null; gemini = null; resetFinal(); for (const id of ['aiEvaluationResults', 'geminiResults'])
     document.getElementById(id).replaceChildren(); for (const id of ['aiTotalScore', 'geminiTotal'])
@@ -145,14 +149,14 @@ function drawResults(id, totalId, items) { const box = document.getElementById(i
 } document.getElementById(totalId).textContent = items.reduce((a, r) => a + r.earned_score, 0) + ' / ' + items.reduce((a, r) => a + r.max_score, 0); }
 function renderAIEvaluationResults(data) { const rules = validRules(), items = data.rubric_evaluations; if (!Array.isArray(items) || items.length !== rules.length)
     throw Error('GPT 回傳項目數不符'); const normalized = items.map((r, i) => { const rule = rules[i], name = r.rule_name || r.rubric_name; if (name !== rule.name || Number(r.max_score) !== rule.max_score || r.earned_score == null || !Number.isFinite(Number(r.earned_score)) || Number(r.earned_score) < 0 || Number(r.earned_score) > rule.max_score)
-    throw Error('GPT 回傳規準或分數不符'); return { ...r, rule_name: rule.name, max_score: rule.max_score, earned_score: Number(r.earned_score) }; }); lastAI = { rubric_evaluations: normalized, ai_total_score: normalized.reduce((a, r) => a + r.earned_score, 0) }; drawResults('aiEvaluationResults', 'aiTotalScore', normalized); resetFinal(); }
+    throw Error('GPT 回傳規則或分數不符'); return { ...r, rule_name: rule.name, max_score: rule.max_score, earned_score: Number(r.earned_score) }; }); lastAI = { rubric_evaluations: normalized, ai_total_score: normalized.reduce((a, r) => a + r.earned_score, 0) }; drawResults('aiEvaluationResults', 'aiTotalScore', normalized); resetFinal(); }
 async function mockGemini() { if (!selectedQuestion)
     return alert('尚未載入提交'); gemini = null; resetFinal(); const box = document.getElementById('geminiResults'); box.textContent = 'Gemini 評分中...'; document.getElementById('geminiTotal').textContent = '--'; try {
     const rules = validRules();
     const key = JSON.stringify(rules);
     const { data } = await Portal.request('/submissions/' + encodeURIComponent(selectedSubmission.uuid) + '/gemini', 'POST', {});
     if (key !== JSON.stringify(readRules()))
-        throw Error('規準已變更');
+        throw Error('規則已變更');
     if (!Array.isArray(data.breakdown) || data.breakdown.length !== rules.length)
         throw Error('Gemini 回傳項目數不符');
     gemini = data.breakdown.map((r, i) => { if (r.rule_index !== i || r.max_score !== rules[i].max_score || !Number.isFinite(r.earned_score) || r.earned_score < 0 || r.earned_score > r.max_score)
@@ -205,4 +209,9 @@ function highlightLines(startLine, endLine) {
 // 初始化
 window.onload = function () {
     renderCode();
+    if (window.ScoreStepper) {
+        document.querySelectorAll('#rubricContainer .rubric-score').forEach((inp) => {
+            window.ScoreStepper.attach(inp, { min: 0 });
+        });
+    }
 };

@@ -314,6 +314,62 @@
         return { ok: true, items };
     }
 
+    // Parse and validate multiple uploaded JSON files (each file may be a single question object,
+    // an array of questions, or { questions: [...] }). A syntax error in one file never blocks others.
+    function parseBatchFiles(fileEntries) {
+        if (!Array.isArray(fileEntries) || !fileEntries.length) {
+            return { ok: false, error: '請選擇至少一個題目 JSON 檔案。', items: [], fileCount: 0, errorFileCount: 0 };
+        }
+
+        const mergedItems = [];
+        let errorFileCount = 0;
+        let runningIndex = 1;
+
+        for (const entry of fileEntries) {
+            const sourceFile = String(entry?.name || '未命名檔案.json');
+            const rawText = typeof entry?.text === 'string' ? entry.text : '';
+            const res = parseBatchImport(rawText);
+
+            if (!res.ok) {
+                errorFileCount += 1;
+                mergedItems.push({
+                    index: runningIndex++,
+                    ok: false,
+                    fileError: true,
+                    sourceFile,
+                    title: sourceFile,
+                    error: res.error,
+                });
+                continue;
+            }
+
+            for (const item of res.items) {
+                mergedItems.push({
+                    ...item,
+                    index: runningIndex++,
+                    sourceFile,
+                });
+            }
+        }
+
+        if (mergedItems.length > 100) {
+            return {
+                ok: false,
+                error: `所有選取檔案合計共 ${mergedItems.length} 筆，超過單次批量匯入上限 100 筆，請分批上傳。`,
+                items: [],
+                fileCount: fileEntries.length,
+                errorFileCount,
+            };
+        }
+
+        return {
+            ok: true,
+            items: mergedItems,
+            fileCount: fileEntries.length,
+            errorFileCount,
+        };
+    }
+
     const api = {
         parseGrades,
         extractRubrics,
@@ -323,6 +379,7 @@
         download,
         parseAndValidateImport,
         parseBatchImport,
+        parseBatchFiles,
     };
 
     root.QuestionJson = api;

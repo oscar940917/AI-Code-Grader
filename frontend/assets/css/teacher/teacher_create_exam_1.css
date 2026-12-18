@@ -175,18 +175,107 @@ h2 {
     border-color: #ef4444;
     font-weight: 600;
 }
-.quick-times {
+.quick-times-panel {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+    align-items: stretch;
+}
+.quick-now-span-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 14px !important;
+    min-height: 76px;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    background: #1e3a8a !important;
+    border: 1px solid #3b82f6;
+    color: #eff6ff !important;
+    border-radius: 10px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.quick-now-span-btn:hover {
+    background: #1d4ed8 !important;
+    border-color: #60a5fa;
+}
+.quick-times-rows {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
 }
-.quick-times button {
-    background: #334155;
-    min-height: 40px;
+.quick-times-row {
+    display: grid;
+    grid-template-columns: repeat(11, minmax(0, 1fr));
+    gap: 5px;
 }
-.quick-times button:hover {
-    background: #475569;
+.quick-times-row button {
+    padding: 6px 4px !important;
+    min-height: 35px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    border-radius: 7px;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid transparent;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.quick-times-row.is-add button {
+    background: rgba(16, 185, 129, 0.15);
+    border-color: rgba(16, 185, 129, 0.35);
+    color: #6ee7b7;
+}
+.quick-times-row.is-add button:hover {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: #34d399;
+    color: #ecfdf5;
+}
+.quick-times-row.is-sub button {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.34);
+    color: #fca5a5;
+}
+.quick-times-row.is-sub button:hover {
+    background: rgba(239, 68, 68, 0.28);
+    border-color: #f87171;
+    color: #fef2f2;
+}
+@media (max-width: 980px) {
+    .quick-times-panel {
+        grid-template-columns: 1fr;
+    }
+    .quick-now-span-btn {
+        min-height: 40px;
+    }
+    .quick-times-row {
+        grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+    }
+}
+html[data-acg-theme="light"] .quick-now-span-btn {
+    background: #2563eb !important;
+    border-color: #1d4ed8;
+    color: #ffffff !important;
+}
+html[data-acg-theme="light"] .quick-times-row.is-add button {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #047857;
+}
+html[data-acg-theme="light"] .quick-times-row.is-add button:hover {
+    background: #d1fae5;
+    border-color: #10b981;
+}
+html[data-acg-theme="light"] .quick-times-row.is-sub button {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+html[data-acg-theme="light"] .quick-times-row.is-sub button:hover {
+    background: #fee2e2;
+    border-color: #ef4444;
 }
 .schedule button:focus-visible,.schedule input:focus-visible {
     outline: 3px solid #93c5fd;
@@ -472,51 +561,107 @@ html[data-acg-theme="light"] .bank-list::-webkit-scrollbar-thumb:hover {
 }
 .q-rule-row {
     display: grid;
-    grid-template-columns: 118px minmax(0, 1fr) 92px auto auto;
-    gap: 8px;
+    grid-template-columns: 94px minmax(0, 1fr) auto auto auto;
+    gap: 6px;
     align-items: center;
 }
-.rule-vis-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+.q-rule-row .rule-type-select {
+    width: 94px !important;
+    min-width: 88px;
+    max-width: 98px;
+    padding: 6px 6px !important;
+    font-size: 12.5px !important;
+}
+.q-rule-row .rule-pts-input {
+    width: 56px !important;
+    min-height: 36px !important;
+    padding: 6px 4px !important;
+    text-align: center;
+}
+/* Vertical compact two-char visibility toggle: 公開 (public) / 隱藏 (hidden) */
+button.rule-vis-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 28px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 2px 0 !important;
     margin: 0 !important;
-    padding: 5px 8px;
-    border-radius: 7px;
-    background: rgba(30, 41, 59, 0.78);
-    border: 1px solid #334155;
-    color: #cbd5e1;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
+    border-radius: 7px !important;
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.08em;
+    border: 1px solid rgba(16, 185, 129, 0.5) !important;
+    background: rgba(16, 185, 129, 0.16) !important;
+    color: #6ee7b7 !important;
     cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
-.rule-vis-toggle input[type="checkbox"] {
-    width: 15px !important;
-    height: 15px !important;
-    min-height: 15px !important;
+button.rule-vis-btn:hover {
+    background: rgba(16, 185, 129, 0.28) !important;
+}
+button.rule-vis-btn.is-hidden-rule {
+    background: rgba(245, 158, 11, 0.16) !important;
+    border-color: rgba(245, 158, 11, 0.52) !important;
+    color: #fcd34d !important;
+}
+button.rule-vis-btn.is-hidden-rule:hover {
+    background: rgba(245, 158, 11, 0.28) !important;
+}
+/* Compact × delete button */
+button.rule-del-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 28px !important;
+    height: 36px !important;
+    min-height: 36px !important;
     padding: 0 !important;
-    accent-color: #10b981;
+    margin: 0 !important;
+    border-radius: 7px !important;
+    border: 1px solid #334155 !important;
+    background: rgba(30, 41, 59, 0.7) !important;
+    color: #94a3b8 !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
     cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
-.rule-vis-toggle.is-hidden-rule {
-    background: rgba(245, 158, 11, 0.14);
-    border-color: rgba(245, 158, 11, 0.45);
-    color: #fcd34d;
+button.rule-del-btn:hover {
+    background: #991b1b !important;
+    border-color: #dc2626 !important;
+    color: #ffffff !important;
 }
-html[data-acg-theme="light"] .rule-vis-toggle {
-    background: #f8fafc;
-    border-color: #cbd5e1;
-    color: #334155;
+html[data-acg-theme="light"] button.rule-vis-btn {
+    background: #ecfdf5 !important;
+    border-color: #10b981 !important;
+    color: #047857 !important;
 }
-html[data-acg-theme="light"] .rule-vis-toggle.is-hidden-rule {
-    background: #fffbeb;
-    border-color: #f59e0b;
-    color: #b45309;
+html[data-acg-theme="light"] button.rule-vis-btn.is-hidden-rule {
+    background: #fffbeb !important;
+    border-color: #f59e0b !important;
+    color: #b45309 !important;
 }
-@media (max-width: 780px) {
+html[data-acg-theme="light"] button.rule-del-btn {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #475569 !important;
+}
+html[data-acg-theme="light"] button.rule-del-btn:hover {
+    background: #dc2626 !important;
+    border-color: #b91c1c !important;
+    color: #ffffff !important;
+}
+@media (max-width: 720px) {
     .q-rule-row {
-        grid-template-columns: 1fr auto;
+        grid-template-columns: 94px minmax(0, 1fr) auto auto;
     }
     .q-rule-row .rule-text-input {
         grid-column: 1 / -1;

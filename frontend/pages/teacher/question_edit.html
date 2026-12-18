@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"/>
   <link rel="stylesheet" href="/assets/css/common/question_renderer.css"/>
   <link rel="stylesheet" href="/assets/css/common/question_designer.css"/>
+  <link rel="stylesheet" href="/assets/css/common/score_stepper.css"/>
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -65,7 +66,23 @@
       <!-- Full Edit Form -->
       <form id="editForm" class="hidden">
         <section class="panel">
-          <h2>基本題目內容</h2>
+          <div class="section-head" style="margin-bottom:10px">
+            <h2 style="margin:0">基本題目內容</h2>
+            <div class="json-io-actions">
+              <button type="button" id="downloadJsonTopBtn" class="secondary json-io-btn">下載 JSON</button>
+              <input
+                type="file"
+                id="uploadJsonInput"
+                accept=".json,application/json"
+                class="sr-only"
+                aria-label="上傳題目 JSON 檔案"
+              />
+              <label for="uploadJsonInput" id="uploadJsonLabel" class="btn secondary json-io-btn" style="margin:0;cursor:pointer">
+                上傳 JSON
+              </label>
+            </div>
+          </div>
+          <p id="jsonIoStatus" class="text-xs mb-2" role="status" aria-live="polite"></p>
           <label for="title">題目標題</label>
           <input id="title" required/>
 
@@ -128,12 +145,12 @@
         <section class="panel">
           <div class="section-head">
             <div>
-              <h2 style="margin:0">預設評分規準（<code>grades.rubrics</code>）</h2>
+              <h2 style="margin:0">預設評分規則（<code>grades.rubrics</code>）</h2>
               <p class="text-xs text-slate-400 mt-1">將同步維護 <code>grades.rules</code> 與預設總分。</p>
             </div>
             <div class="flex items-center gap-3">
               <span id="rubricTotalBadge" class="total-badge">預設總分：0 分</span>
-              <button type="button" id="addRubricBtn" class="secondary">＋ 新增規準</button>
+              <button type="button" id="addRubricBtn" class="secondary">＋ 新增規則</button>
             </div>
           </div>
           <div id="rubricsList" class="dynamic-list"></div>
@@ -152,6 +169,7 @@
   <script src="/assets/js/common/question_renderer.js"></script>
   <script src="/assets/js/common/question_designer.js"></script>
   <script src="/assets/js/common/question_json.js"></script>
+  <script src="/assets/js/common/score_stepper.js"></script>
   <script src="/assets/js/teacher/question_edit_1.js"></script>
 </body>
 </html>

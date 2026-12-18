@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"/>
   <link rel="stylesheet" href="/assets/css/common/question_renderer.css"/>
   <link rel="stylesheet" href="/assets/css/common/question_designer.css"/>
+  <link rel="stylesheet" href="/assets/css/common/score_stepper.css"/>
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -126,12 +127,12 @@
         <section class="panel">
           <div class="section-head">
             <div>
-              <h2 style="margin:0">預設評分規準（<code>grades.rubrics</code>）</h2>
+              <h2 style="margin:0">預設評分規則（<code>grades.rubrics</code>）</h2>
               <p class="text-xs text-slate-400 mt-1">將同步維護 <code>grades.rules</code> 與預設總分。</p>
             </div>
             <div class="flex items-center gap-3">
               <span id="rubricTotalBadge" class="total-badge">預設總分：0 分</span>
-              <button type="button" id="addRubricBtn" class="secondary">＋ 新增規準</button>
+              <button type="button" id="addRubricBtn" class="secondary">＋ 新增規則</button>
             </div>
           </div>
           <div id="rubricsList" class="dynamic-list"></div>
@@ -152,15 +153,15 @@
       <div class="batch-modal-head">
         <div>
           <h2 id="batchModalTitle" style="margin:0">批量匯入題目 JSON</h2>
-          <p class="text-xs text-slate-400 mt-1">支援上傳 JSON 陣列（<code>[ {...}, ... ]</code>）或 <code>{ "questions": [...] }</code>，單次最多 100 題，將自動忽略既有 id / uuid。</p>
+          <p class="text-xs text-slate-400 mt-1">可一次多選多個 <code>.json</code> 檔（單檔支援單題物件、題目陣列或 <code>{ "questions": [...] }</code>），單次合計最多 100 題；既有 id / uuid 會自動忽略。</p>
         </div>
         <button type="button" id="closeBatchModalBtn" class="secondary" style="min-height:34px;padding:4px 10px">✕</button>
       </div>
 
       <div class="grid md:grid-cols-2 gap-3">
         <div>
-          <label for="batchFileInput" style="margin-top:0">選擇題目 JSON 檔案（.json）</label>
-          <input type="file" id="batchFileInput" accept=".json,application/json"/>
+          <label for="batchFileInput" style="margin-top:0">選擇題目 JSON 檔案（可多選 .json）</label>
+          <input type="file" id="batchFileInput" accept=".json,application/json" multiple/>
         </div>
         <div>
           <label for="batchDuplicatePolicy" style="margin-top:0">重複題目標題處理方式（冪等防護）</label>
@@ -177,11 +178,11 @@
         <table class="batch-preview-table">
           <thead>
             <tr>
-              <th style="width:52px">#</th>
-              <th>題目標題</th>
+              <th style="width:44px">#</th>
+              <th>題目標題／來源檔案</th>
               <th style="width:110px">章節／難度</th>
-              <th style="width:100px">測資／規準</th>
-              <th style="width:180px">預檢／建立結果</th>
+              <th style="width:105px">測資／規則</th>
+              <th style="width:185px">預檢／建立結果</th>
             </tr>
           </thead>
           <tbody id="batchPreviewBody"></tbody>
@@ -197,6 +198,7 @@
   <script src="/assets/js/common/question_renderer.js"></script>
   <script src="/assets/js/common/question_designer.js"></script>
   <script src="/assets/js/common/question_json.js"></script>
+  <script src="/assets/js/common/score_stepper.js"></script>
   <script src="/assets/js/teacher/question_create_1.js"></script>
   <script src="/assets/js/teacher/question_create_2.js"></script>
 </body>

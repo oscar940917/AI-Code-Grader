@@ -127,7 +127,7 @@ function renderTeacherDetailPane(exam) {
         <div class="exam-detail-desc">${descText ? esc(descText) : '（未填寫說明）'}</div>
       </div>
       <div class="exam-detail-section">
-        <h3>試卷題目與評分規準（僅教師可見完整資訊）</h3>
+        <h3>試卷題目與評分規則（僅教師可見完整資訊）</h3>
         ${questionsHtml}
       </div>
     `;
@@ -151,7 +151,7 @@ function renderStudentPreExamPreviewPane(preview) {
 
     return `
       <div class="exam-preview-notice">
-        以下為學生於<strong>考試開始前</strong>透過考前預覽看到的公開資訊：包含名稱、完整注意事項、開放時間、總題數、總配分與配分結構，<strong>不會提前洩漏題目標題、敘述、測資或隱藏評分規準</strong>。
+        以下為學生於<strong>考試開始前</strong>透過考前預覽看到的公開資訊：包含名稱、完整注意事項、開放時間、總題數、總配分與配分結構，<strong>不會提前洩漏題目標題、敘述、測資或隱藏評分規則</strong>。
       </div>
       <div class="exam-detail-grid">
         <div class="exam-detail-kpi"><span>總題數</span><strong>${esc(preview.question_count)} 題</strong></div>

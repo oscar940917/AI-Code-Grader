@@ -434,7 +434,17 @@ $('pick').onchange = () => {
             tdIdx.textContent = String(item.index);
 
             const tdTitle = document.createElement('td');
-            tdTitle.textContent = item.title || `第 ${item.index} 筆`;
+            const titleMain = document.createElement('div');
+            titleMain.style.fontWeight = '600';
+            titleMain.textContent = item.title || `第 ${item.index} 筆`;
+            tdTitle.append(titleMain);
+            if (item.sourceFile) {
+                const fileSub = document.createElement('div');
+                fileSub.className = 'muted';
+                fileSub.style.fontSize = '12px';
+                fileSub.textContent = `來源：${item.sourceFile}`;
+                tdTitle.append(fileSub);
+            }
 
             const tdMeta = document.createElement('td');
             const g = item.data?.grades || {};
@@ -444,7 +454,7 @@ $('pick').onchange = () => {
 
             const tdCounts = document.createElement('td');
             tdCounts.textContent = item.ok
-                ? `${(g.tests || []).length} 測資 · ${(g.rubrics || []).length} 規準`
+                ? `${(g.tests || []).length} 測資 · ${(g.rubrics || []).length} 規則`
                 : '—';
 
             const tdStatus = document.createElement('td');
@@ -475,7 +485,7 @@ $('pick').onchange = () => {
                 }
             } else if (!item.ok) {
                 badge.className = 'q-batch-badge is-err';
-                badge.textContent = '格式錯誤';
+                badge.textContent = item.fileError ? '檔案解析失敗' : '格式錯誤';
                 const note = document.createElement('div');
                 note.style.cssText = 'font-size:12px;margin-top:3px;color:#fca5a5';
                 note.textContent = item.error;
@@ -487,7 +497,7 @@ $('pick').onchange = () => {
                     badge.textContent = '題庫已有同名題目';
                 } else if (seenInBatch.has(key)) {
                     badge.className = 'q-batch-badge is-warn';
-                    badge.textContent = '檔案內標題重複';
+                    badge.textContent = '批次內標題重複';
                 } else {
                     seenInBatch.add(key);
                     badge.className = 'q-batch-badge is-ok';
@@ -500,7 +510,7 @@ $('pick').onchange = () => {
             previewBody.append(tr);
         });
 
-        submitBtn.disabled = parsedItems.length === 0;
+        submitBtn.disabled = !parsedItems.some(i => i.ok);
     };
 
     const openModal = () => {
@@ -520,11 +530,19 @@ $('pick').onchange = () => {
     });
 
     fileInput.addEventListener('change', async () => {
-        const file = fileInput.files?.[0];
-        if (!file) return;
+        const files = Array.from(fileInput.files || []);
+        if (!files.length) return;
         try {
-            const rawText = await file.text();
-            const parsed = QuestionJson.parseBatchImport(rawText);
+            const fileEntries = await Promise.all(
+                files.map(async (f) => {
+                    try {
+                        return { name: f.name, text: await f.text() };
+                    } catch (readErr) {
+                        return { name: f.name, text: '', readError: readErr.message };
+                    }
+                })
+            );
+            const parsed = QuestionJson.parseBatchFiles(fileEntries);
             if (!parsed.ok) {
                 parsedItems = [];
                 renderBatchPreview();
@@ -536,8 +554,8 @@ $('pick').onchange = () => {
             const invalidCount = parsedItems.length - validCount;
             renderBatchPreview();
             setBatchStatus(
-                `已載入 ${parsedItems.length} 筆題目（有效 ${validCount} 筆${invalidCount ? `、格式錯誤 ${invalidCount} 筆` : ''}），確認後點擊「開始批量建立」。`,
-                invalidCount > 0 && validCount === 0
+                `已讀取 ${parsed.fileCount} 個檔案，共 ${parsedItems.length} 筆（有效 ${validCount} 筆${invalidCount ? `、解析／格式錯誤 ${invalidCount} 筆，將略過不影響其他合法檔案` : ''}），確認後點擊「開始批量建立」。`,
+                validCount === 0
             );
         } catch (err) {
             parsedItems = [];
@@ -547,8 +565,9 @@ $('pick').onchange = () => {
     });
 
     submitBtn.addEventListener('click', async () => {
-        if (!parsedItems.length) return;
-        const payloadList = parsedItems.map(i => (i.ok ? i.data : (i.raw ?? {})));
+        const validItems = parsedItems.filter(i => i.ok);
+        if (!validItems.length) return;
+        const payloadList = validItems.map(i => i.data);
         const onDuplicate = policySelect.value || 'skip';
         submitBtn.disabled = true;
         submitBtn.textContent = '批量建立中...';
@@ -559,16 +578,24 @@ $('pick').onchange = () => {
                 on_duplicate: onDuplicate,
             });
             const s = res.summary || {};
-            renderBatchPreview(res.results || []);
+            const mappedResults = (res.results || []).map((r, pos) => ({
+                ...r,
+                index: validItems[pos]?.index ?? r.index,
+            }));
+            const localErrors = parsedItems
+                .filter(i => !i.ok)
+                .map(i => ({ index: i.index, title: i.title, status: 'failed', reason: i.error }));
+            renderBatchPreview([...mappedResults, ...localErrors]);
+            const totalFailed = (s.failed ?? 0) + localErrors.length;
             setBatchStatus(
-                `批量匯入完成：共 ${s.total ?? payloadList.length} 筆（成功建立 ${s.created ?? 0}、覆蓋更新 ${s.updated ?? 0}、略過重複 ${s.skipped ?? 0}、失敗 ${s.failed ?? 0}）。`,
-                (s.failed ?? 0) > 0 && (s.created ?? 0) === 0 && (s.updated ?? 0) === 0
+                `批量匯入完成：共 ${parsedItems.length} 筆（成功建立 ${s.created ?? 0}、覆蓋更新 ${s.updated ?? 0}、略過重複 ${s.skipped ?? 0}、失敗 ${totalFailed}）。`,
+                totalFailed > 0 && (s.created ?? 0) === 0 && (s.updated ?? 0) === 0
             );
             await loadQuestions();
         } catch (err) {
             setBatchStatus(`批量匯入失敗：${err.message}`, true);
         } finally {
-            submitBtn.disabled = false;
+            submitBtn.disabled = !parsedItems.some(i => i.ok);
             submitBtn.textContent = '開始批量建立';
         }
     });

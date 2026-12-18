@@ -102,7 +102,7 @@ $('start').onclick = async () => {
                         const g = typeof q.grades === 'string' ? JSON.parse(q.grades) : q.grades;
                         const rubrics = g.rules.map(x => {
                             const m = x.match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
-                            if (!m) throw Error('規準格式不符');
+                            if (!m) throw Error('規則格式不符');
                             return { name: m[1], max_score: Number(m[2]) };
                         });
                         const d = model === 'GPT'

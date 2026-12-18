@@ -73,7 +73,7 @@ npm run dev
 | `GET` | `/api/v1/questions` | 已登入 | 列出題庫題目（`admin` 可見全部與隱藏測資；非 `admin` 僅見 `is_public = 1` 且自動剔除 `hidden: true` 測資） |
 | `POST` | `/api/v1/questions` | `admin` | 新增題目（`{ title, description, is_public?, grades: { total, rules, rubrics?, input?, output?, tests?, chapter?, difficulty?, keywords? } }`） |
 | `GET` | `/api/v1/questions/:uuid` | 已登入 | 取得單題詳情（非公開題目對非 `admin` 回傳 `403`，隱藏測資自動過濾） |
-| `PUT` / `PATCH` | `/api/v1/questions/:uuid` | `admin` | 更新題目內容、測資、規準與公開度 |
+| `PUT` / `PATCH` | `/api/v1/questions/:uuid` | `admin` | 更新題目內容、測資、規則與公開度 |
 | `PATCH` | `/api/v1/questions/:uuid/visibility` | `admin` | 切換題目公開狀態（`{ is_public: boolean }`，於「公開題庫」與「僅限考試」間切換） |
 | `POST` | `/api/v1/questions/assets` | `admin` | 上傳題目內嵌圖片（支援 `multipart/form-data` 或 raw binary；上限 `5 MB`；Magic Bytes 驗證 PNG/JPEG/GIF/WebP） |
 | `GET` | `/api/v1/questions/assets/:filename` | 已登入 | 安全讀取題目圖片（附加 `nosniff` 與 `CSP: default-src 'none'; sandbox`） |
@@ -93,8 +93,8 @@ npm run dev
 
 | 方法 | 路徑 | 權限 | 說明 |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/exams` | `admin` / `member` | 教師取得自己建立的考試；學生取得已發布考試（自動隱藏規準、`ai_grading_config`、隱藏測資與未開考題目內容） |
-| `POST` | `/api/v1/exams` | `admin` | 建立或更新草稿／發布考試（透過 `exam_questions` 綁定題庫 `question_uuid`、設定配分、混合 `auto_test`/`ai` 規準、UTC 時間窗、部分給分上限與雙 AI 差異門檻） |
+| `GET` | `/api/v1/exams` | `admin` / `member` | 教師取得自己建立的考試；學生取得已發布考試（自動隱藏規則、`ai_grading_config`、隱藏測資與未開考題目內容） |
+| `POST` | `/api/v1/exams` | `admin` | 建立或更新草稿／發布考試（透過 `exam_questions` 綁定題庫 `question_uuid`、設定配分、混合 `auto_test`/`ai` 規則、UTC 時間窗、部分給分上限與雙 AI 差異門檻） |
 | `GET` | `/api/v1/exams/:uuid` | `admin` / `member` | 取得單場考試詳情（學生僅於開考時間窗內可存取，並回傳個人既有作答與作答狀態） |
 | `POST` | `/api/v1/exams/:uuid/questions/:questionUuid/run` | `admin` / `member` | 考試期間沙盒試跑（適用 `is_public = 0` 之考試題，嚴格僅跑公開範例或自訂測資，交卷後停用） |
 | `POST` | `/api/v1/exams/:uuid/answer` | `member` | 儲存單題考試作答程式碼（`{ q: order_index, code }`，嚴格綁定該次 `exam_attempt_id`） |

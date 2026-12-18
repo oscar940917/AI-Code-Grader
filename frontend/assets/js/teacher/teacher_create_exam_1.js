@@ -76,7 +76,7 @@ function refreshRuleSumBadge(badgeEl, item) {
     const targetPts = Number(item.points) || 0;
     if (!rules.length) {
         badgeEl.className = 'q-rules-sum';
-        badgeEl.textContent = `未設定自訂規則（0 / ${targetPts} 分，將沿用預設規準）`;
+        badgeEl.textContent = `未設定自訂規則（0 / ${targetPts} 分，將沿用預設規則）`;
         return;
     }
     const sum = rules.reduce((acc, r) => acc + (Number(r.points) || 0), 0);
@@ -203,7 +203,7 @@ function renderBankList() {
             q.grades?.chapter || '未分類',
             q.grades?.difficulty || '未設定難度',
             `預設配分 ${Number(q.grades?.total) || 100} 分`,
-            `規準 ${ruleCount} 項`,
+            `規則 ${ruleCount} 項`,
             `測資 ${testCount} 筆`,
         ].join(' · ');
 
@@ -334,6 +334,7 @@ function renderSelectedList() {
             row.className = 'q-rule-row';
 
             const typeSelect = document.createElement('select');
+            typeSelect.className = 'rule-type-select';
             typeSelect.setAttribute('aria-label', '規則類型');
             typeSelect.add(new Option('AI 評斷', 'ai'));
             typeSelect.add(new Option('自動測資', 'auto_test'));
@@ -359,9 +360,6 @@ function renderSelectedList() {
                 ruleObj.rule = textInput.value;
             };
 
-            const ptsWrap = document.createElement('div');
-            ptsWrap.className = 'rule-pts-wrap';
-
             const rPtsInput = document.createElement('input');
             rPtsInput.type = 'number';
             rPtsInput.min = '0';
@@ -369,39 +367,51 @@ function renderSelectedList() {
             rPtsInput.className = 'rule-pts-input';
             rPtsInput.value = String(ruleObj.points ?? 0);
             rPtsInput.oninput = () => {
-                ruleObj.points = Number(rPtsInput.value);
+                ruleObj.points = Math.max(0, Number(rPtsInput.value) || 0);
                 refreshRuleSumBadge(sumBadge, item);
             };
-
-            const unit = document.createElement('span');
-            unit.className = 'text-xs text-slate-400';
-            unit.textContent = '分';
-            ptsWrap.append(rPtsInput, unit);
+            const ptsWrap = window.ScoreStepper
+                ? window.ScoreStepper.wrap(rPtsInput, { min: 0, unit: '分' })
+                : (() => {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'rule-pts-wrap';
+                    const unit = document.createElement('span');
+                    unit.className = 'text-xs text-slate-400';
+                    unit.textContent = '分';
+                    wrap.append(rPtsInput, unit);
+                    return wrap;
+                })();
 
             const isRuleVisible = ruleObj.visible_to_student !== false;
             ruleObj.visible_to_student = isRuleVisible;
-            const visLbl = document.createElement('label');
-            visLbl.className = 'rule-vis-toggle' + (isRuleVisible ? '' : ' is-hidden-rule');
-            visLbl.title = '勾選代表學生可見此評分標準；取消勾選則僅教師與 AI 評分使用';
-            const visCb = document.createElement('input');
-            visCb.type = 'checkbox';
-            visCb.checked = isRuleVisible;
-            const visTxt = document.createElement('span');
-            visTxt.textContent = isRuleVisible ? '學生可見' : '僅教師';
-            visCb.onchange = () => {
-                ruleObj.visible_to_student = visCb.checked;
-                visTxt.textContent = visCb.checked ? '學生可見' : '僅教師';
-                visLbl.classList.toggle('is-hidden-rule', !visCb.checked);
+            const visBtn = document.createElement('button');
+            visBtn.type = 'button';
+            visBtn.className = 'rule-vis-btn' + (isRuleVisible ? '' : ' is-hidden-rule');
+            visBtn.setAttribute('aria-pressed', String(isRuleVisible));
+            visBtn.textContent = isRuleVisible ? '公開' : '隱藏';
+            visBtn.title = isRuleVisible
+                ? '目前狀態：公開（學生可見此規則，點擊切換為隱藏）'
+                : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
+            visBtn.onclick = () => {
+                const nextVis = !(ruleObj.visible_to_student !== false);
+                ruleObj.visible_to_student = nextVis;
+                visBtn.textContent = nextVis ? '公開' : '隱藏';
+                visBtn.setAttribute('aria-pressed', String(nextVis));
+                visBtn.classList.toggle('is-hidden-rule', !nextVis);
+                visBtn.title = nextVis
+                    ? '目前狀態：公開（學生可見此規則，點擊切換為隱藏）'
+                    : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
             };
-            visLbl.append(visCb, visTxt);
 
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
-            delBtn.className = 'danger';
-            delBtn.textContent = '刪除';
+            delBtn.className = 'rule-del-btn';
+            delBtn.textContent = '×';
+            delBtn.title = '刪除此規則';
+            delBtn.setAttribute('aria-label', '刪除此規則');
             delBtn.onclick = () => removeRuleFromItem(index, rIdx);
 
-            row.append(typeSelect, textInput, ptsWrap, visLbl, delBtn);
+            row.append(typeSelect, textInput, ptsWrap, visBtn, delBtn);
             rCard.append(row);
 
             // when auto_test is selected, render stdin / expected_output editor + optional bank test import

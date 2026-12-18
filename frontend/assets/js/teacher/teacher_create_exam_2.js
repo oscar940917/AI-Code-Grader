@@ -417,25 +417,44 @@
         setStartNowBtn.addEventListener('click', () => {
             const now = new Date();
             now.setSeconds(0, 0);
+            const prevEnd = slotToDate(state.end);
             applyDateToSlot('start', now);
-            if (!slotToDate(state.end)) {
+            // Keep end time valid: if unset or not strictly after new start time, push end forward by 60 minutes
+            if (!prevEnd || prevEnd.getTime() <= now.getTime()) {
                 applyDateToSlot('end', new Date(now.getTime() + 60 * 60000));
             }
             syncPickersAndButtons();
         });
     }
 
-    document.querySelectorAll('[data-minutes]').forEach(btn => {
+    document.querySelectorAll('[data-end-delta]').forEach(btn => {
         btn.addEventListener('click', () => {
+            const deltaMins = Number(btn.dataset.endDelta);
+            if (!Number.isFinite(deltaMins) || deltaMins === 0) return;
+
             let startDate = slotToDate(state.start);
             if (!startDate) {
                 startDate = new Date();
                 startDate.setSeconds(0, 0);
                 applyDateToSlot('start', startDate);
             }
-            const endDate = new Date(startDate.getTime() + Number(btn.dataset.minutes) * 60000);
-            applyDateToSlot('end', endDate);
+
+            const baseEnd = slotToDate(state.end) || startDate;
+            let nextEnd = new Date(baseEnd.getTime() + deltaMins * 60000);
+            let clamped = false;
+
+            const minAllowedEndMs = startDate.getTime() + 60000;
+            if (deltaMins < 0 && nextEnd.getTime() < minAllowedEndMs) {
+                nextEnd = new Date(minAllowedEndMs);
+                clamped = true;
+            }
+
+            applyDateToSlot('end', nextEnd);
             syncPickersAndButtons();
+
+            if (clamped) {
+                summary.textContent += '（已達最短限制：結束時間不可早於開始時間，已自動保留為開始時間 + 1 分鐘）';
+            }
         });
     });
 
