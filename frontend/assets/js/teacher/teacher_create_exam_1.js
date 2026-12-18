@@ -11,6 +11,47 @@ let isEditingPublished = false;
 let bankQuestions = []; // full question bank from GET /api/v1/questions
 // ordered list: [{ question_uuid, points, grading_rules: [{ type, rule, points, visible_to_student, stdin?, expected_output? }] }]
 let selectedItems = [];
+// Single shared bank panel position state machine: 'top' (default, order: 2) | 'bottom' (order: 4) | 'closed' (display: none)
+let bankPanelPos = 'top';
+
+function applyBankPanelState() {
+    const panel = $('questionBankPanel');
+    const topBtn = $('bankToggleTopBtn');
+    const bottomBtn = $('bankToggleBottomBtn');
+    const flow = $('examQuestionsFlow');
+    if (!panel) return;
+
+    const isTopOpen = bankPanelPos === 'top';
+    const isBottomOpen = bankPanelPos === 'bottom';
+    const isClosed = bankPanelPos === 'closed';
+
+    panel.classList.toggle('is-top', isTopOpen);
+    panel.classList.toggle('is-bottom', isBottomOpen);
+    panel.classList.toggle('is-closed', isClosed);
+    if (flow) flow.dataset.bankPos = bankPanelPos;
+
+    if (topBtn) {
+        topBtn.classList.toggle('is-active', isTopOpen);
+        topBtn.setAttribute('aria-expanded', String(isTopOpen));
+        topBtn.textContent = isTopOpen ? '▲ 收合題庫' : '▼ 新增題目';
+    }
+    if (bottomBtn) {
+        bottomBtn.classList.toggle('is-active', isBottomOpen);
+        bottomBtn.setAttribute('aria-expanded', String(isBottomOpen));
+        bottomBtn.textContent = isBottomOpen ? '▲ 收合題庫' : '▼ 新增題目';
+    }
+}
+
+function toggleBankPanel(side) {
+    if (side !== 'top' && side !== 'bottom') return;
+    bankPanelPos = bankPanelPos === side ? 'closed' : side;
+    applyBankPanelState();
+}
+
+window.ExamBankPanel = {
+    getState: () => bankPanelPos,
+    toggle: toggleBankPanel,
+};
 
 function parseGrades(raw) {
     if (!raw) return {};
@@ -221,7 +262,7 @@ function renderSelectedList() {
     if (!selectedItems.length) {
         const p = document.createElement('p');
         p.className = 'text-sm text-slate-400';
-        p.textContent = '尚未勾選任何題目，請從左側題庫勾選加入。';
+        p.textContent = '尚未勾選任何題目，請從題庫面板勾選加入。';
         container.append(p);
         return;
     }
@@ -615,6 +656,9 @@ window.store = store;
 for (const id of ['bankChapter', 'bankDifficulty', 'bankKeyword']) {
     $(id).oninput = renderBankList;
 }
+$('bankToggleTopBtn')?.addEventListener('click', () => toggleBankPanel('top'));
+$('bankToggleBottomBtn')?.addEventListener('click', () => toggleBankPanel('bottom'));
+applyBankPanelState();
 for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPercent']) {
     $(id).addEventListener('input', updateCapHint);
     $(id).addEventListener('change', updateCapHint);

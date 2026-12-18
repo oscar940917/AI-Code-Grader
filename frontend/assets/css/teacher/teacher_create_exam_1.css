@@ -387,16 +387,109 @@ main .panel .calendar-open {
     color: #a5b4fc;
     margin-top: 12px;
 }
-.bank-grid {
-    display: grid;
-    grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.35fr);
-    gap: 18px;
-    align-items: start;
+/* Unified Flex column flow for top/bottom collapsible single question bank */
+.exam-questions-flow {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
 }
-@media (max-width: 1024px) {
-    .bank-grid {
-        grid-template-columns: 1fr;
-    }
+.bank-toggle-bar {
+    display: flex;
+    align-items: center;
+}
+.bank-toggle-bar.is-top {
+    order: 1;
+}
+.selected-questions-wrap {
+    order: 3;
+    min-width: 0;
+}
+.bank-toggle-bar.is-bottom {
+    order: 5;
+}
+.bank-toggle-btn {
+    width: 100%;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px !important;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 10px;
+    background: rgba(30, 41, 59, 0.72) !important;
+    border: 1px dashed #475569 !important;
+    color: #cbd5e1 !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.bank-toggle-btn:hover {
+    background: rgba(37, 99, 235, 0.18) !important;
+    border-color: #60a5fa !important;
+    color: #eff6ff !important;
+}
+.bank-toggle-btn.is-active {
+    background: rgba(37, 99, 235, 0.22) !important;
+    border: 1px solid #3b82f6 !important;
+    color: #93c5fd !important;
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25);
+}
+.bank-toggle-btn.is-active:hover {
+    background: rgba(37, 99, 235, 0.34) !important;
+    border-color: #60a5fa !important;
+    color: #ffffff !important;
+}
+.bank-drawer-panel {
+    padding: 16px;
+    border-radius: 12px;
+    background: #111827;
+    border: 1px solid #3b82f6;
+    box-shadow: 0 10px 26px rgba(2, 6, 23, 0.28);
+}
+.bank-drawer-panel.is-closed {
+    display: none;
+}
+.bank-drawer-panel.is-top {
+    display: block;
+    order: 2;
+}
+.bank-drawer-panel.is-bottom {
+    display: block;
+    order: 4;
+}
+.bank-drawer-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #e2e8f0;
+}
+html[data-acg-theme="light"] .bank-toggle-btn {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+}
+html[data-acg-theme="light"] .bank-toggle-btn:hover {
+    background: #eff6ff !important;
+    border-color: #3b82f6 !important;
+    color: #1d4ed8 !important;
+}
+html[data-acg-theme="light"] .bank-toggle-btn.is-active {
+    background: #dbeafe !important;
+    border-color: #2563eb !important;
+    color: #1d4ed8 !important;
+    box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.16);
+}
+html[data-acg-theme="light"] .bank-toggle-btn.is-active:hover {
+    background: #bfdbfe !important;
+    border-color: #1d4ed8 !important;
+    color: #1e3a8a !important;
+}
+html[data-acg-theme="light"] .bank-drawer-panel {
+    background: #f8fafc;
+    border-color: #93c5fd;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+html[data-acg-theme="light"] .bank-drawer-title {
+    color: #0f172a;
 }
 .bank-filters {
     display: grid;
@@ -613,7 +706,7 @@ button.rule-vis-btn.is-hidden-rule {
 button.rule-vis-btn.is-hidden-rule:hover {
     background: rgba(245, 158, 11, 0.28) !important;
 }
-/* Compact × delete button */
+/* Compact × delete button (default recognizable low-saturation red in both dark & light themes) */
 button.rule-del-btn {
     display: inline-flex !important;
     align-items: center !important;
@@ -624,9 +717,9 @@ button.rule-del-btn {
     padding: 0 !important;
     margin: 0 !important;
     border-radius: 7px !important;
-    border: 1px solid #334155 !important;
-    background: rgba(30, 41, 59, 0.7) !important;
-    color: #94a3b8 !important;
+    border: 1px solid rgba(239, 68, 68, 0.42) !important;
+    background: rgba(239, 68, 68, 0.15) !important;
+    color: #fca5a5 !important;
     font-size: 16px !important;
     font-weight: 700 !important;
     line-height: 1 !important;
@@ -635,8 +728,8 @@ button.rule-del-btn {
     transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 button.rule-del-btn:hover {
-    background: #991b1b !important;
-    border-color: #dc2626 !important;
+    background: #b91c1c !important;
+    border-color: #ef4444 !important;
     color: #ffffff !important;
 }
 html[data-acg-theme="light"] button.rule-vis-btn {
@@ -650,9 +743,9 @@ html[data-acg-theme="light"] button.rule-vis-btn.is-hidden-rule {
     color: #b45309 !important;
 }
 html[data-acg-theme="light"] button.rule-del-btn {
-    background: #f1f5f9 !important;
-    border-color: #cbd5e1 !important;
-    color: #475569 !important;
+    background: #fef2f2 !important;
+    border-color: #fca5a5 !important;
+    color: #b91c1c !important;
 }
 html[data-acg-theme="light"] button.rule-del-btn:hover {
     background: #dc2626 !important;
