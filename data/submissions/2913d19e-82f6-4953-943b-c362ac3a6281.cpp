@@ -1,0 +1,2 @@
+#include <iostream>
+int main(){char s[4096];while(std::cin.width(sizeof(s)),std::cin>>s){int n[26]={}; for(int i=0;s[i];++i)++n[s[i]-'a']; for(int j=0;j<26;++j) for(int k=0;k<n[j];++k) std::cout<<char('A'+j);std::cout<<'\n';}return 0;}

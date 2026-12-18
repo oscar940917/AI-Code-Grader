@@ -206,23 +206,28 @@ function renderRubrics() {
                 return wrap;
             })();
 
-        const visLabel = document.createElement('label');
         const isVisible = r.visible_to_student !== false;
         r.visible_to_student = isVisible;
-        visLabel.className = 'rubric-vis-toggle' + (isVisible ? '' : ' is-hidden-rule');
-        visLabel.title = '勾選表示學生於題目頁與成績報表可見此評分標準；取消勾選則僅教師與 AI 評分使用';
-        const visCb = document.createElement('input');
-        visCb.type = 'checkbox';
-        visCb.checked = isVisible;
-        const visTxt = document.createElement('span');
-        visTxt.textContent = isVisible ? '學生可見' : '僅教師可見';
-        visCb.onchange = () => {
-            r.visible_to_student = visCb.checked;
-            visTxt.textContent = visCb.checked ? '學生可見' : '僅教師可見';
-            visLabel.classList.toggle('is-hidden-rule', !visCb.checked);
+        const visBtn = document.createElement('button');
+        visBtn.type = 'button';
+        visBtn.className = 'rubric-vis-btn' + (isVisible ? '' : ' is-hidden-rule');
+        visBtn.setAttribute('aria-pressed', String(isVisible));
+        visBtn.textContent = isVisible ? '公開' : '隱藏';
+        visBtn.title = isVisible
+            ? '目前狀態：公開（學生於題目頁與成績報表可見此評分規則，點擊切換為隱藏）'
+            : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
+        visBtn.onclick = () => {
+            const nextVis = !(r.visible_to_student !== false);
+            r.visible_to_student = nextVis;
+            visBtn.textContent = nextVis ? '公開' : '隱藏';
+            visBtn.setAttribute('aria-pressed', String(nextVis));
+            visBtn.classList.toggle('is-hidden-rule', !nextVis);
+            visBtn.title = nextVis
+                ? '目前狀態：公開（學生於題目頁與成績報表可見此評分規則，點擊切換為隱藏）'
+                : '目前狀態：隱藏（僅教師與 AI 評分使用，點擊切換為公開）';
+            visBtn.dispatchEvent(new Event('change', { bubbles: true }));
             syncDirtyState();
         };
-        visLabel.append(visCb, visTxt);
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
@@ -235,7 +240,7 @@ function renderRubrics() {
             syncDirtyState();
         };
 
-        row.append(nameInput, scoreWrap, visLabel, delBtn);
+        row.append(nameInput, scoreWrap, visBtn, delBtn);
         list.append(row);
     });
 }

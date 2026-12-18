@@ -547,6 +547,7 @@ html[data-acg-theme="light"] .bank-drawer-title {
 }
 button.bank-quick-collapse-btn {
     position: absolute;
+    top: auto;
     right: 14px;
     bottom: 12px;
     z-index: 15;
@@ -565,6 +566,16 @@ button.bank-quick-collapse-btn {
     box-shadow: 0 8px 22px rgba(2, 6, 23, 0.55);
     backdrop-filter: blur(6px);
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+/* When question bank panel is expanded below selected questions, pin quick-collapse to top-right */
+.bank-drawer-panel.is-bottom .bank-list {
+    padding-top: 48px;
+    padding-bottom: 6px;
+}
+.bank-drawer-panel.is-bottom button.bank-quick-collapse-btn {
+    top: 12px;
+    bottom: auto;
+    right: 14px;
 }
 button.bank-quick-collapse-btn:hover {
     background: #1d4ed8 !important;
@@ -792,14 +803,22 @@ html[data-acg-theme="light"] .q-rule-row textarea.rule-text-input:focus {
     width: 94px !important;
     min-width: 88px;
     max-width: 98px;
-    padding: 6px 6px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 6px !important;
     font-size: 12.5px !important;
+    line-height: 1.2 !important;
+    box-sizing: border-box !important;
 }
 .q-rule-row .rule-pts-input {
-    width: 56px !important;
+    width: 58px !important;
+    height: 36px !important;
     min-height: 36px !important;
-    padding: 6px 4px !important;
+    padding: 0 4px !important;
+    font-size: 13.5px !important;
+    line-height: 1.2 !important;
     text-align: center;
+    box-sizing: border-box !important;
 }
 /* Vertical compact two-char visibility toggle: 公開 (public) / 隱藏 (hidden) */
 button.rule-vis-btn {
@@ -807,11 +826,12 @@ button.rule-vis-btn {
     align-items: center !important;
     justify-content: center !important;
     width: 28px !important;
-    height: 38px !important;
-    min-height: 38px !important;
+    height: 36px !important;
+    min-height: 36px !important;
     padding: 2px 0 !important;
     margin: 0 !important;
     border-radius: 7px !important;
+    box-sizing: border-box !important;
     writing-mode: vertical-rl;
     text-orientation: upright;
     font-size: 11px !important;
@@ -847,6 +867,7 @@ button.rule-del-btn {
     padding: 0 !important;
     margin: 0 !important;
     border-radius: 7px !important;
+    box-sizing: border-box !important;
     border: 1px solid rgba(239, 68, 68, 0.42) !important;
     background: rgba(239, 68, 68, 0.15) !important;
     color: #fca5a5 !important;
@@ -890,24 +911,11 @@ html[data-acg-theme="light"] button.rule-del-btn:hover {
         grid-column: 1 / -1;
     }
 }
-.q-rule-row input,
-.q-rule-row select {
-    min-height: 36px !important;
-    padding: 6px 9px !important;
-    font-size: 13.5px !important;
-}
 .q-rule-row .rule-pts-wrap {
-    display: flex;
+    display: inline-flex;
     align-items: center;
+    height: 36px;
     gap: 4px;
-}
-.q-rule-row .rule-pts-input {
-    width: 72px !important;
-    text-align: center;
-}
-.q-rule-row button {
-    padding: 6px 10px !important;
-    font-size: 12px;
 }
 .q-autotest-io {
     display: grid;

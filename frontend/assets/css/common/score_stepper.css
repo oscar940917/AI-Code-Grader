@@ -6,12 +6,19 @@
     align-items: center;
     gap: 5px;
     position: relative;
+    height: 36px;
+    line-height: 1;
+    box-sizing: border-box;
     flex-shrink: 0;
 }
 
 .acg-score-field input.acg-score-input {
     -moz-appearance: textfield !important;
     appearance: textfield !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
@@ -27,6 +34,7 @@
     position: relative;
     width: 32px;
     height: 36px;
+    box-sizing: border-box;
     flex-shrink: 0;
     z-index: 20;
 }
@@ -40,6 +48,7 @@
     top: 0;
     left: 0;
     height: 36px;
+    box-sizing: border-box;
     display: inline-flex;
     flex-direction: row;
     flex-wrap: nowrap;
@@ -78,6 +87,8 @@
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
+    height: 100%;
+    box-sizing: border-box;
     width: 0;
     max-width: 0;
     opacity: 0;
@@ -103,18 +114,19 @@
     border-left: 1px solid #334155;
 }
 
-button.acg-step-btn {
+.acg-stepper-rail button.acg-step-btn {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     flex: 1 1 50% !important;
     width: 100% !important;
-    height: 18px !important;
+    height: 50% !important;
     min-height: 0 !important;
     padding: 0 2px !important;
     margin: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
+    box-sizing: border-box !important;
     background: #1e293b !important;
     color: #e2e8f0 !important;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
@@ -128,40 +140,44 @@ button.acg-step-btn {
     transition: background-color 0.1s ease, color 0.1s ease;
 }
 
-button.acg-step-btn.is-up {
+.acg-stepper-rail button.acg-step-btn.is-up {
     border-bottom: 1px solid #334155 !important;
     color: #6ee7b7 !important;
 }
 
-button.acg-step-btn.is-down {
+.acg-stepper-rail button.acg-step-btn.is-down {
     color: #fca5a5 !important;
 }
 
-button.acg-step-btn.is-up:hover:not(:disabled) {
+.acg-stepper-rail button.acg-step-btn.is-up:hover:not(:disabled) {
     background: rgba(16, 185, 129, 0.28) !important;
     color: #ecfdf5 !important;
 }
 
-button.acg-step-btn.is-down:hover:not(:disabled) {
+.acg-stepper-rail button.acg-step-btn.is-down:hover:not(:disabled) {
     background: rgba(239, 68, 68, 0.28) !important;
     color: #fef2f2 !important;
 }
 
-button.acg-step-btn:active:not(:disabled) {
+.acg-stepper-rail button.acg-step-btn:active:not(:disabled) {
     filter: brightness(1.18);
 }
 
-button.acg-step-btn:focus-visible {
+.acg-stepper-rail button.acg-step-btn:focus-visible {
     outline: 2px solid #93c5fd !important;
     outline-offset: -2px !important;
 }
 
-button.acg-step-btn:disabled {
+.acg-stepper-rail button.acg-step-btn:disabled {
     opacity: 0.45 !important;
     cursor: not-allowed !important;
 }
 
 .acg-score-unit {
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    line-height: 1;
     font-size: 12px;
     color: #94a3b8;
     white-space: nowrap;
@@ -184,26 +200,26 @@ html[data-acg-theme="light"] .acg-stepper-col.is-visible + .acg-stepper-col.is-v
     border-left-color: #cbd5e1;
 }
 
-html[data-acg-theme="light"] button.acg-step-btn {
+html[data-acg-theme="light"] .acg-stepper-rail button.acg-step-btn {
     background: #f8fafc !important;
     color: #1e293b !important;
 }
 
-html[data-acg-theme="light"] button.acg-step-btn.is-up {
+html[data-acg-theme="light"] .acg-stepper-rail button.acg-step-btn.is-up {
     border-bottom-color: #e2e8f0 !important;
     color: #047857 !important;
 }
 
-html[data-acg-theme="light"] button.acg-step-btn.is-down {
+html[data-acg-theme="light"] .acg-stepper-rail button.acg-step-btn.is-down {
     color: #b91c1c !important;
 }
 
-html[data-acg-theme="light"] button.acg-step-btn.is-up:hover:not(:disabled) {
+html[data-acg-theme="light"] .acg-stepper-rail button.acg-step-btn.is-up:hover:not(:disabled) {
     background: #d1fae5 !important;
     color: #065f46 !important;
 }
 
-html[data-acg-theme="light"] button.acg-step-btn.is-down:hover:not(:disabled) {
+html[data-acg-theme="light"] .acg-stepper-rail button.acg-step-btn.is-down:hover:not(:disabled) {
     background: #fee2e2 !important;
     color: #991b1b !important;
 }

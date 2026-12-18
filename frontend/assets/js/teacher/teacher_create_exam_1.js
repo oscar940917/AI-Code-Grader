@@ -18,6 +18,7 @@ function applyBankPanelState() {
     const panel = $('questionBankPanel');
     const topBtn = $('bankToggleTopBtn');
     const bottomBtn = $('bankToggleBottomBtn');
+    const quickBtn = $('bankQuickCollapseBtn');
     const flow = $('examQuestionsFlow');
     if (!panel) return;
 
@@ -39,6 +40,9 @@ function applyBankPanelState() {
         bottomBtn.classList.toggle('is-active', isBottomOpen);
         bottomBtn.setAttribute('aria-expanded', String(isBottomOpen));
         bottomBtn.textContent = isBottomOpen ? '▲ 收合題庫' : '▼ 新增題目';
+    }
+    if (quickBtn) {
+        quickBtn.textContent = isBottomOpen ? '▼ 收合題庫' : '▲ 收合題庫';
     }
 }
 

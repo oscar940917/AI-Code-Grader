@@ -213,40 +213,40 @@ label.btn.json-io-btn {
     font-size: 13px !important;
     border-radius: 7px;
 }
-.rubric-vis-toggle {
+/* Pure color-coded visibility toggle button (no checkbox): 公開 / 隱藏 */
+button.rubric-vis-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    min-width: 58px;
+    height: 36px;
+    min-height: 36px;
     margin: 0;
-    padding: 5px 10px;
+    padding: 0 12px;
     border-radius: 8px;
     background: rgba(16, 185, 129, 0.16);
     border: 1px solid rgba(16, 185, 129, 0.5);
     color: #6ee7b7;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 700;
+    line-height: 1;
     white-space: nowrap;
     cursor: pointer;
+    box-sizing: border-box;
     transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
-.rubric-vis-toggle:hover {
-    background: rgba(16, 185, 129, 0.26);
+button.rubric-vis-btn:hover {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(52, 211, 153, 0.72);
 }
-.rubric-vis-toggle input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    min-height: 16px;
-    padding: 0;
-    accent-color: #10b981;
-    cursor: pointer;
-}
-.rubric-vis-toggle.is-hidden-rule {
+button.rubric-vis-btn.is-hidden-rule {
     background: rgba(245, 158, 11, 0.16);
     border-color: rgba(245, 158, 11, 0.52);
     color: #fcd34d;
 }
-.rubric-vis-toggle.is-hidden-rule:hover {
-    background: rgba(245, 158, 11, 0.26);
+button.rubric-vis-btn.is-hidden-rule:hover {
+    background: rgba(245, 158, 11, 0.28);
+    border-color: rgba(251, 191, 36, 0.75);
 }
 @media (max-width: 760px) {
     .rubric-row {
@@ -256,15 +256,23 @@ label.btn.json-io-btn {
         grid-column: 1 / -1;
     }
 }
-html[data-acg-theme="light"] .rubric-vis-toggle {
+html[data-acg-theme="light"] button.rubric-vis-btn {
     background: #ecfdf5;
     border-color: #10b981;
     color: #047857;
 }
-html[data-acg-theme="light"] .rubric-vis-toggle.is-hidden-rule {
+html[data-acg-theme="light"] button.rubric-vis-btn:hover {
+    background: #d1fae5;
+    border-color: #059669;
+}
+html[data-acg-theme="light"] button.rubric-vis-btn.is-hidden-rule {
     background: #fffbeb;
     border-color: #f59e0b;
     color: #b45309;
+}
+html[data-acg-theme="light"] button.rubric-vis-btn.is-hidden-rule:hover {
+    background: #fef3c7;
+    border-color: #d97706;
 }
 
 /* Batch JSON import modal */
