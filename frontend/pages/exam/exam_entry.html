@@ -1,8 +1,208 @@
 <!doctype html>
 <html lang="zh-Hant">
-    <meta charset="utf-8" /><title>載入考試</title>
-    <p id="msg">載入考試中...</p>
-    <script src="/assets/js/common/shared.js"></script>
-    <script src="/assets/js/common/portal.js"></script>
-    <script src="/assets/js/exam/exam_entry_1.js"></script>
-    <a href="/student/exam">返回考試列表</a></html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>考前預覽與進場 | AI Code Grader</title>
+  <link rel="stylesheet" href="/assets/css/common/portal.css"/>
+  <link rel="stylesheet" href="/assets/css/common/navigation.css"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+  <style>
+    .entry-shell {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+    }
+    .entry-card {
+      background: #172235;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 16px;
+    }
+    .entry-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .entry-title {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 800;
+    }
+    .entry-phase-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .entry-phase-pill.is-upcoming { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+    .entry-phase-pill.is-active { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); }
+    .entry-phase-pill.is-ended { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); }
+    .entry-countdown {
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      font-size: 14px;
+      font-weight: 700;
+      color: #93c5fd;
+      margin-bottom: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+    .entry-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .entry-kpi {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .entry-kpi span {
+      display: block;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .entry-kpi strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+    .entry-section {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .entry-section h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #c7d2fe;
+    }
+    .entry-desc {
+      margin: 0;
+      white-space: pre-wrap;
+      line-height: 1.65;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+    .entry-q-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 8px;
+    }
+    .entry-q-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #172235;
+      border: 1px solid #334155;
+      font-size: 13.5px;
+    }
+    .entry-rules {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 13.5px;
+      line-height: 1.7;
+    }
+    .entry-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .entry-actions .btn {
+      margin: 0;
+    }
+    html[data-acg-theme="light"] .entry-card {
+      background: #ffffff;
+      border-color: #cbd5e1;
+    }
+    html[data-acg-theme="light"] .entry-countdown,
+    html[data-acg-theme="light"] .entry-kpi,
+    html[data-acg-theme="light"] .entry-section {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    html[data-acg-theme="light"] .entry-q-chip {
+      background: #ffffff;
+      border-color: #cbd5e1;
+    }
+    html[data-acg-theme="light"] .entry-section h2 {
+      color: #3730a3;
+    }
+    html[data-acg-theme="light"] .entry-phase-pill.is-upcoming { background: #fffbeb; color: #b45309; border-color: #f59e0b; }
+    html[data-acg-theme="light"] .entry-phase-pill.is-active { background: #ecfdf5; color: #047857; border-color: #10b981; }
+    html[data-acg-theme="light"] .entry-phase-pill.is-ended { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+  </style>
+</head>
+<body data-nav-role="student">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <div class="acg-content">
+      <main class="entry-shell">
+        <div class="entry-card">
+          <div class="entry-head">
+            <h1 id="examTitle" class="entry-title">載入考試資訊中...</h1>
+            <span id="phaseBadge" class="entry-phase-pill" hidden></span>
+          </div>
+
+          <p id="msg" role="status" aria-live="polite" style="margin:0 0 12px"></p>
+          <div id="countdownBox" class="entry-countdown" hidden></div>
+
+          <div id="previewContent" hidden>
+            <div class="entry-kpi-grid">
+              <div class="entry-kpi"><span>開始時間</span><strong id="kpiStart">—</strong></div>
+              <div class="entry-kpi"><span>結束時間</span><strong id="kpiEnd">—</strong></div>
+              <div class="entry-kpi"><span>測驗時長</span><strong id="kpiDuration">—</strong></div>
+              <div class="entry-kpi"><span>題數／總配分</span><strong id="kpiTotals">—</strong></div>
+            </div>
+
+            <section class="entry-section">
+              <h2>考試說明與注意事項</h2>
+              <p id="examDesc" class="entry-desc"></p>
+            </section>
+
+            <section class="entry-section">
+              <h2>配分結構（題目內容與測資將於開考後解鎖）</h2>
+              <div id="questionSummaryList" class="entry-q-list"></div>
+            </section>
+
+            <section class="entry-section">
+              <h2>作答與評分規則提示</h2>
+              <ul id="rulesList" class="entry-rules"></ul>
+            </section>
+          </div>
+
+          <div class="entry-actions">
+            <button type="button" id="enterExamBtn" class="btn" hidden>▶ 進入開始考試</button>
+            <a id="viewStatsBtn" class="btn" href="/exam/statistics" hidden>檢視成績與作答紀錄</a>
+            <a class="btn secondary" href="/student/exam">返回考試列表</a>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="/assets/js/exam/exam_entry_1.js"></script>
+</body>
+</html>

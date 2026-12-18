@@ -1,14 +1,14 @@
 // /teacher/questions/edit - Edit existing bank questions (title, description, sample/hidden tests, rubrics)
-if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
-    location.replace('/login');
-}
+const sessionReady = ['teacher', 'admin'].includes(ACG.user()?.role)
+    ? Promise.resolve(ACG.user())
+    : ACG.ensureSession(['teacher', 'admin']);
 
 const $ = id => document.getElementById(id);
 
 let allQuestions = [];
 let selectedUuid = new URLSearchParams(location.search).get('uuid') || '';
 let editTests = []; // [{ input, output, hidden }]
-let editRubrics = []; // [{ name, score }]
+let editRubrics = []; // [{ name, score, visible_to_student }]
 let loadedFallbackTotal = 0;
 let descDesigner = null;
 let cleanSnapshot = '';
@@ -32,6 +32,7 @@ function computeFormSnapshot() {
         rubrics: editRubrics.map(r => ({
             name: String(r?.name ?? ''),
             score: Math.max(0, Number(r?.score) || 0),
+            visible_to_student: r?.visible_to_student !== false,
         })),
     });
 }
@@ -63,14 +64,15 @@ function extractRubrics(grades) {
         return grades.rubrics.map(r => ({
             name: String(r?.name ?? ''),
             score: Math.max(0, Number(r?.score) || 0),
+            visible_to_student: r?.visible_to_student !== false,
         }));
     }
     if (Array.isArray(grades?.rules) && grades.rules.length) {
         return grades.rules.map(txt => {
             const m = String(txt).match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
             return m
-                ? { name: m[1].trim(), score: Number(m[2]) }
-                : { name: String(txt).trim(), score: 0 };
+                ? { name: m[1].trim(), score: Number(m[2]), visible_to_student: true }
+                : { name: String(txt).trim(), score: 0, visible_to_student: true };
         });
     }
     return [];
@@ -210,6 +212,24 @@ function renderRubrics() {
         unit.textContent = '分';
         scoreWrap.append(scoreInput, unit);
 
+        const visLabel = document.createElement('label');
+        const isVisible = r.visible_to_student !== false;
+        r.visible_to_student = isVisible;
+        visLabel.className = 'rubric-vis-toggle' + (isVisible ? '' : ' is-hidden-rule');
+        visLabel.title = '勾選表示學生於題目頁與成績報表可見此評分標準；取消勾選則僅教師與 AI 評分使用';
+        const visCb = document.createElement('input');
+        visCb.type = 'checkbox';
+        visCb.checked = isVisible;
+        const visTxt = document.createElement('span');
+        visTxt.textContent = isVisible ? '學生可見' : '僅教師可見';
+        visCb.onchange = () => {
+            r.visible_to_student = visCb.checked;
+            visTxt.textContent = visCb.checked ? '學生可見' : '僅教師可見';
+            visLabel.classList.toggle('is-hidden-rule', !visCb.checked);
+            syncDirtyState();
+        };
+        visLabel.append(visCb, visTxt);
+
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'danger';
@@ -220,7 +240,7 @@ function renderRubrics() {
             syncDirtyState();
         };
 
-        row.append(nameInput, scoreWrap, delBtn);
+        row.append(nameInput, scoreWrap, visLabel, delBtn);
         list.append(row);
     });
 }
@@ -348,9 +368,44 @@ $('addTestBtn').addEventListener('click', () => {
     syncDirtyState();
 });
 $('addRubricBtn').addEventListener('click', () => {
-    editRubrics.push({ name: '', score: 0 });
+    editRubrics.push({ name: '', score: 0, visible_to_student: true });
     renderRubrics();
     syncDirtyState();
+});
+
+$('deleteQuestionBtn')?.addEventListener('click', async () => {
+    if (!selectedUuid) return;
+    const titleText = $('title')?.value?.trim() || selectedUuid;
+    if (!window.confirm(`確定要刪除題目「${titleText}」嗎？此操作無法復原。`)) {
+        return;
+    }
+
+    const delBtn = $('deleteQuestionBtn');
+    delBtn.disabled = true;
+    setStatus('正在刪除題目...');
+    try {
+        try {
+            await Portal.request('/questions/' + encodeURIComponent(selectedUuid), 'DELETE');
+        } catch (err) {
+            if (err?.status === 409 && err?.payload?.requires_force) {
+                const forceOk = window.confirm(`${err.message}\n\n是否仍要強制刪除題目並清除相關作答與成績紀錄？`);
+                if (!forceOk) {
+                    setStatus('已取消刪除題目');
+                    return;
+                }
+                await Portal.request('/questions/' + encodeURIComponent(selectedUuid) + '?force=true', 'DELETE');
+            } else {
+                throw err;
+            }
+        }
+        cleanSnapshot = '';
+        syncDirtyState();
+        location.href = '/teacher/questions';
+    } catch (err) {
+        setStatus(`刪除失敗：${err.message}`, true);
+    } finally {
+        delBtn.disabled = false;
+    }
 });
 
 $('downloadJsonBtn').addEventListener('click', () => {
@@ -408,6 +463,7 @@ $('editForm').addEventListener('submit', async (e) => {
         .map(r => ({
             name: String(r.name ?? '').trim(),
             score: Math.max(0, Math.round(Number(r.score) || 0)),
+            visible_to_student: r.visible_to_student !== false,
         }))
         .filter(r => r.name !== '');
 
@@ -481,6 +537,8 @@ window.addEventListener('beforeunload', (e) => {
 
 // initial bootstrap
 (async () => {
+    const user = await sessionReady;
+    if (!user) return;
     try {
         const res = await Portal.request('/questions');
         allQuestions = (res.data || []).map(q => ({ ...q, grades: parseGrades(q.grades) }));

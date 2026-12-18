@@ -12,7 +12,7 @@ const MAX_CUSTOM_TESTS = 5;
 const DEFAULT_CPP_STARTER = '#include <iostream>\nusing namespace std;\n\nint main() {\n    \n    return 0;\n}\n';
 
 const $ = (id) => document.getElementById(id);
-const isTeacher = ['teacher', 'admin'].includes(current?.role);
+let isTeacher = ['teacher', 'admin'].includes(current?.role);
 
 cleanBaselineCode = DEFAULT_CPP_STARTER;
 
@@ -508,20 +508,24 @@ function parseRubricItems(grades) {
 
   if (Array.isArray(grades.grading_rules) && grades.grading_rules.length) {
     return grades.grading_rules
+      .filter((r) => isTeacher || r?.visible_to_student !== false)
       .map((r, idx) => ({
         type: detectType(r?.type, r?.rule || r?.name),
         text: cleanRuleText(r?.rule ?? r?.name) || `評分項目 ${idx + 1}`,
         score: Number.isFinite(Number(r?.points ?? r?.score)) ? Number(r?.points ?? r?.score) : null,
+        visibleToStudent: r?.visible_to_student !== false,
       }))
       .filter((r) => r.text);
   }
 
   if (Array.isArray(grades.rubrics) && grades.rubrics.length) {
     return grades.rubrics
+      .filter((r) => isTeacher || r?.visible_to_student !== false)
       .map((r, idx) => ({
         type: detectType(r?.type, r?.name),
         text: cleanRuleText(r?.name) || `評分項目 ${idx + 1}`,
         score: Number.isFinite(Number(r?.score)) ? Number(r?.score) : null,
+        visibleToStudent: r?.visible_to_student !== false,
       }))
       .filter((r) => r.text);
   }
@@ -537,6 +541,7 @@ function parseRubricItems(grades) {
           type: detectType(null, body),
           text: cleanRuleText(body),
           score: m ? Number(m[2]) : null,
+          visibleToStudent: true,
         };
       })
       .filter(Boolean);
@@ -553,7 +558,26 @@ function renderRubrics(grades) {
 
   list.replaceChildren();
   const items = parseRubricItems(grades);
+  const explicitTotal = Number(grades?.total);
+  const hasExplicitTotal = Number.isFinite(explicitTotal) && explicitTotal > 0;
+
   if (!items.length) {
+    if (hasExplicitTotal) {
+      if (totalChip) {
+        totalChip.textContent = `總分 ${explicitTotal} 分`;
+        totalChip.hidden = false;
+      }
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'q-rubric-item';
+      const emptyTxt = document.createElement('div');
+      emptyTxt.className = 'q-rubric-text';
+      emptyTxt.style.opacity = '0.75';
+      emptyTxt.textContent = '本題評分細項未公開。';
+      emptyLi.append(emptyTxt);
+      list.append(emptyLi);
+      wrap.hidden = false;
+      return;
+    }
     wrap.hidden = true;
     if (totalChip) totalChip.hidden = true;
     return;
@@ -575,12 +599,22 @@ function renderRubrics(grades) {
     typeTag.className = `q-rubric-type ${isAuto ? 'is-auto' : 'is-ai'}`;
     typeTag.textContent = isAuto ? '自動測資' : 'AI 評斷';
 
+    main.append(typeTag);
+
+    if (isTeacher && item.visibleToStudent === false) {
+      const hiddenTag = document.createElement('span');
+      hiddenTag.className = 'q-rubric-type';
+      hiddenTag.style.cssText = 'background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.45)';
+      hiddenTag.textContent = '僅教師可見';
+      main.append(hiddenTag);
+    }
+
     const textEl = document.createElement('div');
     textEl.className = 'q-rubric-text';
     textEl.textContent = item.text;
     if (renderer) renderer.renderMath(textEl);
 
-    main.append(typeTag, textEl);
+    main.append(textEl);
     li.append(main);
 
     if (item.score !== null && Number.isFinite(item.score)) {
@@ -596,10 +630,10 @@ function renderRubrics(grades) {
   }
 
   if (totalChip) {
-    const explicitTotal = Number(grades?.total);
-    const effectiveTotal = hasAnyScore
-      ? scoreSum
-      : (Number.isFinite(explicitTotal) && explicitTotal > 0 ? explicitTotal : null);
+    // Prefer authoritative grades.total so hiding student-invisible rubrics never shrinks total score
+    const effectiveTotal = hasExplicitTotal
+      ? explicitTotal
+      : (hasAnyScore ? scoreSum : null);
     if (effectiveTotal !== null) {
       totalChip.textContent = `總分 ${effectiveTotal} 分`;
       totalChip.hidden = false;
@@ -865,18 +899,25 @@ $('submit').onsubmit = async (e) => {
   }
 };
 
-// Teachers can use the Monaco editor & sandbox dry-run preview; only hide formal student submission
-if (isTeacher) {
-  if ($('send')) $('send').hidden = true;
-  if ($('teacherPreviewNote')) $('teacherPreviewNote').hidden = false;
-}
+// Wait for cookie-backed session hydration (handles new-tab opens where sessionStorage starts empty)
+acgSessionReady.then((sessionUser) => {
+  if (!sessionUser) return;
+  current = sessionUser;
+  isTeacher = ['teacher', 'admin'].includes(current?.role);
 
-// prioritize showing the question directly when URL specifies ?uuid=...; keep picker collapsed by default
-const initialUuid = new URLSearchParams(location.search).get('uuid');
-if (initialUuid) {
-  closeQuestionPicker();
-  $('qid').value = initialUuid;
-  loadQuestionByUuid(initialUuid, { syncUrl: false });
-} else {
-  openQuestionPicker();
-}
+  // Teachers can use the Monaco editor & sandbox dry-run preview; only hide formal student submission
+  if (isTeacher) {
+    if ($('send')) $('send').hidden = true;
+    if ($('teacherPreviewNote')) $('teacherPreviewNote').hidden = false;
+  }
+
+  // prioritize showing the question directly when URL specifies ?uuid=...; keep picker collapsed by default
+  const initialUuid = new URLSearchParams(location.search).get('uuid');
+  if (initialUuid) {
+    closeQuestionPicker();
+    $('qid').value = initialUuid;
+    loadQuestionByUuid(initialUuid, { syncUrl: false });
+  } else {
+    openQuestionPicker();
+  }
+});

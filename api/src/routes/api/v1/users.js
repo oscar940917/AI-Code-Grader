@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import CONFIG from '../../../../config.js';
 import Users from '../../../users.js';
-import { auth, checkRole } from '../../../auth.js';
+import { auth, checkRole, getAuthCookieOptions } from '../../../auth.js';
 import { UserError } from '../../../errors.js';
 import { isValidUUID } from '../../../utils.js';
 
@@ -176,12 +176,7 @@ async function user_changePassword(req, res) {
     await Users.updatePassword(req.user._id, data.new_password);
 
     // clear auth cookie so user has to log back in with the new password
-    res.clearCookie('token', {
-      httpOnly: true,
-      secure: !CONFIG.IS_IN_DEV,
-      sameSite: 'lax',
-      path: '/',
-    });
+    res.clearCookie('token', getAuthCookieOptions(req));
 
     return res.status(200).json({
       success: true,

@@ -326,7 +326,31 @@ main .panel .calendar-open {
     gap: 10px;
     max-height: 620px;
     overflow-y: auto;
-    padding-right: 4px;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.32) transparent;
+}
+.bank-list::-webkit-scrollbar {
+    width: 6px;
+}
+.bank-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+.bank-list::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.28);
+    border-radius: 999px;
+}
+.bank-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.5);
+}
+html[data-acg-theme="light"] .bank-list {
+    scrollbar-color: rgba(100, 116, 139, 0.34) transparent;
+}
+html[data-acg-theme="light"] .bank-list::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.28);
+}
+html[data-acg-theme="light"] .bank-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.52);
 }
 .selected-list {
     display: flex;
@@ -448,11 +472,49 @@ main .panel .calendar-open {
 }
 .q-rule-row {
     display: grid;
-    grid-template-columns: 118px minmax(0, 1fr) 92px auto;
+    grid-template-columns: 118px minmax(0, 1fr) 92px auto auto;
     gap: 8px;
     align-items: center;
 }
-@media (max-width: 680px) {
+.rule-vis-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 !important;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(30, 41, 59, 0.78);
+    border: 1px solid #334155;
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.rule-vis-toggle input[type="checkbox"] {
+    width: 15px !important;
+    height: 15px !important;
+    min-height: 15px !important;
+    padding: 0 !important;
+    accent-color: #10b981;
+    cursor: pointer;
+}
+.rule-vis-toggle.is-hidden-rule {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+}
+html[data-acg-theme="light"] .rule-vis-toggle {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+html[data-acg-theme="light"] .rule-vis-toggle.is-hidden-rule {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+}
+@media (max-width: 780px) {
     .q-rule-row {
         grid-template-columns: 1fr auto;
     }

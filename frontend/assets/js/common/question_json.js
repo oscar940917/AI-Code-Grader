@@ -28,6 +28,7 @@
                 .map(r => ({
                     name: String(r?.name ?? '').trim(),
                     score: Math.max(0, Math.round(Number(r?.score) || 0)),
+                    visible_to_student: r?.visible_to_student !== false,
                 }))
                 .filter(r => r.name !== '');
         }
@@ -38,8 +39,8 @@
                     if (!str) return null;
                     const m = str.match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
                     return m
-                        ? { name: m[1].trim(), score: Math.max(0, Math.round(Number(m[2]) || 0)) }
-                        : { name: str, score: 0 };
+                        ? { name: m[1].trim(), score: Math.max(0, Math.round(Number(m[2]) || 0)), visible_to_student: true }
+                        : { name: str, score: 0, visible_to_student: true };
                 })
                 .filter(Boolean);
         }
@@ -206,6 +207,9 @@
                 if (typeof r.score === 'boolean' || !Number.isFinite(scoreNum) || scoreNum < 0) {
                     return { ok: false, error: `欄位格式錯誤：「grades.rubrics[${i}].score」必須為非負數字。` };
                 }
+                if (r.visible_to_student !== undefined && typeof r.visible_to_student !== 'boolean') {
+                    return { ok: false, error: `欄位格式錯誤：「grades.rubrics[${i}].visible_to_student」必須為布林值。` };
+                }
             }
         }
 
@@ -246,6 +250,70 @@
         return { ok: true, data, ignoredIdentifiers };
     }
 
+    // Parse and validate a single parsed object (shared by single & batch import)
+    function validateParsedObject(parsed) {
+        if (!isPlainObject(parsed)) {
+            return { ok: false, error: '題目項目必須為 JSON 物件（{ ... }）。' };
+        }
+        return parseAndValidateImport(JSON.stringify(parsed));
+    }
+
+    // Parse and validate a batch JSON file (accepts Array, { questions: [...] }, or single question Object)
+    function parseBatchImport(rawText) {
+        if (typeof rawText !== 'string' || !rawText.trim()) {
+            return { ok: false, error: '檔案內容為空，請選擇有效的題目 JSON 檔案。', items: [] };
+        }
+        let parsed;
+        try {
+            parsed = JSON.parse(rawText);
+        } catch (err) {
+            return { ok: false, error: `JSON 格式無效，無法解析：${err.message}`, items: [] };
+        }
+
+        let rawList = null;
+        if (Array.isArray(parsed)) {
+            rawList = parsed;
+        } else if (isPlainObject(parsed) && Array.isArray(parsed.questions)) {
+            rawList = parsed.questions;
+        } else if (isPlainObject(parsed)) {
+            rawList = [parsed];
+        } else {
+            return { ok: false, error: 'JSON 根節點必須為題目陣列 [...] 或 { "questions": [...] }。', items: [] };
+        }
+
+        if (!rawList.length) {
+            return { ok: false, error: 'JSON 檔案內沒有任何題目資料。', items: [] };
+        }
+        if (rawList.length > 100) {
+            return { ok: false, error: `單次批量匯入最多支援 100 題，目前檔案包含 ${rawList.length} 題。`, items: [] };
+        }
+
+        const items = rawList.map((raw, idx) => {
+            const res = validateParsedObject(raw);
+            if (res.ok) {
+                return {
+                    index: idx + 1,
+                    ok: true,
+                    title: res.data.title,
+                    data: res.data,
+                    ignoredIdentifiers: res.ignoredIdentifiers,
+                };
+            }
+            const fallbackTitle = isPlainObject(raw) && typeof raw.title === 'string' && raw.title.trim()
+                ? raw.title.trim()
+                : `第 ${idx + 1} 筆`;
+            return {
+                index: idx + 1,
+                ok: false,
+                title: fallbackTitle,
+                raw,
+                error: res.error,
+            };
+        });
+
+        return { ok: true, items };
+    }
+
     const api = {
         parseGrades,
         extractRubrics,
@@ -254,6 +322,7 @@
         buildFilename,
         download,
         parseAndValidateImport,
+        parseBatchImport,
     };
 
     root.QuestionJson = api;

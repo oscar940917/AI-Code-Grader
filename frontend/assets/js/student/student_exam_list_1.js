@@ -1,8 +1,7 @@
 // /student/exam - Standalone student exam list page (active / upcoming / ended + attempt status)
-const currentUser = ACG.user();
-if (!currentUser || currentUser.role !== 'student') {
-  location.replace('/login');
-}
+const sessionReady = ACG.user()?.role === 'student'
+  ? Promise.resolve(ACG.user())
+  : ACG.ensureSession(['student']);
 
 const $ = (id) => document.getElementById(id);
 
@@ -187,6 +186,12 @@ function renderExamCards() {
         statLink.textContent = isConfirmed ? '檢視成績與明細' : '查看評分狀態';
         actions.append(statLink);
       }
+    } else if (phase === 'upcoming') {
+      const previewLink = document.createElement('a');
+      previewLink.className = 'exam-btn secondary';
+      previewLink.href = ACG.link('/student/exam/entry', 'exam', exam.uuid);
+      previewLink.textContent = '考前預覽';
+      actions.append(previewLink);
     } else if (phase === 'ended' && record) {
       const statLink = document.createElement('a');
       statLink.className = 'exam-btn secondary';
@@ -260,4 +265,6 @@ $('phaseTabs')?.addEventListener('click', (e) => {
 $('examSearchInput')?.addEventListener('input', renderExamCards);
 $('refreshExamsBtn')?.addEventListener('click', loadExams);
 
-loadExams();
+sessionReady.then((u) => {
+  if (u) loadExams();
+});

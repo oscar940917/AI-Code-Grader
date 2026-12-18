@@ -21,6 +21,85 @@ window.ACG = {
             return null;
         }
     },
+    normalizeRole(rawRole) {
+        if (rawRole === 'admin' || rawRole === 'teacher') return 'teacher';
+        if (rawRole === 'ta') return 'ta';
+        if (rawRole === 'member' || rawRole === 'student') return 'student';
+        return '';
+    },
+    getSafeNextUrl(rawNext, frontendRole = '') {
+        if (typeof rawNext !== 'string') return '';
+        const trimmed = rawNext.trim();
+        if (!trimmed || !trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+            return '';
+        }
+        let parsed;
+        try {
+            parsed = new URL(trimmed, location.origin);
+        } catch {
+            return '';
+        }
+        if (parsed.origin !== location.origin) return '';
+        const cleanPath = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, '') : parsed.pathname;
+        if (['/login', '/register', '/auth'].includes(cleanPath)) return '';
+        // Enforce role-prefix compatibility so a student isn't bounced into a 403 teacher page
+        if (frontendRole === 'teacher' && (cleanPath.startsWith('/student/') || cleanPath.startsWith('/ta/'))) {
+            return '';
+        }
+        if (frontendRole === 'student' && (cleanPath.startsWith('/teacher/') || cleanPath.startsWith('/ta/'))) {
+            return '';
+        }
+        if (frontendRole === 'ta' && (cleanPath.startsWith('/teacher/') || cleanPath.startsWith('/student/') || cleanPath === '/questions' || cleanPath === '/exam/statistics')) {
+            return '';
+        }
+        return parsed.pathname + parsed.search + parsed.hash;
+    },
+    redirectToLogin(targetUrl) {
+        const dest = typeof targetUrl === 'string' && targetUrl
+            ? targetUrl
+            : (location.pathname + location.search + location.hash);
+        const safe = this.getSafeNextUrl(dest);
+        const loginUrl = safe ? '/login?next=' + encodeURIComponent(safe) : '/login';
+        location.replace(loginUrl);
+    },
+    async ensureSession(allowedRoles = null) {
+        let u = this.user();
+        if (!u) {
+            try {
+                const r = await fetch('/api/v1/users/me', {
+                    method: 'GET',
+                    credentials: 'include',
+                });
+                if (r.ok) {
+                    const d = await r.json();
+                    const raw = d?.data;
+                    const normalizedRole = this.normalizeRole(raw?.role);
+                    if (raw && normalizedRole) {
+                        u = {
+                            ...raw,
+                            uuid: raw.uuid,
+                            role: normalizedRole,
+                            account_role: raw.account_role || raw.role,
+                        };
+                        sessionStorage.setItem('acg_mode', 'live');
+                        sessionStorage.setItem('acg_user', JSON.stringify(u));
+                        document.dispatchEvent(new CustomEvent('acg-session-ready', { detail: u }));
+                    }
+                }
+            } catch {
+                u = null;
+            }
+        }
+        if (!u) {
+            this.redirectToLogin();
+            return null;
+        }
+        if (Array.isArray(allowedRoles) && allowedRoles.length && !allowedRoles.includes(u.role)) {
+            this.redirectToLogin();
+            return null;
+        }
+        return u;
+    },
     exams() {
         return this.read('acg_exams');
     },

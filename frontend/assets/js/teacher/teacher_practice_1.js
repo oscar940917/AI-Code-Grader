@@ -315,9 +315,68 @@ function render() {
             }
         };
 
-        actions.append(a, editA, dlBtn);
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn q-action-btn danger';
+        delBtn.textContent = '刪除';
+        delBtn.onclick = async () => {
+            if (!window.confirm(`確定要刪除題目「${q.title}」嗎？此操作無法復原。`)) {
+                return;
+            }
+            delBtn.disabled = true;
+            $('status').textContent = `正在刪除「${q.title}」...`;
+            try {
+                try {
+                    await Portal.request('/questions/' + encodeURIComponent(q.uuid), 'DELETE');
+                } catch (err) {
+                    if (err?.status === 409 && err?.payload?.requires_force) {
+                        const forceOk = window.confirm(`${err.message}\n\n是否仍要強制刪除題目並清除相關作答與成績紀錄？`);
+                        if (!forceOk) {
+                            $('status').textContent = '已取消刪除題目';
+                            delBtn.disabled = false;
+                            return;
+                        }
+                        await Portal.request('/questions/' + encodeURIComponent(q.uuid) + '?force=true', 'DELETE');
+                    } else {
+                        throw err;
+                    }
+                }
+                $('status').textContent = `已刪除題目「${q.title}」`;
+                await loadQuestions();
+            } catch (err) {
+                delBtn.disabled = false;
+                $('status').textContent = `刪除失敗：${err.message}`;
+            }
+        };
+
+        actions.append(a, editA, dlBtn, delBtn);
         tr.insertCell().append(actions);
     }
+}
+
+function populateChapterFilter() {
+    const select = $('chapter');
+    if (!select) return;
+    const prev = select.value;
+    select.replaceChildren(new Option('全部章節', ''));
+    const chapters = [...new Set(data.map(q => q.grades?.chapter).filter(Boolean))];
+    for (const c of chapters) {
+        select.add(new Option(c, c));
+    }
+    if (prev && chapters.includes(prev)) {
+        select.value = prev;
+    }
+}
+
+async function loadQuestions() {
+    const r = await Portal.request('/questions');
+    data = (r.data || []).map((q, idx) => ({
+        ...q,
+        _orderIndex: idx,
+        grades: typeof q.grades === 'string' ? JSON.parse(q.grades) : q.grades
+    }));
+    populateChapterFilter();
+    render();
 }
 
 for (const k of ['chapter', 'difficulty', 'keyword', 'visibilityFilter', 'sortOrder']) {
@@ -332,22 +391,197 @@ $('pick').onchange = () => {
     }
 };
 
-if (!['teacher', 'admin'].includes(ACG.user()?.role)) {
-    location.replace('/login');
-} else {
-    Portal.request('/questions')
-        .then(r => {
-            data = (r.data || []).map((q, idx) => ({
-                ...q,
-                _orderIndex: idx,
-                grades: typeof q.grades === 'string' ? JSON.parse(q.grades) : q.grades
-            }));
-            for (const c of new Set(data.map(q => q.grades?.chapter).filter(Boolean))) {
-                $('chapter').add(new Option(c, c));
+// Batch JSON Import Modal
+(() => {
+    const modal = $('batchImportModal');
+    const openBtn = $('openBatchImportBtn');
+    const closeBtn = $('closeBatchModalBtn');
+    const cancelBtn = $('cancelBatchBtn');
+    const fileInput = $('batchFileInput');
+    const policySelect = $('batchDuplicatePolicy');
+    const statusEl = $('batchModalStatus');
+    const previewWrap = $('batchPreviewWrap');
+    const previewBody = $('batchPreviewBody');
+    const submitBtn = $('submitBatchBtn');
+    if (!modal || !openBtn) return;
+
+    let parsedItems = [];
+
+    const setBatchStatus = (msg, isError = false) => {
+        statusEl.textContent = msg || '';
+        statusEl.style.color = isError ? '#fca5a5' : '#6ee7b7';
+    };
+
+    const renderBatchPreview = (serverResults = null) => {
+        previewBody.replaceChildren();
+        if (!parsedItems.length) {
+            previewWrap.hidden = true;
+            submitBtn.disabled = true;
+            return;
+        }
+        previewWrap.hidden = false;
+
+        const existingTitleSet = new Set(data.map(q => String(q.title || '').trim().toLowerCase()));
+        const resultByIndex = new Map();
+        if (Array.isArray(serverResults)) {
+            for (const r of serverResults) resultByIndex.set(Number(r.index), r);
+        }
+
+        const seenInBatch = new Set();
+        parsedItems.forEach((item) => {
+            const tr = document.createElement('tr');
+            const tdIdx = document.createElement('td');
+            tdIdx.textContent = String(item.index);
+
+            const tdTitle = document.createElement('td');
+            tdTitle.textContent = item.title || `第 ${item.index} 筆`;
+
+            const tdMeta = document.createElement('td');
+            const g = item.data?.grades || {};
+            tdMeta.textContent = item.ok
+                ? `${g.chapter || '未分類'} / ${g.difficulty || '未設定'}`
+                : '—';
+
+            const tdCounts = document.createElement('td');
+            tdCounts.textContent = item.ok
+                ? `${(g.tests || []).length} 測資 · ${(g.rubrics || []).length} 規準`
+                : '—';
+
+            const tdStatus = document.createElement('td');
+            const badge = document.createElement('span');
+            const srv = resultByIndex.get(item.index);
+
+            if (srv) {
+                if (srv.status === 'created') {
+                    badge.className = 'q-batch-badge is-ok';
+                    badge.textContent = '建立成功';
+                } else if (srv.status === 'updated') {
+                    badge.className = 'q-batch-badge is-info';
+                    badge.textContent = '已覆蓋更新';
+                } else if (srv.status === 'skipped') {
+                    badge.className = 'q-batch-badge is-warn';
+                    badge.textContent = '已略過重複';
+                } else {
+                    badge.className = 'q-batch-badge is-err';
+                    badge.textContent = '建立失敗';
+                }
+                tdStatus.append(badge);
+                if (srv.reason) {
+                    const note = document.createElement('div');
+                    note.className = 'muted';
+                    note.style.cssText = 'font-size:12px;margin-top:3px';
+                    note.textContent = srv.reason;
+                    tdStatus.append(note);
+                }
+            } else if (!item.ok) {
+                badge.className = 'q-batch-badge is-err';
+                badge.textContent = '格式錯誤';
+                const note = document.createElement('div');
+                note.style.cssText = 'font-size:12px;margin-top:3px;color:#fca5a5';
+                note.textContent = item.error;
+                tdStatus.append(badge, note);
+            } else {
+                const key = item.title.trim().toLowerCase();
+                if (existingTitleSet.has(key)) {
+                    badge.className = 'q-batch-badge is-warn';
+                    badge.textContent = '題庫已有同名題目';
+                } else if (seenInBatch.has(key)) {
+                    badge.className = 'q-batch-badge is-warn';
+                    badge.textContent = '檔案內標題重複';
+                } else {
+                    seenInBatch.add(key);
+                    badge.className = 'q-batch-badge is-ok';
+                    badge.textContent = '格式正確，待建立';
+                }
+                tdStatus.append(badge);
             }
-            render();
-        })
-        .catch(e => {
-            $('status').textContent = e.message;
+
+            tr.append(tdIdx, tdTitle, tdMeta, tdCounts, tdStatus);
+            previewBody.append(tr);
         });
-}
+
+        submitBtn.disabled = parsedItems.length === 0;
+    };
+
+    const openModal = () => {
+        parsedItems = [];
+        fileInput.value = '';
+        setBatchStatus('');
+        renderBatchPreview();
+        modal.hidden = false;
+    };
+    const closeModal = () => { modal.hidden = true; };
+
+    openBtn.addEventListener('click', openModal);
+    closeBtn?.addEventListener('click', closeModal);
+    cancelBtn?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    fileInput.addEventListener('change', async () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        try {
+            const rawText = await file.text();
+            const parsed = QuestionJson.parseBatchImport(rawText);
+            if (!parsed.ok) {
+                parsedItems = [];
+                renderBatchPreview();
+                setBatchStatus(`解析失敗：${parsed.error}`, true);
+                return;
+            }
+            parsedItems = parsed.items;
+            const validCount = parsedItems.filter(i => i.ok).length;
+            const invalidCount = parsedItems.length - validCount;
+            renderBatchPreview();
+            setBatchStatus(
+                `已載入 ${parsedItems.length} 筆題目（有效 ${validCount} 筆${invalidCount ? `、格式錯誤 ${invalidCount} 筆` : ''}），確認後點擊「開始批量建立」。`,
+                invalidCount > 0 && validCount === 0
+            );
+        } catch (err) {
+            parsedItems = [];
+            renderBatchPreview();
+            setBatchStatus(`讀取檔案失敗：${err.message}`, true);
+        }
+    });
+
+    submitBtn.addEventListener('click', async () => {
+        if (!parsedItems.length) return;
+        const payloadList = parsedItems.map(i => (i.ok ? i.data : (i.raw ?? {})));
+        const onDuplicate = policySelect.value || 'skip';
+        submitBtn.disabled = true;
+        submitBtn.textContent = '批量建立中...';
+        setBatchStatus('正在逐筆驗證並建立題目...');
+        try {
+            const res = await Portal.request('/questions/batch', 'POST', {
+                questions: payloadList,
+                on_duplicate: onDuplicate,
+            });
+            const s = res.summary || {};
+            renderBatchPreview(res.results || []);
+            setBatchStatus(
+                `批量匯入完成：共 ${s.total ?? payloadList.length} 筆（成功建立 ${s.created ?? 0}、覆蓋更新 ${s.updated ?? 0}、略過重複 ${s.skipped ?? 0}、失敗 ${s.failed ?? 0}）。`,
+                (s.failed ?? 0) > 0 && (s.created ?? 0) === 0 && (s.updated ?? 0) === 0
+            );
+            await loadQuestions();
+        } catch (err) {
+            setBatchStatus(`批量匯入失敗：${err.message}`, true);
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '開始批量建立';
+        }
+    });
+})();
+
+(async () => {
+    const u = ['teacher', 'admin'].includes(ACG.user()?.role)
+        ? ACG.user()
+        : await ACG.ensureSession(['teacher', 'admin']);
+    if (!u) return;
+    try {
+        await loadQuestions();
+    } catch (e) {
+        $('status').textContent = e.message;
+    }
+})();

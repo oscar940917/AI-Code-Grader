@@ -60,17 +60,27 @@ class User {
  * @returns {Promise<User>}
  */
 export async function login(username, password) {
-  // const password_hash = await bcrypt.hash((password + process.env.PASSWORD_PEPPER), SALT_ROUNDS);
   const [rows] = await DB.query(DB.STMT.users.get_by_username, [username]);
   if (!rows.length) {
-    // User Not Found
-    throw new UserError(ErrorsCodes.User.UserNotFound, 'User Not Found', 404);
+    // User Not Found (use 401 and unified message to avoid leaking account existence)
+    throw new UserError(ErrorsCodes.User.UserNotFound, '帳號或密碼錯誤', 401);
   }
   const user = rows[0];
-  const is_pwd_correct = await bcrypt.compare((password + process.env.PASSWORD_PEPPER), user.password_hash);
+  if (typeof user.password_hash !== 'string' || !user.password_hash) {
+    throw new UserError(ErrorsCodes.User.PasswordIncorrect, '帳號或密碼錯誤', 401);
+  }
+  let is_pwd_correct = false;
+  try {
+    is_pwd_correct = await bcrypt.compare(
+      `${password}${process.env.PASSWORD_PEPPER ?? ''}`,
+      user.password_hash
+    );
+  } catch {
+    throw new UserError(ErrorsCodes.User.PasswordIncorrect, '帳號或密碼錯誤', 401);
+  }
   if (!is_pwd_correct) {
     // Password Incorrect
-    throw new UserError(ErrorsCodes.User.PasswordIncorrect, 'Account or Password Incorrect', 401);
+    throw new UserError(ErrorsCodes.User.PasswordIncorrect, '帳號或密碼錯誤', 401);
   }
   return new User(user);
 };

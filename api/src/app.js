@@ -9,10 +9,10 @@ import { auth, softAuth } from './auth.js';
 import { Roles } from './users.js';
 
 
-// app new, JSON (2mb limit to comfortably support rich HTML question descriptions)
+// app new, JSON (5mb limit to support rich HTML question descriptions and batch JSON imports)
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '5mb' }));
 app.use(cookieParser());
 
 // 原本組員的 public 網頁 (moved to /public so it wont hijack root /)
@@ -93,7 +93,13 @@ app.use((req, res, next) => {
   softAuth(req, res, (err) => {
     if (err) return next(err);
     if (!req.authed || !req.user) {
-      return res.redirect('/login');
+      const targetUrl = typeof req.originalUrl === 'string' && req.originalUrl.startsWith('/') && !req.originalUrl.startsWith('//')
+        ? req.originalUrl
+        : '';
+      const loginUrl = targetUrl && targetUrl !== '/login'
+        ? `/login?next=${encodeURIComponent(targetUrl)}`
+        : '/login';
+      return res.redirect(loginUrl);
     }
     if (!route.roles.includes(req.user.role)) {
       return res.status(403).send('Forbidden');
@@ -194,11 +200,26 @@ app.use('/api/grading', auth, async (req, res) => {
 
 // errors
 app.use((err, req, res, next) => {
-  console.error("❌[APP]:", err.stack);
+  if (err?.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400 && 'body' in err)) {
+    return res.status(400).json({
+      success: false,
+      code: 'INVALID_JSON',
+      message: '請求內容格式錯誤，請確認 JSON 格式正確',
+    });
+  }
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({
+      success: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: '上傳資料大小超過限制',
+    });
+  }
+  console.error("❌[APP]:", err.stack || err);
 
-  res.status(500).json({
-    error: 'Internal Server Error',
-    message: 'Unknown Error Occurred, Please Contact The Admin'
+  return res.status(500).json({
+    success: false,
+    code: 'SERVER_ERROR',
+    message: '系統發生未預期錯誤，請稍後再試',
   });
 });
 

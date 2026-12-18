@@ -13,10 +13,17 @@ window.Portal = {
         try {
             d = await r.json();
         } catch {
-            throw Error('API 未回傳 JSON：HTTP ' + r.status + '，請確認由 Node 伺服器開啟頁面');
+            const parseErr = Error('API 未回傳 JSON：HTTP ' + r.status + '，請確認由 Node 伺服器開啟頁面');
+            parseErr.status = r.status;
+            parseErr.isNonJson = true;
+            throw parseErr;
         }
         if (!r.ok || d.success === false) {
-            throw Error(d.message || d.error || 'HTTP ' + r.status);
+            const err = Error(d.message || d.error || 'HTTP ' + r.status);
+            err.status = r.status;
+            err.code = d.code || null;
+            err.payload = d;
+            throw err;
         }
         return d;
     },

@@ -1,2 +1,81 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>考試管理 | AI Code Grader</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="/assets/css/teacher/teacher_exam_management_1.css"><script src="/assets/js/common/shared.js"></script><script src="/assets/js/common/portal.js"></script><link href="/assets/css/common/navigation.css" rel="stylesheet"/><script defer="" src="/assets/js/common/navigation.js"></script></head><body data-nav-role="teacher"><div class="acg-top" data-acg-header=""></div><div class="md:flex acg-layout"><aside class="acg-side" data-acg-side=""></aside><main class="flex-1 min-w-0 p-5 md:p-9"><p class="text-blue-300 text-sm mb-2">正式考試 · MySQL</p><h1 class="text-3xl font-bold mb-6">考試管理</h1><div class="panel"><div class="flex gap-3"><input id="search" oninput="render()" placeholder="搜尋考試"/><select id="filter" onchange="render()"><option value="">全部</option><option value="draft">草稿</option><option value="published">已發布</option></select><a class="btn whitespace-nowrap" href="/teacher/exam/create">建立考試</a></div><div class="overflow-auto"><table><thead><tr><th>考試</th><th>題數</th><th>狀態</th><th>時間</th><th>操作</th></tr></thead><tbody id="list"></tbody></table></div></div></main></div><script src="/assets/js/teacher/teacher_exam_management_1.js"></script></body></html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>考試管理 | AI Code Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/css/teacher/teacher_exam_management_1.css"/>
+  <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
+  <script src="/assets/js/common/shared.js"></script>
+  <script src="/assets/js/common/portal.js"></script>
+  <script defer src="/assets/js/common/navigation.js"></script>
+</head>
+<body data-nav-role="teacher">
+  <div class="acg-top" data-acg-header=""></div>
+  <div class="md:flex acg-layout">
+    <aside class="acg-side" data-acg-side=""></aside>
+    <main class="flex-1 min-w-0 p-5 md:p-9">
+      <p class="text-blue-300 text-sm mb-2">正式考試 · MySQL</p>
+      <h1 class="text-3xl font-bold mb-6">考試管理</h1>
+      <div class="panel">
+        <div class="flex flex-wrap gap-3">
+          <input id="search" class="flex-1 min-w-[200px]" oninput="render()" placeholder="搜尋考試名稱或說明"/>
+          <select id="filter" class="w-auto min-w-[140px]" onchange="render()">
+            <option value="">全部狀態</option>
+            <option value="draft">草稿</option>
+            <option value="published">已發布</option>
+            <option value="upcoming">尚未開始</option>
+            <option value="active">進行中</option>
+            <option value="ended">已結束</option>
+          </select>
+          <a class="btn whitespace-nowrap" href="/teacher/exam/create">＋ 建立考試</a>
+        </div>
+        <p id="statusMsg" class="exam-mgmt-status" role="status" aria-live="polite"></p>
+        <div class="overflow-auto">
+          <table>
+            <thead>
+              <tr>
+                <th>考試</th>
+                <th>題數／滿分</th>
+                <th>狀態</th>
+                <th>時間</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="list"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Exam Detail & Student Pre-Exam Preview Modal -->
+  <div id="examDetailModal" class="exam-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="examDetailTitle">
+    <div class="exam-modal-dialog">
+      <div class="exam-modal-head">
+        <div>
+          <h2 id="examDetailTitle" style="margin:0">考試詳細資訊</h2>
+          <p id="examDetailSub" class="exam-modal-sub"></p>
+        </div>
+        <button type="button" id="closeExamDetailBtn" class="btn secondary exam-action-btn" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="exam-modal-tabs" role="tablist">
+        <button type="button" class="exam-modal-tab is-active" data-detail-tab="teacher" role="tab" aria-selected="true">教師完整詳情</button>
+        <button type="button" class="exam-modal-tab" data-detail-tab="preview" role="tab" aria-selected="false">學生考前預覽畫面</button>
+      </div>
+
+      <div id="examDetailTeacherPane" class="exam-modal-pane"></div>
+      <div id="examDetailPreviewPane" class="exam-modal-pane hidden"></div>
+
+      <div class="exam-modal-footer">
+        <a id="modalEditExamLink" class="btn secondary" href="/teacher/exam/create">編輯此考試</a>
+        <button type="button" id="modalCloseFooterBtn" class="btn">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/teacher/teacher_exam_management_1.js"></script>
+</body>
+</html>

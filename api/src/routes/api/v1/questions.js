@@ -32,17 +32,28 @@ const ASSET_EXT_TO_MIME = Object.freeze({
   '.webp': 'image/webp',
 });
 const ASSET_FILENAME_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/i;
+const ASSET_URL_GLOBAL_REGEX = /\/api\/v1\/questions\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|gif|webp))/gi;
+export const MAX_BATCH_QUESTIONS = 100;
 
 const question_schema = z.object({
   title: z.string().min(1, { message: "title is required" }),
   description: z.string(),
   is_public: z.boolean().optional(),
   grades: z.object({
-    total: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative().default(0),
     rules: z.array(z.string()).default([]),
     rubrics: z.array(z.object({
       name: z.string(),
       score: z.number().nonnegative(),
+      visible_to_student: z.boolean().optional(),
+    })).optional(),
+    grading_rules: z.array(z.object({
+      type: z.enum(['ai', 'auto_test']).optional(),
+      rule: z.string().optional(),
+      name: z.string().optional(),
+      points: z.number().nonnegative().optional(),
+      score: z.number().nonnegative().optional(),
+      visible_to_student: z.boolean().optional(),
     })).optional(),
     input: z.string().max(10000).optional(),
     output: z.string().max(10000).optional(),
@@ -54,7 +65,7 @@ const question_schema = z.object({
     chapter: z.string().max(100).optional(),
     difficulty: z.string().max(30).optional(),
     keywords: z.string().max(500).optional(),
-  })
+  }).default({ total: 0, rules: [] })
 }); //.strict()
 
 const visibility_schema = z.object({
@@ -88,12 +99,88 @@ export function filterPublicQuestionTests(tests) {
     }));
 }
 
-// strip internal integer PK (and hidden tests for non-admin users) before sending question out to clients
-export function toPublicQuestion(row, { includeHiddenTests = true } = {}) {
+// filter grading rubrics/rules for students while strictly preserving true full total score
+export function filterGradesForStudent(rawGrades) {
+  if (!rawGrades || typeof rawGrades !== 'object') return rawGrades;
+  const safeGrades = { ...rawGrades };
+
+  // Compute authoritative full total BEFORE filtering hidden rubrics so denominator never shrinks
+  const rawTotal = Number(safeGrades.total);
+  let fullTotal = Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : 0;
+
+  if (Array.isArray(safeGrades.rubrics)) {
+    const allRubrics = safeGrades.rubrics.map((r) => ({
+      name: String(r?.name ?? ''),
+      score: Math.max(0, Number(r?.score) || 0),
+      visible_to_student: r?.visible_to_student !== false,
+    }));
+    const fullSum = allRubrics.reduce((sum, r) => sum + r.score, 0);
+    if (fullTotal <= 0 && fullSum > 0) {
+      fullTotal = fullSum;
+    }
+    const visibleRubrics = allRubrics.filter((r) => r.visible_to_student !== false);
+    safeGrades.rubrics = visibleRubrics;
+    // Rebuild legacy rules array from ONLY visible rubrics so hidden rubric text never leaks
+    safeGrades.rules = visibleRubrics.map((r) => `${r.name}：${r.score} 分`);
+    safeGrades.total = fullTotal;
+  }
+
+  if (Array.isArray(safeGrades.grading_rules)) {
+    const allGradingRules = safeGrades.grading_rules.map((r) => ({
+      ...r,
+      visible_to_student: r?.visible_to_student !== false,
+    }));
+    const fullSum = allGradingRules.reduce((sum, r) => sum + Math.max(0, Number(r?.points ?? r?.score) || 0), 0);
+    if (fullTotal <= 0 && fullSum > 0) {
+      fullTotal = fullSum;
+    }
+    safeGrades.grading_rules = allGradingRules.filter((r) => r.visible_to_student !== false);
+    safeGrades.total = fullTotal;
+  }
+
+  return safeGrades;
+}
+
+// extract referenced /api/v1/questions/assets/<uuid>.<ext> filenames from question text & grades
+export function extractReferencedAssetFilenames(description, grades) {
+  const filenames = new Set();
+  const scan = (text) => {
+    if (typeof text !== 'string' || !text) return;
+    ASSET_URL_GLOBAL_REGEX.lastIndex = 0;
+    let m;
+    while ((m = ASSET_URL_GLOBAL_REGEX.exec(text)) !== null) {
+      if (ASSET_FILENAME_REGEX.test(m[1])) {
+        filenames.add(m[1]);
+      }
+    }
+  };
+  scan(description);
+  if (typeof grades === 'string') {
+    scan(grades);
+  } else if (grades && typeof grades === 'object') {
+    scan(grades.input);
+    scan(grades.output);
+  }
+  return [...filenames];
+}
+
+// strip internal integer PK (and hidden tests / hidden rubrics for non-admin users) before sending question out to clients
+export function toPublicQuestion(row, { includeHiddenTests = true, includeHiddenRubrics = includeHiddenTests } = {}) {
   const parsedGrades = typeof row.grades === 'string' ? JSON.parse(row.grades) : row.grades;
   let safeGrades = parsedGrades && typeof parsedGrades === 'object' ? { ...parsedGrades } : parsedGrades;
   if (!includeHiddenTests && safeGrades && Array.isArray(safeGrades.tests)) {
     safeGrades.tests = filterPublicQuestionTests(safeGrades.tests);
+  }
+  if (safeGrades && typeof safeGrades === 'object') {
+    if (!includeHiddenRubrics) {
+      safeGrades = filterGradesForStudent(safeGrades);
+    } else if (Array.isArray(safeGrades.rubrics)) {
+      // normalize backward-compatible visible_to_student default (true) for teacher views
+      safeGrades.rubrics = safeGrades.rubrics.map((r) => ({
+        ...r,
+        visible_to_student: r?.visible_to_student !== false,
+      }));
+    }
   }
   return {
     uuid: row.uuid,
@@ -170,8 +257,8 @@ export function extractMultipartFileBuffer(rawBuffer, contentType) {
   return null;
 }
 
-// normalize grades payload consistently across create & edit (strip blank tests/rubrics and sync rules/total)
-function normalizeQuestionGrades(rawGrades = {}) {
+// normalize grades payload consistently across create, batch & edit (strip blank tests/rubrics and sync rules/total)
+export function normalizeQuestionGrades(rawGrades = {}) {
   const cleanedGrades = { ...rawGrades };
   if (Array.isArray(cleanedGrades.tests)) {
     cleanedGrades.tests = cleanedGrades.tests
@@ -187,12 +274,19 @@ function normalizeQuestionGrades(rawGrades = {}) {
       .map((r) => ({
         name: String(r?.name ?? '').trim(),
         score: Math.max(0, Math.round(Number(r?.score) || 0)),
+        visible_to_student: r?.visible_to_student !== false,
       }))
       .filter((r) => r.name !== '');
     if (cleanedGrades.rubrics.length) {
       cleanedGrades.rules = cleanedGrades.rubrics.map((r) => `${r.name}：${r.score} 分`);
       cleanedGrades.total = cleanedGrades.rubrics.reduce((sum, r) => sum + r.score, 0);
     }
+  }
+  if (Array.isArray(cleanedGrades.grading_rules)) {
+    cleanedGrades.grading_rules = cleanedGrades.grading_rules.map((r) => ({
+      ...r,
+      visible_to_student: r?.visible_to_student !== false,
+    }));
   }
   return cleanedGrades;
 }
@@ -534,7 +628,328 @@ export async function questions_getAsset(req, res) {
     return res.status(500).end();
   }
 }
-async function questions_delete(req, res) { };
+// batch create questions from JSON array with per-item reporting and idempotent duplicate handling (admin only)
+export async function questions_batchCreate(req, res) {
+  if (req.user?.role !== Users.Roles.Admin) {
+    return res.status(403).json({
+      success: false,
+      message: '僅教師可批量匯入題目',
+    });
+  }
+
+  try {
+    const rawBody = req.body;
+    const rawItems = Array.isArray(rawBody)
+      ? rawBody
+      : (Array.isArray(rawBody?.questions) ? rawBody.questions : null);
+
+    if (!rawItems) {
+      return res.status(400).json({
+        success: false,
+        message: '請提供題目陣列（JSON Array 或 { questions: [...] }）',
+      });
+    }
+    if (!rawItems.length) {
+      return res.status(400).json({
+        success: false,
+        message: '題目清單不可為空',
+      });
+    }
+    if (rawItems.length > MAX_BATCH_QUESTIONS) {
+      return res.status(400).json({
+        success: false,
+        message: `單次批量匯入最多支援 ${MAX_BATCH_QUESTIONS} 題，目前共 ${rawItems.length} 題`,
+      });
+    }
+
+    const rawPolicy = Array.isArray(rawBody) ? 'skip' : String(rawBody?.on_duplicate || 'skip').trim().toLowerCase();
+    const onDuplicate = ['skip', 'overwrite', 'create'].includes(rawPolicy) ? rawPolicy : 'skip';
+
+    const results = [];
+    const seenBatchTitles = new Map(); // normalized title -> { uuid, id }
+    const summary = {
+      total: rawItems.length,
+      created: 0,
+      updated: 0,
+      skipped: 0,
+      failed: 0,
+    };
+
+    for (let i = 0; i < rawItems.length; i++) {
+      const rowIndex = i + 1;
+      const rawItem = rawItems[i];
+      const fallbackTitle = typeof rawItem?.title === 'string' ? rawItem.title.trim() : '';
+
+      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+        summary.failed += 1;
+        results.push({
+          index: rowIndex,
+          title: fallbackTitle || `第 ${rowIndex} 筆`,
+          status: 'failed',
+          reason: '格式錯誤：每筆題目必須為 JSON 物件',
+        });
+        continue;
+      }
+
+      // Strip any source id/uuid before validation so new items always get fresh UUIDs
+      const { id: _ignoreId, uuid: _ignoreUuid, created_at: _ignoreCreated, ...sanitizedItem } = rawItem;
+      const parsed = question_schema.safeParse(sanitizedItem);
+      if (!parsed.success) {
+        const firstIssue = (parsed.error.issues ?? parsed.error.errors ?? [])[0];
+        const fieldPath = Array.isArray(firstIssue?.path) && firstIssue.path.length
+          ? `${firstIssue.path.join('.')}：`
+          : '';
+        summary.failed += 1;
+        results.push({
+          index: rowIndex,
+          title: fallbackTitle || `第 ${rowIndex} 筆`,
+          status: 'failed',
+          reason: `${fieldPath}${firstIssue?.message || '題目欄位格式不符'}`,
+        });
+        continue;
+      }
+
+      const data = parsed.data;
+      const cleanedTitle = data.title.trim();
+      if (!cleanedTitle) {
+        summary.failed += 1;
+        results.push({
+          index: rowIndex,
+          title: `第 ${rowIndex} 筆`,
+          status: 'failed',
+          reason: '題目標題不可為空白',
+        });
+        continue;
+      }
+
+      const cleanedGrades = normalizeQuestionGrades(data.grades);
+      const isPublicFlag = data.is_public === false ? 0 : 1;
+      const titleKey = cleanedTitle.toLowerCase();
+
+      try {
+        let existingRow = null;
+        if (onDuplicate !== 'create') {
+          if (seenBatchTitles.has(titleKey)) {
+            existingRow = seenBatchTitles.get(titleKey);
+          } else {
+            const [dupRows] = await DB.query(DB.STMT.questions.get_by_title, [cleanedTitle]);
+            if (dupRows.length) {
+              existingRow = dupRows[0];
+            }
+          }
+        }
+
+        if (existingRow && onDuplicate === 'skip') {
+          summary.skipped += 1;
+          results.push({
+            index: rowIndex,
+            title: cleanedTitle,
+            status: 'skipped',
+            uuid: existingRow.uuid,
+            reason: '題目標題已存在（已略過重複建立）',
+          });
+          continue;
+        }
+
+        if (existingRow && onDuplicate === 'overwrite') {
+          await DB.query(DB.STMT.questions.update, [
+            cleanedTitle,
+            data.description,
+            JSON.stringify(cleanedGrades),
+            isPublicFlag,
+            existingRow.id,
+          ]);
+          seenBatchTitles.set(titleKey, { id: existingRow.id, uuid: existingRow.uuid });
+          summary.updated += 1;
+          results.push({
+            index: rowIndex,
+            title: cleanedTitle,
+            status: 'updated',
+            uuid: existingRow.uuid,
+            reason: '已覆蓋更新既有同名題目',
+          });
+          continue;
+        }
+
+        const questionUuid = randomUUID();
+        const [insertRes] = await DB.query(DB.STMT.questions.create, [
+          questionUuid,
+          cleanedTitle,
+          data.description,
+          JSON.stringify(cleanedGrades),
+          isPublicFlag,
+        ]);
+        seenBatchTitles.set(titleKey, { id: insertRes?.insertId, uuid: questionUuid });
+        summary.created += 1;
+        results.push({
+          index: rowIndex,
+          title: cleanedTitle,
+          status: 'created',
+          uuid: questionUuid,
+        });
+      } catch (itemErr) {
+        console.error(`[APP]❌/api/v1/questions/batch item #${rowIndex}:>`, itemErr);
+        summary.failed += 1;
+        results.push({
+          index: rowIndex,
+          title: cleanedTitle,
+          status: 'failed',
+          reason: '寫入資料庫時發生錯誤',
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      on_duplicate: onDuplicate,
+      summary,
+      results,
+    });
+  } catch (e) {
+    console.error('[APP]❌/api/v1/questions/batch:>', e);
+    return res.status(500).json({
+      success: false,
+      message: '批量建立題目失敗',
+    });
+  }
+}
+
+// delete a bank question by external UUID (admin only; guards exam references, cleans dependent practice records & orphan assets)
+export async function questions_delete(req, res) {
+  if (req.user?.role !== Users.Roles.Admin) {
+    return res.status(403).json({
+      success: false,
+      message: '僅教師可刪除題目',
+    });
+  }
+
+  const uuid = req.params?.uuid;
+  if (!isValidUUID(uuid)) {
+    return res.status(400).json({
+      success: false,
+      message: '無效的題目 UUID',
+    });
+  }
+
+  const forceDelete = req.query?.force === 'true' || req.query?.force === '1';
+
+  try {
+    const outcome = await DB.transaction(async (tx) => {
+      const [rows] = await tx.query(DB.STMT.questions.get_by_uuid, [uuid]);
+      if (!rows.length) {
+        return { status: 404, body: { success: false, message: '找不到指定題目' } };
+      }
+
+      const question = rows[0];
+      const questionId = question.id;
+
+      // 1. Block deletion if referenced by any exam (prevent corrupting formal exams)
+      const [refExams] = await tx.query(DB.STMT.questions.get_referencing_exams, [questionId]);
+      if (refExams.length > 0) {
+        const titleList = refExams.slice(0, 3).map((e) => `「${e.title}」`).join('、');
+        const moreText = refExams.length > 3 ? ` 等共 ${refExams.length} 場考試` : '';
+        return {
+          status: 409,
+          body: {
+            success: false,
+            code: 'QUESTION_IN_USE_BY_EXAM',
+            exams: refExams.map((e) => ({ uuid: e.uuid, title: e.title })),
+            message: `此題目已被考試引用（${titleList}${moreText}），請先自相關考試移除或刪除考試後再刪除題目。`,
+          },
+        };
+      }
+
+      // 2. Check practice submissions & grades FK dependencies
+      const [subRows] = await tx.query(DB.STMT.questions.get_submissions_by_question, [questionId]);
+      const [gradeCntRows] = await tx.query(DB.STMT.questions.count_grades_by_question, [questionId]);
+      const submissionCount = subRows.length;
+      const gradeCount = Number(gradeCntRows[0]?.cnt || 0);
+
+      if ((submissionCount > 0 || gradeCount > 0) && !forceDelete) {
+        return {
+          status: 409,
+          body: {
+            success: false,
+            code: 'QUESTION_HAS_RECORDS',
+            requires_force: true,
+            submission_count: submissionCount,
+            grade_count: gradeCount,
+            message: `此題目已有 ${submissionCount} 筆學生作答紀錄與 ${gradeCount} 筆成績紀錄，若確定刪除將會一併清除相關紀錄。`,
+          },
+        };
+      }
+
+      // 3. Identify question image assets that are not shared by any other question
+      const candidateAssets = extractReferencedAssetFilenames(question.description, question.grades);
+      const orphanAssets = [];
+      for (const filename of candidateAssets) {
+        const pattern = `%/api/v1/questions/assets/${filename}%`;
+        const [refRows] = await tx.query(DB.STMT.questions.count_other_asset_refs, [
+          questionId,
+          pattern,
+          pattern,
+        ]);
+        if (Number(refRows[0]?.cnt || 0) === 0) {
+          orphanAssets.push(filename);
+        }
+      }
+
+      // 4. Safely remove dependent grades & submissions first, then delete the question
+      if (gradeCount > 0) {
+        await tx.query(DB.STMT.questions.delete_grades_by_question, [questionId]);
+      }
+      if (submissionCount > 0) {
+        await tx.query(DB.STMT.questions.delete_submissions_by_question, [questionId]);
+      }
+      await tx.query(DB.STMT.questions.delete, [questionId]);
+
+      return {
+        status: 200,
+        body: {
+          success: true,
+          uuid,
+          title: question.title,
+          deleted_submissions: submissionCount,
+          deleted_grades: gradeCount,
+          cleaned_assets: orphanAssets.length,
+          message: `已成功刪除題目「${question.title}」`,
+        },
+        submissionFiles: subRows.map((s) => s.file_path).filter(Boolean),
+        orphanAssets,
+      };
+    });
+
+    if (outcome.status !== 200) {
+      return res.status(outcome.status).json(outcome.body);
+    }
+
+    // Best-effort disk cleanup AFTER DB commit (never fail API response if file already gone)
+    for (const fileUuid of outcome.submissionFiles || []) {
+      const subPath = path.join(CONFIG.PATH_SBM, `${fileUuid}.cpp`);
+      await fs.unlink(subPath).catch(() => {});
+    }
+    for (const filename of outcome.orphanAssets || []) {
+      if (!ASSET_FILENAME_REGEX.test(filename)) continue;
+      const assetPath = path.join(QUESTION_ASSETS_DIR, filename);
+      await fs.unlink(assetPath).catch(() => {});
+    }
+
+    return res.status(200).json(outcome.body);
+  } catch (e) {
+    if (e?.code === 'ER_ROW_IS_REFERENCED_2' || e?.code === 'ER_ROW_IS_REFERENCED') {
+      return res.status(409).json({
+        success: false,
+        code: 'QUESTION_REFERENCED',
+        message: '此題目仍有關聯資料，無法直接刪除',
+      });
+    }
+    console.error(`[APP]❌DELETE /api/v1/questions/${uuid}:>`, e);
+    return res.status(500).json({
+      success: false,
+      message: '刪除題目失敗，請稍後再試',
+    });
+  }
+}
 
 // sandbox dry-run endpoint for practice & teacher preview (Compile Once, Run Many; never writes grades/submissions)
 export async function questions_run(req, res) {
@@ -712,6 +1127,8 @@ router.use(auth);
 router.route('/')
   .get(questions_list)
   .post(questions_create);
+// batch import questions from JSON (MUST be registered before /:uuid)
+router.post('/batch', checkRole(Users.Roles.Admin), questions_batchCreate);
 // question rich-text image assets (MUST be registered before /:uuid)
 router.post(
   '/assets',

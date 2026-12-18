@@ -332,8 +332,11 @@ function renderStudentCard(record, exam, maxScore) {
                 evalCol.append(errBox);
             }
 
-            // Per-rule breakdown table (supports both error_lines & positive highlight_lines)
-            const breakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
+            // Per-rule breakdown table (strictly filters out visible_to_student === false for students)
+            const rawBreakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
+            const breakdown = teacher
+                ? rawBreakdown
+                : rawBreakdown.filter((b) => b?.visible_to_student !== false);
             if (breakdown.length) {
                 const table = document.createElement('table');
                 table.className = 'report-breakdown-table';
@@ -349,9 +352,17 @@ function renderStudentCard(record, exam, maxScore) {
                     const pill = document.createElement('span');
                     pill.className = `report-rule-pill ${isAuto ? 'is-auto' : 'is-ai'}`;
                     pill.textContent = isAuto ? '自動測資' : 'AI 評斷';
+                    tdRule.append(pill);
+                    if (teacher && b.visible_to_student === false) {
+                        const hiddenPill = document.createElement('span');
+                        hiddenPill.className = 'report-rule-pill';
+                        hiddenPill.style.cssText = 'background:rgba(245,158,11,0.2);color:#fcd34d;margin-right:6px';
+                        hiddenPill.textContent = '僅教師可見';
+                        tdRule.append(hiddenPill);
+                    }
                     const ruleTxt = document.createElement('span');
                     ruleTxt.textContent = b.rule || `規則 ${(b.rule_index ?? bIdx) + 1}`;
-                    tdRule.append(pill, ruleTxt);
+                    tdRule.append(ruleTxt);
 
                     const { lines: resolvedLines, mode: resolvedMode } = ACGCode.resolveRuleHighlight(b, compileLines);
                     if (lineBinder && resolvedLines.length) {
@@ -1200,7 +1211,10 @@ function renderReportStudentSectionHtml(record, exam, maxScore) {
                 )
                 : [];
 
-            const breakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
+            const rawExportBreakdown = Array.isArray(item?.breakdown) ? item.breakdown : [];
+            const breakdown = teacher
+                ? rawExportBreakdown
+                : rawExportBreakdown.filter(b => b?.visible_to_student !== false);
             const allErrorLines = [...compileLines, ...ACGCode.sanitizeLineNumbers(item?.error_lines)];
             const allPositiveLines = [...ACGCode.sanitizeLineNumbers(item?.highlight_lines)];
 

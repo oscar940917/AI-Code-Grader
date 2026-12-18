@@ -1,13 +1,15 @@
-// /teacher/exam/create - build/edit draft exams with per-question hybrid (ai / auto_test) grading rules
-if (ACG.user()?.role !== 'teacher') {
-    location.replace('/login');
-}
+// /teacher/exam/create - build/edit draft or published exams with per-question hybrid (ai / auto_test) grading rules
+const sessionReady = ['teacher', 'admin'].includes(ACG.user()?.role)
+    ? Promise.resolve(ACG.user())
+    : ACG.ensureSession(['teacher', 'admin']);
 
 const $ = id => document.getElementById(id);
 
 let examUuid = new URLSearchParams(location.search).get('uuid');
+let isEditingExisting = false;
+let isEditingPublished = false;
 let bankQuestions = []; // full question bank from GET /api/v1/questions
-// ordered list: [{ question_uuid, points, grading_rules: [{ type, rule, points, stdin?, expected_output? }] }]
+// ordered list: [{ question_uuid, points, grading_rules: [{ type, rule, points, visible_to_student, stdin?, expected_output? }] }]
 let selectedItems = [];
 
 function parseGrades(raw) {
@@ -30,6 +32,7 @@ function extractInitialRulesFromBank(bankQ) {
             type: 'ai',
             rule: String(r?.name ?? r?.rule ?? '').trim(),
             points: Math.max(0, Number(r?.score ?? r?.points) || 0),
+            visible_to_student: r?.visible_to_student !== false,
         }));
     }
     if (Array.isArray(grades.rules) && grades.rules.length) {
@@ -37,9 +40,9 @@ function extractInitialRulesFromBank(bankQ) {
         for (const ruleText of grades.rules) {
             const m = String(ruleText).match(/^(.*)[：:]\s*(\d+)\s*分\s*$/);
             if (m) {
-                parsed.push({ type: 'ai', rule: m[1].trim(), points: Number(m[2]) });
+                parsed.push({ type: 'ai', rule: m[1].trim(), points: Number(m[2]), visible_to_student: true });
             } else if (String(ruleText).trim()) {
-                parsed.push({ type: 'ai', rule: String(ruleText).trim(), points: 0 });
+                parsed.push({ type: 'ai', rule: String(ruleText).trim(), points: 0, visible_to_student: true });
             }
         }
         return parsed;
@@ -131,8 +134,8 @@ function addRuleToItem(itemIndex, ruleType = 'ai') {
     const remaining = Math.max(0, (Number(item.points) || 0) - used);
     item.grading_rules.push(
         ruleType === 'auto_test'
-            ? { type: 'auto_test', rule: `自動測資 #${item.grading_rules.length + 1}`, points: remaining, stdin: '', expected_output: '' }
-            : { type: 'ai', rule: '', points: remaining }
+            ? { type: 'auto_test', rule: `自動測資 #${item.grading_rules.length + 1}`, points: remaining, visible_to_student: true, stdin: '', expected_output: '' }
+            : { type: 'ai', rule: '', points: remaining, visible_to_student: true }
     );
     renderSelectedList();
 }
@@ -375,13 +378,30 @@ function renderSelectedList() {
             unit.textContent = '分';
             ptsWrap.append(rPtsInput, unit);
 
+            const isRuleVisible = ruleObj.visible_to_student !== false;
+            ruleObj.visible_to_student = isRuleVisible;
+            const visLbl = document.createElement('label');
+            visLbl.className = 'rule-vis-toggle' + (isRuleVisible ? '' : ' is-hidden-rule');
+            visLbl.title = '勾選代表學生可見此評分標準；取消勾選則僅教師與 AI 評分使用';
+            const visCb = document.createElement('input');
+            visCb.type = 'checkbox';
+            visCb.checked = isRuleVisible;
+            const visTxt = document.createElement('span');
+            visTxt.textContent = isRuleVisible ? '學生可見' : '僅教師';
+            visCb.onchange = () => {
+                ruleObj.visible_to_student = visCb.checked;
+                visTxt.textContent = visCb.checked ? '學生可見' : '僅教師';
+                visLbl.classList.toggle('is-hidden-rule', !visCb.checked);
+            };
+            visLbl.append(visCb, visTxt);
+
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'danger';
             delBtn.textContent = '刪除';
             delBtn.onclick = () => removeRuleFromItem(index, rIdx);
 
-            row.append(typeSelect, textInput, ptsWrap, delBtn);
+            row.append(typeSelect, textInput, ptsWrap, visLbl, delBtn);
             rCard.append(row);
 
             // when auto_test is selected, render stdin / expected_output editor + optional bank test import
@@ -516,6 +536,7 @@ async function store(pub) {
                     type,
                     rule: String(r.rule ?? '').trim(),
                     points: Number(r.points) || 0,
+                    visible_to_student: r.visible_to_student !== false,
                 };
                 if (type === 'auto_test') {
                     base.stdin = String(r.stdin ?? '');
@@ -568,7 +589,11 @@ async function store(pub) {
 
     try {
         $('msg').textContent = '儲存中...';
-        await Portal.request('/exams', 'POST', payload);
+        if (isEditingExisting && examUuid) {
+            await Portal.request('/exams/' + encodeURIComponent(examUuid), 'PUT', payload);
+        } else {
+            await Portal.request('/exams', 'POST', payload);
+        }
         location.href = '/teacher/exam/management';
     } catch (e) {
         $('msg').textContent = e.message;
@@ -585,8 +610,10 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
     $(id).addEventListener('change', updateCapHint);
 }
 
-// load question bank first, then hydrate existing draft exam if ?uuid=... is present
+// load question bank first, then hydrate existing draft or published exam if ?uuid=... is present
 (async () => {
+    const user = await sessionReady;
+    if (!user) return;
     try {
         const qRes = await Portal.request('/questions');
         bankQuestions = (qRes.data || []).map(q => ({
@@ -599,12 +626,19 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
         }
 
         if (examUuid) {
-            $('pageTitle').textContent = '編輯考試';
             const eRes = await Portal.request('/exams/' + encodeURIComponent(examUuid));
             const old = eRes.data;
+            isEditingExisting = true;
+            isEditingPublished = old.status === 'published';
 
-            if (old.status === 'published') {
-                return location.replace('/teacher/ai/review?exam=' + encodeURIComponent(examUuid));
+            $('pageTitle').textContent = isEditingPublished ? '編輯考試（已發布）' : '編輯考試草稿';
+            if (isEditingPublished) {
+                if ($('saveDraftBtn')) $('saveDraftBtn').hidden = Number(old.attempt_count || 0) > 0;
+                if ($('publishBtn')) $('publishBtn').textContent = '儲存考試變更';
+                if (Number(old.attempt_count || 0) > 0) {
+                    $('msg').textContent = `提醒：此考試已有 ${old.attempt_count} 筆學生作答紀錄，修改題目或配分時請留意影響。`;
+                    $('msg').style.color = '#fcd34d';
+                }
             }
 
             $('title').value = old.title ?? '';
@@ -632,6 +666,7 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
                             type: r.type === 'auto_test' ? 'auto_test' : 'ai',
                             rule: String(r.rule ?? ''),
                             points: Number(r.points) || 0,
+                            visible_to_student: r.visible_to_student !== false,
                             ...(r.type === 'auto_test'
                                 ? {
                                     stdin: String(r.stdin ?? r.input ?? ''),

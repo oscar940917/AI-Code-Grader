@@ -146,6 +146,44 @@ WHERE id = ?;
 DELETE FROM questions
 WHERE id = ?;
 `,
+    get_by_title: `
+SELECT id, uuid, title, is_public
+FROM questions
+WHERE LOWER(TRIM(title)) = LOWER(TRIM(?))
+ORDER BY id ASC
+LIMIT 1;
+`,
+    get_referencing_exams: `
+SELECT e.uuid, e.title
+FROM exam_questions eq
+JOIN exams e ON e.id = eq.exam_id
+WHERE eq.question_id = ?
+ORDER BY e.created_at DESC;
+`,
+    get_submissions_by_question: `
+SELECT id, file_path
+FROM submissions
+WHERE question_id = ?;
+`,
+    delete_submissions_by_question: `
+DELETE FROM submissions
+WHERE question_id = ?;
+`,
+    count_grades_by_question: `
+SELECT COUNT(*) AS cnt
+FROM grades
+WHERE question_id = ?;
+`,
+    delete_grades_by_question: `
+DELETE FROM grades
+WHERE question_id = ?;
+`,
+    count_other_asset_refs: `
+SELECT COUNT(*) AS cnt
+FROM questions
+WHERE id != ?
+  AND (description LIKE ? OR CAST(grades AS CHAR) LIKE ?);
+`,
   },
   submissions: {
     save: `
@@ -640,6 +678,34 @@ SET
   threshold = ?,
   ai_grading_config = ?
 WHERE id = ?;
+`,
+    delete: `
+DELETE FROM exams
+WHERE id = ?;
+`,
+    count_attempts: `
+SELECT COUNT(*) AS cnt
+FROM exam_attempts
+WHERE exam_id = ?;
+`,
+    get_attempt_submission_files: `
+SELECT s.id, s.file_path
+FROM submissions s
+JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+WHERE ea.exam_id = ?;
+`,
+    delete_submissions_by_exam: `
+DELETE s FROM submissions s
+JOIN exam_attempts ea ON ea.id = s.exam_attempt_id
+WHERE ea.exam_id = ?;
+`,
+    delete_attempts_by_exam: `
+DELETE FROM exam_attempts
+WHERE exam_id = ?;
+`,
+    delete_questions_by_exam: `
+DELETE FROM exam_questions
+WHERE exam_id = ?;
 `,
   },
   exam_questions: {
