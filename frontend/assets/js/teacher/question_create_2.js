@@ -18,6 +18,7 @@ function computeFormSnapshot() {
         keywords: $('keywords')?.value ?? '',
         sampleInput: $('sampleInput')?.value ?? '',
         sampleOutput: $('sampleOutput')?.value ?? '',
+        referenceAnswer: $('referenceAnswer')?.value ?? '',
         tests: createTests.map(t => ({
             input: String(t?.input ?? ''),
             output: String(t?.output ?? ''),
@@ -55,6 +56,53 @@ function setImportStatus(msg, isError = false) {
     const el = $('importStatus');
     el.textContent = msg || '';
     el.style.color = isError ? '#fca5a5' : '#6ee7b7';
+}
+
+const MAX_REF_ANSWER_LENGTH = 50000;
+
+function setRefAnswerStatus(msg, isError = false) {
+    const el = $('refAnswerStatus');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.color = isError ? '#fca5a5' : '#6ee7b7';
+}
+
+function updateRefAnswerMeta() {
+    const ta = $('referenceAnswer');
+    const badge = $('refAnswerMetaBadge');
+    if (!ta || !badge) return;
+    const raw = ta.value || '';
+    if (!raw.trim()) {
+        badge.textContent = '未設定';
+        badge.classList.remove('has-code');
+        return;
+    }
+    const lineCount = raw.replace(/\r\n?/g, '\n').split('\n').length;
+    badge.textContent = `已設定 · ${lineCount} 行 · ${raw.length} 字元`;
+    badge.classList.add('has-code');
+}
+
+async function loadRefAnswerFromFile(file) {
+    if (!file) return;
+    try {
+        const rawText = await file.text();
+        const normalized = rawText.replace(/\r\n?/g, '\n');
+        if (normalized.length > MAX_REF_ANSWER_LENGTH) {
+            setRefAnswerStatus(`檔案內容超過上限（${MAX_REF_ANSWER_LENGTH} 字元），請精簡後再上傳。`, true);
+            return;
+        }
+        if (!normalized.trim()) {
+            setRefAnswerStatus(`檔案「${file.name}」內容為空白，未套用變更。`, true);
+            return;
+        }
+        $('referenceAnswer').value = normalized;
+        updateRefAnswerMeta();
+        syncDirtyState();
+        const lineCount = normalized.split('\n').length;
+        setRefAnswerStatus(`已載入參考答案檔案：${file.name}（${lineCount} 行，${normalized.length} 字元）`);
+    } catch (err) {
+        setRefAnswerStatus(`讀取程式碼檔案失敗：${err.message}`, true);
+    }
 }
 
 function computeEffectiveTotal() {
@@ -262,6 +310,11 @@ function applyImportedQuestion(data) {
     $('keywords').value = g.keywords ?? '';
     $('sampleInput').value = g.input ?? '';
     $('sampleOutput').value = g.output ?? '';
+    if ($('referenceAnswer')) {
+        $('referenceAnswer').value = typeof g.reference_answer === 'string' ? g.reference_answer : '';
+        updateRefAnswerMeta();
+        setRefAnswerStatus('');
+    }
 
     createTests = Array.isArray(g.tests)
         ? g.tests.map(t => ({
@@ -354,6 +407,12 @@ $('create').addEventListener('submit', async (e) => {
         : Math.max(0, Math.round(Number(fallbackTotal) || 0));
     const rules = cleanedRubrics.map(r => `${r.name}：${r.score} 分`);
 
+    const rawRefAnswer = ($('referenceAnswer')?.value ?? '').replace(/\r\n?/g, '\n');
+    if (rawRefAnswer.length > MAX_REF_ANSWER_LENGTH) {
+        return setStatus(`參考答案程式碼超過長度上限（最多 ${MAX_REF_ANSWER_LENGTH} 字元）`, true);
+    }
+    const reference_answer = rawRefAnswer.trim() ? rawRefAnswer : '';
+
     // Strictly construct new question payload without any id / uuid
     const payload = {
         title,
@@ -365,6 +424,7 @@ $('create').addEventListener('submit', async (e) => {
             rubrics: cleanedRubrics,
             input: $('sampleInput').value,
             output: $('sampleOutput').value,
+            reference_answer,
             tests: cleanedTests,
             chapter: $('chapter').value.trim(),
             difficulty: $('difficulty').value,
@@ -404,12 +464,68 @@ if (window.QuestionDesigner && $('descDesignerMount') && $('desc')) {
     });
 }
 
-for (const fieldId of ['title', 'desc', 'isPublicToggle', 'chapter', 'difficulty', 'keywords', 'sampleInput', 'sampleOutput']) {
+for (const fieldId of ['title', 'desc', 'isPublicToggle', 'chapter', 'difficulty', 'keywords', 'sampleInput', 'sampleOutput', 'referenceAnswer']) {
     const el = $(fieldId);
     if (!el) continue;
     el.addEventListener('input', syncDirtyState);
     el.addEventListener('change', syncDirtyState);
 }
+
+// Reference answer code editor helpers: file upload, drag-and-drop, clear & Tab indentation
+$('referenceAnswer')?.addEventListener('input', () => {
+    updateRefAnswerMeta();
+    setRefAnswerStatus('');
+});
+$('referenceAnswer')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    e.preventDefault();
+    const ta = e.target;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const indent = '    ';
+    ta.value = ta.value.slice(0, start) + indent + ta.value.slice(end);
+    ta.selectionStart = ta.selectionEnd = start + indent.length;
+    updateRefAnswerMeta();
+    syncDirtyState();
+});
+$('refAnswerFileInput')?.addEventListener('change', async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    try {
+        await loadRefAnswerFromFile(file);
+    } finally {
+        input.value = '';
+    }
+});
+$('clearRefAnswerBtn')?.addEventListener('click', () => {
+    const ta = $('referenceAnswer');
+    if (!ta) return;
+    if (!ta.value) return;
+    ta.value = '';
+    updateRefAnswerMeta();
+    setRefAnswerStatus('已清除參考答案程式碼。');
+    syncDirtyState();
+});
+(() => {
+    const dropzone = $('refAnswerDropzone');
+    if (!dropzone) return;
+    ['dragenter', 'dragover'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            dropzone.classList.add('is-dragover');
+        });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('is-dragover');
+        });
+    });
+    dropzone.addEventListener('drop', async (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) await loadRefAnswerFromFile(file);
+    });
+})();
 
 window.addEventListener('beforeunload', (e) => {
     if (!isFormDirty()) return;
@@ -420,6 +536,7 @@ window.addEventListener('beforeunload', (e) => {
 // initial empty state render
 renderTests();
 renderRubrics();
+updateRefAnswerMeta();
 markFormClean();
 
 // =========================================================

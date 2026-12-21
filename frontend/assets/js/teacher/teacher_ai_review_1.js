@@ -171,10 +171,12 @@ function buildModelCard(modelName, modelData, errorMessage, questionPoints, line
         card.append(table);
     }
 
-    if (modelData.feedback) {
+    const sugText = String(modelData.improvement_suggestions || '').trim();
+    const fbText = sugText || String(modelData.feedback || '').trim();
+    if (fbText) {
         const fb = document.createElement('div');
         fb.className = 'model-feedback';
-        fb.textContent = modelData.feedback;
+        fb.textContent = sugText ? `AI 修改建議：\n${sugText}` : fbText;
         card.append(fb);
     }
 

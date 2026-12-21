@@ -248,6 +248,7 @@ function renderBankList() {
             ? q.grades.rubrics.length
             : (Array.isArray(q.grades?.rules) ? q.grades.rules.length : 0);
         const testCount = Array.isArray(q.grades?.tests) ? q.grades.tests.length : 0;
+        const hasRefAnswer = Boolean(typeof q.grades?.reference_answer === 'string' && q.grades.reference_answer.trim());
         const metaEl = document.createElement('div');
         metaEl.className = 'text-xs text-slate-400 mt-1';
         metaEl.textContent = [
@@ -256,6 +257,7 @@ function renderBankList() {
             `預設配分 ${Number(q.grades?.total) || 100} 分`,
             `規則 ${ruleCount} 項`,
             `測資 ${testCount} 筆`,
+            ...(hasRefAnswer ? ['已附參考答案'] : []),
         ].join(' · ');
 
         info.append(titleEl, metaEl);
@@ -601,6 +603,14 @@ async function store(pub) {
         return $('msg').textContent = '部分給分上限百分比必須介於 0 到 100 之間';
     }
 
+    const visMin = Number($('visLevelMin')?.value ?? 0);
+    const visMax = Math.max(visMin, Number($('visLevelMax')?.value ?? 4));
+    const visDefault = Math.min(visMax, Math.max(visMin, Number($('visLevelDefault')?.value ?? 4)));
+    const enabledDiffPairs = [];
+    if ($('visPairBA')?.checked) enabledDiffPairs.push('B_vs_A');
+    if ($('visPairBC')?.checked) enabledDiffPairs.push('B_vs_C');
+    if ($('visPairAC')?.checked) enabledDiffPairs.push('A_vs_C');
+
     const payload = {
         uuid: examUuid || crypto.randomUUID(),
         title: $('title').value.trim(),
@@ -614,6 +624,23 @@ async function store(pub) {
             allow_partial_on_compile_error: $('allowPartialCompile').checked,
             allow_partial_on_test_fail: $('allowPartialTestFail').checked,
             partial_score_cap_percent: Math.round(capRaw),
+            visibility_policy: {
+                visibility_mode: 'after_exam',
+                diff_permissions: {
+                    after_exam: {
+                        allow_std_code_A: $('visAllowA') ? Boolean($('visAllowA').checked) : true,
+                        allow_user_code_B: true,
+                        allow_ai_suggestion_C: $('visAllowC') ? Boolean($('visAllowC').checked) : true,
+                        enabled_diff_pairs: enabledDiffPairs,
+                        suggestion_level: {
+                            default: visDefault,
+                            min_allowed: visMin,
+                            max_allowed: visMax,
+                            user_switchable: $('visUserSwitchable') ? Boolean($('visUserSwitchable').checked) : true,
+                        },
+                    },
+                },
+            },
         },
         questions: selectedItems.map((item, idx) => ({
             question_uuid: item.question_uuid,
@@ -747,6 +774,19 @@ for (const id of ['allowPartialCompile', 'allowPartialTestFail', 'partialCapPerc
             $('allowPartialCompile').checked = aiCfg.allow_partial_on_compile_error !== false;
             $('allowPartialTestFail').checked = aiCfg.allow_partial_on_test_fail !== false;
             $('partialCapPercent').value = aiCfg.partial_score_cap_percent ?? 50;
+
+            const afterVis = aiCfg.visibility_policy?.diff_permissions?.after_exam || {};
+            const visPairs = Array.isArray(afterVis.enabled_diff_pairs) ? afterVis.enabled_diff_pairs : ['B_vs_A', 'B_vs_C'];
+            const visLvl = afterVis.suggestion_level || {};
+            if ($('visAllowA')) $('visAllowA').checked = afterVis.allow_std_code_A !== false;
+            if ($('visAllowC')) $('visAllowC').checked = afterVis.allow_ai_suggestion_C !== false;
+            if ($('visPairBA')) $('visPairBA').checked = visPairs.includes('B_vs_A');
+            if ($('visPairBC')) $('visPairBC').checked = visPairs.includes('B_vs_C');
+            if ($('visPairAC')) $('visPairAC').checked = visPairs.includes('A_vs_C');
+            if ($('visLevelDefault')) $('visLevelDefault').value = String(visLvl.default ?? 4);
+            if ($('visLevelMin')) $('visLevelMin').value = String(visLvl.min_allowed ?? 0);
+            if ($('visLevelMax')) $('visLevelMax').value = String(visLvl.max_allowed ?? 4);
+            if ($('visUserSwitchable')) $('visUserSwitchable').checked = visLvl.user_switchable !== false;
 
             selectedItems = (old.questions || [])
                 .slice()

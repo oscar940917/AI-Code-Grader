@@ -151,7 +151,10 @@ export function checkRole(requiredRole) {
     if (!req.user) {
       return res.status(401).json({ error: 'Unauthorized: Missing user token' });
     }
-    if (req.user?.role !== requiredRole) {
+    const allowed = Array.isArray(requiredRole)
+      ? requiredRole.includes(req.user?.role)
+      : req.user?.role === requiredRole;
+    if (!allowed) {
       return res.status(403).json({ error: 'Forbidden: You dont have permission'});
     }
     next();

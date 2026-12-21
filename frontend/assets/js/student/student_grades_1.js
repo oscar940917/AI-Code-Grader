@@ -225,11 +225,17 @@ function renderExamGrades() {
                 }
                 subCard.append(qHead);
 
-                const feedbackText = String(item?.feedback || '').trim();
-                if (feedbackText) {
+                const suggestionsText = String(item?.improvement_suggestions || '').trim();
+                if (suggestionsText) {
                     const fb = document.createElement('div');
                     fb.className = 'comment-box';
-                    fb.textContent = feedbackText;
+                    const lbl = document.createElement('strong');
+                    lbl.style.display = 'block';
+                    lbl.style.marginBottom = '4px';
+                    lbl.textContent = 'AI 程式碼修改建議';
+                    const body = document.createElement('span');
+                    body.textContent = suggestionsText;
+                    fb.append(lbl, body);
                     subCard.append(fb);
                 }
 

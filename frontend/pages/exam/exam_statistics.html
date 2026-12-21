@@ -38,6 +38,80 @@
           </div>
         </section>
 
+        <!-- Suggestion Level Switcher (server-enforced [min_allowed, max_allowed] bounds) -->
+        <section id="suggestionLevelBar" class="stat-level-bar" hidden>
+          <div class="stat-level-bar-left">
+            <span class="stat-level-bar-title">AI 提示等級（Suggestion Level）</span>
+            <span id="suggestionLevelHint" class="stat-level-bar-hint"></span>
+          </div>
+          <div id="suggestionLevelButtons" class="stat-level-btn-group" role="group" aria-label="切換 AI 提示等級"></div>
+        </section>
+
+        <!-- Teacher / TA Live After-Exam Visibility & Suggestion Policy Panel -->
+        <details id="visibilityPolicyPanel" class="stat-policy-panel" hidden>
+          <summary class="stat-policy-summary">
+            <span>⚙ 考後程式碼檢視與 AI 提示等級設定（教師／助教）</span>
+            <span id="policyQuickBadge" class="stat-policy-quick-badge"></span>
+          </summary>
+          <div class="stat-policy-body">
+            <div class="stat-policy-grid">
+              <div class="stat-policy-col">
+                <div class="stat-policy-group-title">開放程式碼來源（Artifacts）</div>
+                <label class="stat-policy-check"><input type="checkbox" id="polAllowA"/><span>開放參考答案（A：STD Code）</span></label>
+                <label class="stat-policy-check"><input type="checkbox" id="polAllowB" checked/><span>開放學生程式碼（B：User Code）</span></label>
+                <label class="stat-policy-check"><input type="checkbox" id="polAllowC" checked/><span>開放 AI 建議（C：Suggestion Code）</span></label>
+              </div>
+              <div class="stat-policy-col">
+                <div class="stat-policy-group-title">開放差異比對視圖（Diff Views）</div>
+                <label class="stat-policy-check"><input type="checkbox" id="polPairBOnly"/><span>僅檢視學生作答（B）</span></label>
+                <label class="stat-policy-check"><input type="checkbox" id="polPairBA"/><span>學生 vs 標準解答（B vs A）</span></label>
+                <label class="stat-policy-check"><input type="checkbox" id="polPairBC"/><span>學生 vs AI 建議（B vs C）</span></label>
+                <label class="stat-policy-check"><input type="checkbox" id="polPairAC"/><span>標準解答 vs AI 建議（A vs C）</span></label>
+              </div>
+              <div class="stat-policy-col">
+                <div class="stat-policy-group-title">AI 提示等級上限／下限（L0–L4）</div>
+                <div class="stat-policy-level-selects">
+                  <label>預設等級
+                    <select id="polLevelDefault">
+                      <option value="0">L0 不顯示</option>
+                      <option value="1">L1 僅文字提示</option>
+                      <option value="2">L2 局部遮罩 Diff</option>
+                      <option value="3">L3 區塊級 Diff</option>
+                      <option value="4">L4 完整 Diff</option>
+                    </select>
+                  </label>
+                  <label>最低允許
+                    <select id="polLevelMin">
+                      <option value="0">L0</option>
+                      <option value="1">L1</option>
+                      <option value="2">L2</option>
+                      <option value="3">L3</option>
+                      <option value="4">L4</option>
+                    </select>
+                  </label>
+                  <label>最高允許
+                    <select id="polLevelMax">
+                      <option value="0">L0</option>
+                      <option value="1">L1</option>
+                      <option value="2">L2</option>
+                      <option value="3">L3</option>
+                      <option value="4">L4</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="stat-policy-check" style="margin-top:8px">
+                  <input type="checkbox" id="polUserSwitchable" checked/>
+                  <span>允許學生於區間內自行切換提示等級</span>
+                </label>
+              </div>
+            </div>
+            <div class="stat-policy-actions">
+              <button type="button" id="saveVisibilityPolicyBtn" class="stat-refresh-btn">儲存並套用設定</button>
+              <span id="policySaveStatus" class="stat-policy-status" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </details>
+
         <p id="status" class="stat-status" role="status"></p>
         <section id="stats"></section>
         <section id="rows" class="stat-rows"></section>

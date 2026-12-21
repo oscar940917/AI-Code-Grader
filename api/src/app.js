@@ -37,8 +37,8 @@ const PAGE_ROUTES = Object.freeze({
   '/home': { file: 'pages/legacy/home.html', roles: null },
   '/auth': { file: 'pages/legacy/auth.html', roles: null },
   '/profile': { file: 'pages/auth/profile.html', roles: ALL_ROLES },
-  '/questions': { file: 'pages/student/question.html', roles: TEACHER_AND_STUDENT },
-  '/exam/statistics': { file: 'pages/exam/exam_statistics.html', roles: TEACHER_AND_STUDENT },
+  '/questions': { file: 'pages/student/question.html', roles: ALL_ROLES },
+  '/exam/statistics': { file: 'pages/exam/exam_statistics.html', roles: ALL_ROLES },
 
   // teacher pages (/teacher/* & /teacher/exam/* & /teacher/questions/*)
   '/teacher/dashboard': { file: 'pages/teacher/teacher_dashboard.html', roles: ADMIN_ONLY },

@@ -8,6 +8,7 @@
   <link href="/assets/css/common/navigation.css" rel="stylesheet"/>
   <link href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" rel="stylesheet"/>
   <link href="/assets/css/common/question_renderer.css" rel="stylesheet"/>
+  <link href="/assets/css/common/code_highlight.css" rel="stylesheet"/>
   <link href="/assets/css/student/question_1.css" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -110,6 +111,23 @@
             </div>
 
             <div id="runResultArea" class="q-run-result-area" hidden></div>
+
+            <!-- Post-Compile Practicing AI Suggestion & B vs C Diff Panel -->
+            <div id="practiceAiPanel" class="q-practice-ai-panel" hidden>
+              <div class="q-practice-ai-head">
+                <div>
+                  <div class="q-practice-ai-title">AI 修改建議與差異比對（B vs C）</div>
+                  <p id="practiceAiSubtitle" class="q-practice-ai-sub">僅於程式碼完成編譯／試跑後啟用；練習模式預設不顯示教師標準解答（A）。</p>
+                </div>
+                <button type="button" id="requestPracticeAiBtn" class="q-practice-ai-btn">取得 AI 修改建議</button>
+              </div>
+              <div id="practiceLevelBar" class="q-practice-level-bar">
+                <span class="q-practice-level-lbl">提示等級：</span>
+                <div id="practiceLevelButtons" class="q-practice-level-btns" role="group" aria-label="練習模式 AI 提示等級"></div>
+              </div>
+              <p id="practiceAiStatus" class="q-practice-ai-status" role="status" aria-live="polite"></p>
+              <div id="practiceAiOutput" class="q-practice-ai-output"></div>
+            </div>
           </section>
         </form>
       </main>
@@ -173,6 +191,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
   <script src="/assets/js/common/question_renderer.js"></script>
+  <script src="/assets/js/common/code_highlight.js"></script>
   <script src="/assets/js/student/question_1.js"></script>
   <script src="/assets/js/student/question_2.js"></script>
   <script src="/assets/js/student/question_3.js"></script>

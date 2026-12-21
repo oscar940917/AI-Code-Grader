@@ -129,6 +129,44 @@
           </div>
         </section>
 
+        <!-- Teacher Reference Answer Code (Type / Paste or Upload Code File) -->
+        <section class="panel" aria-labelledby="refAnswerHeading">
+          <div class="section-head" style="margin-bottom:10px">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="refAnswerHeading" style="margin:0">參考答案程式碼（選填）</h2>
+                <span id="refAnswerMetaBadge" class="ref-meta-badge">未設定</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">
+                僅供教師維護與 AI 批改參考，<strong>不會公開給學生</strong>。可直接輸入／貼上程式碼或上傳程式碼檔案，AI 將依此比對學生作答並於成績頁提供具體的程式碼修改建議。
+              </p>
+            </div>
+            <div class="json-io-actions">
+              <input
+                type="file"
+                id="refAnswerFileInput"
+                accept=".c,.cpp,.cc,.cxx,.h,.hpp,.txt"
+                class="sr-only"
+                aria-label="上傳參考答案程式碼檔案"
+              />
+              <label for="refAnswerFileInput" id="refAnswerUploadLabel" class="btn secondary json-io-btn" style="margin:0;cursor:pointer">
+                上傳程式碼檔案
+              </label>
+              <button type="button" id="clearRefAnswerBtn" class="secondary json-io-btn">清除</button>
+            </div>
+          </div>
+          <div id="refAnswerDropzone" class="ref-code-dropzone">
+            <textarea
+              id="referenceAnswer"
+              rows="10"
+              class="mono-input ref-code-textarea"
+              spellcheck="false"
+              placeholder="// 可直接輸入或貼上 C/C++ 參考答案程式碼，或拖曳／點擊右上「上傳程式碼檔案」匯入（支援 .cpp, .c, .h, .hpp, .txt）..."
+            ></textarea>
+          </div>
+          <p id="refAnswerStatus" class="text-xs mt-2" role="status" aria-live="polite"></p>
+        </section>
+
         <!-- Dynamic Test Cases (Sample + Hidden) -->
         <section class="panel">
           <div class="section-head">

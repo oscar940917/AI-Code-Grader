@@ -478,6 +478,112 @@
         };
     }
 
+    // Build a VS Code-style syntax-highlighted unified Diff viewer for B vs A / B vs C / A vs C
+    function createDiffViewer(diffEntries, options = {}) {
+        const {
+            leftLabel = '原程式碼 (B)',
+            rightLabel = '目標程式碼',
+            badgeText = '',
+            emptyText = '（目前無可比對的差異內容）',
+            maxHeight = '520px',
+        } = options;
+
+        const entries = Array.isArray(diffEntries) ? diffEntries : [];
+        const wrap = document.createElement('div');
+        wrap.className = 'acg-code-viewer acg-diff-viewer';
+
+        const header = document.createElement('div');
+        header.className = 'acg-code-header acg-diff-header';
+
+        const titleWrap = document.createElement('span');
+        titleWrap.className = 'acg-code-lang';
+        const addedCount = entries.filter((e) => e?.type === 'add' || e?.type === 'masked').length;
+        const removedCount = entries.filter((e) => e?.type === 'remove').length;
+        titleWrap.textContent = `${leftLabel} ↔ ${rightLabel}`;
+
+        const statsWrap = document.createElement('div');
+        statsWrap.className = 'acg-diff-stats';
+        if (badgeText) {
+            const b = document.createElement('span');
+            b.className = 'acg-diff-stat-pill is-mode';
+            b.textContent = badgeText;
+            statsWrap.append(b);
+        }
+        const addPill = document.createElement('span');
+        addPill.className = 'acg-diff-stat-pill is-add';
+        addPill.textContent = `+${addedCount}`;
+        const delPill = document.createElement('span');
+        delPill.className = 'acg-diff-stat-pill is-del';
+        delPill.textContent = `-${removedCount}`;
+        statsWrap.append(addPill, delPill);
+
+        header.append(titleWrap, statsWrap);
+        wrap.append(header);
+
+        if (!entries.length) {
+            const empty = document.createElement('div');
+            empty.className = 'acg-code-empty';
+            empty.textContent = emptyText;
+            wrap.append(empty);
+            return wrap;
+        }
+
+        const scroll = document.createElement('div');
+        scroll.className = 'acg-code-scroll';
+        if (maxHeight) scroll.style.maxHeight = maxHeight;
+
+        const table = document.createElement('div');
+        table.className = 'acg-code-table acg-diff-table';
+
+        entries.forEach((entry) => {
+            const type = entry?.type || 'equal';
+            const row = document.createElement('div');
+            row.className = `acg-code-line acg-diff-line is-${type}`;
+
+            if (type === 'collapse' || type === 'info') {
+                const g1 = document.createElement('span');
+                g1.className = 'acg-code-ln acg-diff-ln';
+                g1.textContent = '⋯';
+                const g2 = document.createElement('span');
+                g2.className = 'acg-code-ln acg-diff-ln';
+                g2.textContent = '⋯';
+                const g3 = document.createElement('span');
+                g3.className = 'acg-diff-sign';
+                g3.textContent = '';
+                const fullCell = document.createElement('span');
+                fullCell.className = 'acg-code-text acg-diff-banner-cell';
+                fullCell.textContent = String(entry.text || '');
+                row.append(g1, g2, g3, fullCell);
+                table.append(row);
+                return;
+            }
+
+            const lnLeft = document.createElement('span');
+            lnLeft.className = 'acg-code-ln acg-diff-ln';
+            lnLeft.textContent = entry.left_line !== null && entry.left_line !== undefined ? String(entry.left_line) : '';
+
+            const lnRight = document.createElement('span');
+            lnRight.className = 'acg-code-ln acg-diff-ln';
+            lnRight.textContent = entry.right_line !== null && entry.right_line !== undefined ? String(entry.right_line) : '';
+
+            const sign = document.createElement('span');
+            sign.className = 'acg-diff-sign';
+            sign.textContent = type === 'add' ? '+' : (type === 'remove' ? '-' : (type === 'masked' ? '~' : ' '));
+
+            const codeCell = document.createElement('span');
+            codeCell.className = 'acg-code-text acg-diff-text';
+            const lineHtml = highlightLines(String(entry.text ?? ''))[0] || '';
+            codeCell.innerHTML = lineHtml || ' ';
+
+            row.append(lnLeft, lnRight, sign, codeCell);
+            table.append(row);
+        });
+
+        scroll.append(table);
+        wrap.append(scroll);
+        return wrap;
+    }
+
     const api = {
         tokenizeCpp,
         highlightLines,
@@ -490,6 +596,7 @@
         clearHighlights: clearViewerHighlights,
         createLineBinder,
         createViewer,
+        createDiffViewer,
         renderInto,
     };
 

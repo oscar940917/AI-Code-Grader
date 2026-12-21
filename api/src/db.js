@@ -1083,6 +1083,47 @@ class Database {
         }
       }
 
+      // Explicit opt-in for local development only: seed teacher01 (admin) & student01 (member) matching current PASSWORD_PEPPER
+      if (CONFIG.IS_IN_DEV && process.env.ACG_SEED_DEMO_ACCOUNTS === "true") {
+        if (!process.env.PASSWORD_PEPPER) {
+          console.warn("[DB] Demo accounts skipped: PASSWORD_PEPPER is missing");
+        } else {
+          const demoAccounts = [
+            {
+              uuid: "11111111-1111-4111-8111-111111111104",
+              username: "teacher01",
+              password: "teacher01",
+              email: "teacher01@example.com",
+              role: "admin",
+            },
+            {
+              uuid: "11111111-1111-4111-8111-111111111105",
+              username: "student01",
+              password: "student01",
+              email: "student01@example.com",
+              role: "member",
+            },
+          ];
+          for (const acct of demoAccounts) {
+            const [existing] = await this.pool.execute(
+              "SELECT id FROM users WHERE username = ? OR email = ?",
+              [acct.username, acct.email],
+            );
+            if (existing.length) continue;
+            const hash = await bcrypt.hash(acct.password + process.env.PASSWORD_PEPPER, 10);
+            try {
+              await this.pool.execute(
+                "INSERT INTO users (uuid, username, password_hash, email, role_id) SELECT ?, ?, ?, ?, id FROM roles WHERE name = ?",
+                [acct.uuid, acct.username, hash, acct.email, acct.role],
+              );
+              console.log(`[DB] Local demo account created: ${acct.username} (${acct.role})`);
+            } catch (error) {
+              if (error.code !== "ER_DUP_ENTRY") throw error;
+            }
+          }
+        }
+      }
+
 
       // once SQL
       const rawSQL_once = await fs

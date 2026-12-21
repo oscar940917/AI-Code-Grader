@@ -211,14 +211,16 @@ function buildModelComparisonCard(
         card.append(table);
     }
 
-    if (modelData.feedback && String(modelData.feedback).trim()) {
+    const sugText = String(modelData.improvement_suggestions || '').trim();
+    const fbText = sugText || String(modelData.feedback || '').trim();
+    if (fbText) {
         const fb = document.createElement('div');
         fb.className = 'expert-model-feedback';
         const lbl = document.createElement('span');
         lbl.className = 'expert-model-feedback-label';
-        lbl.textContent = '整體評語';
+        lbl.textContent = sugText ? 'AI 修改建議' : '整體評語';
         const body = document.createElement('span');
-        body.textContent = String(modelData.feedback).trim();
+        body.textContent = fbText;
         fb.append(lbl, body);
         card.append(fb);
     }

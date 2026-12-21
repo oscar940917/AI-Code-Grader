@@ -16,6 +16,11 @@ import { exeSB_cpp, normalizeOutput } from '../../../exeSB.js';
 import { isValidUUID } from '../../../utils.js';
 import { writeAICallLog, writeGradingErrorLog } from '../../../errorLog.js';
 import { filterPublicQuestionTests, question_run_schema } from './questions.js';
+import {
+  DEFAULT_VISIBILITY_POLICY,
+  normalizeVisibilityPolicy,
+  buildFilteredCodeView,
+} from '../../../codeVisibility.js';
 
 const SBM_PATH = CONFIG.PATH_SBM;
 const MAX_QUESTIONS = 50;
@@ -30,6 +35,7 @@ const DEFAULT_AI_GRADING_CONFIG = {
   allow_partial_on_compile_error: true,
   allow_partial_on_test_fail: true,
   partial_score_cap_percent: 50,
+  visibility_policy: DEFAULT_VISIBILITY_POLICY,
 };
 
 const router = express.Router();
@@ -110,6 +116,7 @@ function normalizeAiGradingConfig(raw) {
       ? DEFAULT_AI_GRADING_CONFIG.allow_partial_on_test_fail
       : Boolean(cfg.allow_partial_on_test_fail),
     partial_score_cap_percent: clampedCap,
+    visibility_policy: normalizeVisibilityPolicy(cfg.visibility_policy),
   };
 }
 
@@ -251,6 +258,7 @@ function mapExamQuestionRow(row) {
     grading_rules: customRules,
     rubrics,
     tests: Array.isArray(grades.tests) ? grades.tests : [],
+    reference_answer: typeof grades.reference_answer === 'string' ? grades.reference_answer : '',
   };
 
   if (grades.chapter !== undefined) question.chapter = grades.chapter;
@@ -392,7 +400,7 @@ export function maskExamForStudent(examData) {
   return {
     ...publicExam,
     questions: (examData.questions || []).map((q) => {
-      const { grading_rules, rubrics, tests, ...publicQuestion } = q;
+      const { grading_rules, rubrics, tests, reference_answer, ...publicQuestion } = q;
       if (notStartedYet) {
         return {
           uuid: publicQuestion.uuid,
@@ -614,8 +622,9 @@ function validatePublishedQuestion(question) {
 async function exams_list(req, res) {
   try {
     const isAdmin = req.user.role === Users.Roles.Admin;
-    if (!isAdmin && req.user.role !== Users.Roles.Member) {
-      throw createHttpError('僅學生可操作', 403);
+    const isTA = req.user.role === Users.Roles.TA;
+    if (!isAdmin && !isTA && req.user.role !== Users.Roles.Member) {
+      throw createHttpError('僅學生或教職員可操作', 403);
     }
 
     const [examRows] = isAdmin
@@ -626,7 +635,7 @@ async function exams_list(req, res) {
     for (const examRow of examRows) {
       const [questionRows] = await DB.query(DB.STMT.exam_questions.get_by_exam, [examRow.id]);
       const formatted = buildExamModel(examRow, questionRows);
-      if (isAdmin) {
+      if (isAdmin || isTA) {
         const [attCntRows] = await DB.query(DB.STMT.exams.count_attempts, [examRow.id]);
         formatted.attempt_count = Number(attCntRows[0]?.cnt || 0);
         exams.push(formatted);
@@ -1268,13 +1277,20 @@ function sanitizeFeedbackForHiddenRules(rawFeedback, hiddenRules) {
   return filteredLines.join('\n').trim();
 }
 
-// sanitize exam_attempts.result for students so internal dual-AI fields (gpt/gemini/diff/errors)
-// and hidden rubrics (visible_to_student === false) never leak while preserving exact full totals
-export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
+// sanitize exam_attempts.result for students so internal dual-AI fields (gpt/gemini/diff/errors),
+// hidden rubrics (visible_to_student === false), unauthorized STD code A, and unmasked C never leak
+export function sanitizeResultForStudent(rawResult, examData, attemptStatus, options = {}) {
   const maxScore = (examData?.questions || []).reduce((sum, q) => sum + Number(q.points || 0), 0);
   if (attemptStatus !== 'confirmed' || !rawResult || typeof rawResult !== 'object') {
     return null;
   }
+
+  const isExamEnded = options.isExamEnded !== undefined
+    ? Boolean(options.isExamEnded)
+    : resolveExamPhase(examData) === 'ended';
+  const requestedLevel = options.requestedLevel;
+  const studentAnswers = options.answers && typeof options.answers === 'object' ? options.answers : {};
+  const visibilityPolicy = normalizeVisibilityPolicy(examData?.ai_grading_config?.visibility_policy);
 
   const adoptedModel = rawResult.adopted_model === 'gpt' || rawResult.adopted_model === 'gemini'
     ? rawResult.adopted_model
@@ -1307,6 +1323,22 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
     const adoptedFeedback = adoptedModel ? rawItem?.[adoptedModel]?.feedback : '';
     const rawFeedback = String(adoptedFeedback || rawItem?.gpt?.feedback || rawItem?.gemini?.feedback || '').trim();
     const feedback = sanitizeFeedbackForHiddenRules(rawFeedback, hiddenRules);
+    const adoptedSuggestions = adoptedModel ? rawItem?.[adoptedModel]?.improvement_suggestions : '';
+    const rawSuggestions = String(
+      adoptedSuggestions
+      || rawItem?.gpt?.improvement_suggestions
+      || rawItem?.gemini?.improvement_suggestions
+      || ''
+    ).trim();
+    const rawFilteredSuggestions = sanitizeFeedbackForHiddenRules(rawSuggestions, hiddenRules);
+    const adoptedSuggestedCode = adoptedModel ? rawItem?.[adoptedModel]?.suggested_code : '';
+    const rawSuggestedCode = String(
+      adoptedSuggestedCode
+      || rawItem?.gpt?.suggested_code
+      || rawItem?.gemini?.suggested_code
+      || ''
+    );
+    const hasReferenceAnswer = Boolean(typeof q?.reference_answer === 'string' && q.reference_answer.trim());
     const breakdown = buildStudentBreakdown(rawItem, adoptedModel, effectiveRules);
     const compileErrorLines = rawItem?.sandbox?.status === 'COMPILATION_ERROR'
       ? sanitizeErrorLines(
@@ -1329,6 +1361,20 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
     const aggregatedHighlightLines = sanitizeErrorLines(
       breakdown.flatMap((b) => b.highlight_lines)
     );
+
+    // Zero-Trust server-side code visibility & suggestion-level filtering (never leaks unauthorized A or higher-level C)
+    const codeView = buildFilteredCodeView({
+      mode: 'after_exam',
+      isExamEnded,
+      isStaff: false,
+      policy: visibilityPolicy,
+      stdCodeA: q?.reference_answer || '',
+      userCodeB: studentAnswers[i] ?? '',
+      suggestedCodeC: rawSuggestedCode,
+      hintText: rawFilteredSuggestions,
+      errorLines: aggregatedErrorLines,
+      requestedLevel,
+    });
 
     const rawCaseOutputs = Array.isArray(rawItem?.sandbox?.case_outputs)
       ? rawItem.sandbox.case_outputs
@@ -1359,6 +1405,9 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
       max_points: Number(q?.points) || 0,
       score: questionScore,
       feedback,
+      improvement_suggestions: codeView.artifacts.C.hint,
+      has_reference_answer: hasReferenceAnswer,
+      code_view: codeView,
       breakdown,
       test_cases: publicTestCases,
       hidden_tests_summary: hiddenTestsSummary,
@@ -1370,35 +1419,111 @@ export function sanitizeResultForStudent(rawResult, examData, attemptStatus) {
 
   return {
     max: Number.isFinite(Number(rawResult.max)) ? Number(rawResult.max) : maxScore,
+    exam_ended: isExamEnded,
     items,
+  };
+}
+
+// Attach staff-authorized code_view & student-compatible breakdown to raw attempt result for Teacher / TA views
+function enrichResultForStaff(rawResult, examData, userAnswers = {}, requestedLevel = undefined) {
+  if (!rawResult || typeof rawResult !== 'object') return rawResult;
+  const isExamEnded = resolveExamPhase(examData) === 'ended';
+  const visibilityPolicy = normalizeVisibilityPolicy(examData?.ai_grading_config?.visibility_policy);
+  const adoptedModel = rawResult.adopted_model === 'gpt' || rawResult.adopted_model === 'gemini'
+    ? rawResult.adopted_model
+    : null;
+  const rawItems = Array.isArray(rawResult.items) ? rawResult.items : [];
+  const questions = Array.isArray(examData?.questions) ? examData.questions : [];
+
+  const enrichedItems = rawItems.map((rawItem, i) => {
+    const q = questions[i] || null;
+    const adoptedSuggestions = adoptedModel ? rawItem?.[adoptedModel]?.improvement_suggestions : '';
+    const hintText = String(
+      adoptedSuggestions
+      || rawItem?.gpt?.improvement_suggestions
+      || rawItem?.gemini?.improvement_suggestions
+      || ''
+    ).trim();
+    const adoptedSuggestedCode = adoptedModel ? rawItem?.[adoptedModel]?.suggested_code : '';
+    const suggestedCodeC = String(
+      adoptedSuggestedCode
+      || rawItem?.gpt?.suggested_code
+      || rawItem?.gemini?.suggested_code
+      || ''
+    );
+    const compileErrorLines = rawItem?.sandbox?.status === 'COMPILATION_ERROR'
+      ? sanitizeErrorLines(
+          Array.isArray(rawItem.sandbox.error_lines) && rawItem.sandbox.error_lines.length
+            ? rawItem.sandbox.error_lines
+            : extractCompileErrorLines(rawItem.sandbox.stderr)
+        )
+      : [];
+    const primaryBreakdown = (adoptedModel && Array.isArray(rawItem?.[adoptedModel]?.breakdown))
+      ? rawItem[adoptedModel].breakdown
+      : (Array.isArray(rawItem?.gpt?.breakdown) ? rawItem.gpt.breakdown : (Array.isArray(rawItem?.gemini?.breakdown) ? rawItem.gemini.breakdown : []));
+    const errorLines = sanitizeErrorLines([
+      ...compileErrorLines,
+      ...primaryBreakdown.flatMap((b) => Array.isArray(b?.error_lines) ? b.error_lines : []),
+    ]);
+
+    const codeView = buildFilteredCodeView({
+      mode: 'after_exam',
+      isExamEnded,
+      isStaff: true,
+      policy: visibilityPolicy,
+      stdCodeA: q?.reference_answer || '',
+      userCodeB: userAnswers[i] ?? '',
+      suggestedCodeC,
+      hintText,
+      errorLines,
+      requestedLevel,
+    });
+
+    return {
+      ...rawItem,
+      title: rawItem?.title || q?.title || `第 ${i + 1} 題`,
+      max_points: rawItem?.max_points ?? (Number(q?.points) || 0),
+      has_reference_answer: Boolean(typeof q?.reference_answer === 'string' && q.reference_answer.trim()),
+      code_view: codeView,
+    };
+  });
+
+  return {
+    ...rawResult,
+    exam_ended: isExamEnded,
+    items: enrichedItems,
   };
 }
 
 /**
  * Get exam attempt results (GET /api/v1/exams/:uuid/results)
- * Returns external UUIDs only (uuid, exam_uuid, user_uuid).
- * Students receive sanitized summary results without internal dual-AI structures.
- * @param {ExpressRequest} req
- * @param {ExpressResponse} res
- * @returns {Promise<void>}
+ * Supports optional ?suggestion_level=0..4 for zero-cost server-side re-filtering of Artifact C.
+ * Students receive strictly Zero-Trust sanitized results without unauthorized A or unmasked C.
  */
 async function exams_results(req, res) {
   try {
     const examData = await loadExamByUuid(req.params.uuid);
     const isAdmin = req.user.role === Users.Roles.Admin;
+    const isTA = req.user.role === Users.Roles.TA;
+    const isStaff = isAdmin || isTA;
+    const requestedLevel = req.query?.suggestion_level;
+    const isExamEnded = resolveExamPhase(examData) === 'ended';
 
     let attemptRows;
     let answersByUser;
 
-    if (isAdmin) {
-      if (examData._ownerId !== req.user._id) {
+    if (isStaff) {
+      if (isAdmin && examData._ownerId !== req.user._id) {
         throw createHttpError('無權限', 403);
+      }
+      if (isTA && examData.status !== 'published') {
+        throw createHttpError('此考試尚未發布', 403);
       }
       [attemptRows] = await DB.query(DB.STMT.exam_attempts.get_results_by_exam, [examData._id]);
       answersByUser = await loadAllExamAnswers(examData._id);
     } else {
       if (req.user.role !== Users.Roles.Member) {
-        throw createHttpError('僅學生可操作', 403);
+        throw createHttpError('僅學生或教職員可操作', 403);
       }
       if (examData.status !== 'published') {
         throw createHttpError('無權限', 403);
@@ -1411,31 +1536,124 @@ async function exams_results(req, res) {
       answersByUser = new Map([[req.user._id, studentAnswers]]);
     }
 
-    // strictly strip internal exam_id / user_id; also sanitize result payload for student role
+    const visibilityPolicy = normalizeVisibilityPolicy(examData?.ai_grading_config?.visibility_policy);
+
+    // strictly strip internal exam_id / user_id; apply Zero-Trust filtering per role & suggestion_level
     const data = attemptRows.map((attempt) => {
       const parsedResult = parseJsonField(attempt.result);
+      const userAnswers = answersByUser.get(attempt.user_id) ?? {};
       return {
         uuid: attempt.uuid,
         exam_uuid: attempt.exam_uuid,
         user_uuid: attempt.user_uuid,
         username: attempt.username,
         status: attempt.status,
-        result: isAdmin
-          ? parsedResult
-          : sanitizeResultForStudent(parsedResult, examData, attempt.status),
-        score: isAdmin || attempt.status === 'confirmed' ? attempt.score : null,
+        result: isStaff
+          ? enrichResultForStaff(parsedResult, examData, userAnswers, requestedLevel)
+          : sanitizeResultForStudent(parsedResult, examData, attempt.status, {
+              requestedLevel,
+              isExamEnded,
+              answers: userAnswers,
+            }),
+        score: isStaff || attempt.status === 'confirmed' ? attempt.score : null,
         created_at: attempt.created_at,
         updated_at: attempt.updated_at,
-        answers: answersByUser.get(attempt.user_id) ?? {},
+        answers: userAnswers,
       };
     });
 
     return res.status(200).json({
       success: true,
+      exam_ended: isExamEnded,
+      visibility_policy: isStaff
+        ? visibilityPolicy
+        : {
+            visibility_mode: 'after_exam',
+            after_exam: visibilityPolicy.diff_permissions.after_exam,
+          },
       data,
     });
   } catch (err) {
     return handleExamError(err, res, `/api/v1/exams/${req.params?.uuid}/results`);
+  }
+}
+
+/**
+ * Update exam after-exam code visibility & suggestion-level policy (PATCH /api/v1/exams/:uuid/visibility-policy)
+ * Restricted strictly to Teacher (admin owner) or TA (ta) roles.
+ */
+async function exams_updateVisibilityPolicy(req, res) {
+  try {
+    const isAdmin = req.user?.role === Users.Roles.Admin;
+    const isTA = req.user?.role === Users.Roles.TA;
+    if (!isAdmin && !isTA) {
+      throw createHttpError('僅教師或助教可變更考後程式碼檢視與提示等級設定', 403);
+    }
+
+    const examData = await loadExamByUuid(req.params.uuid);
+    if (isAdmin && examData._ownerId !== req.user._id) {
+      throw createHttpError('無權限修改此考試設定', 403);
+    }
+
+    const currentConfig = normalizeAiGradingConfig(examData.ai_grading_config);
+    const currentPolicy = normalizeVisibilityPolicy(currentConfig.visibility_policy);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+
+    const incomingPolicy = body.visibility_policy && typeof body.visibility_policy === 'object'
+      ? body.visibility_policy
+      : body;
+
+    const mergedRaw = {
+      visibility_mode: incomingPolicy.visibility_mode ?? currentPolicy.visibility_mode,
+      diff_permissions: {
+        practicing: {
+          ...currentPolicy.diff_permissions.practicing,
+          ...(incomingPolicy.diff_permissions?.practicing || incomingPolicy.practicing || {}),
+          suggestion_level: {
+            ...currentPolicy.diff_permissions.practicing.suggestion_level,
+            ...(incomingPolicy.diff_permissions?.practicing?.suggestion_level
+              || incomingPolicy.practicing?.suggestion_level
+              || {}),
+          },
+        },
+        after_exam: {
+          ...currentPolicy.diff_permissions.after_exam,
+          ...(incomingPolicy.diff_permissions?.after_exam || incomingPolicy.after_exam || {}),
+          suggestion_level: {
+            ...currentPolicy.diff_permissions.after_exam.suggestion_level,
+            ...(incomingPolicy.diff_permissions?.after_exam?.suggestion_level
+              || incomingPolicy.after_exam?.suggestion_level
+              || {}),
+          },
+        },
+      },
+    };
+
+    const nextPolicy = normalizeVisibilityPolicy(mergedRaw);
+    const nextAiConfig = {
+      ...currentConfig,
+      visibility_policy: nextPolicy,
+    };
+
+    await DB.query(DB.STMT.exams.update, [
+      examData.title,
+      examData.description ?? examData.desc ?? '',
+      examData.start,
+      examData.end,
+      examData.status,
+      examData.mode,
+      examData.threshold,
+      JSON.stringify(nextAiConfig),
+      examData._id,
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      visibility_policy: nextPolicy,
+      message: '已更新考後程式碼檢視與 AI 提示等級設定',
+    });
+  } catch (err) {
+    return handleExamError(err, res, `PATCH /api/v1/exams/${req.params?.uuid}/visibility-policy`);
   }
 }
 
@@ -1576,7 +1794,7 @@ async function exams_review(req, res) {
 }
 
 // build a deterministic 0-score result with per-rule breakdown (e.g. empty code or partial credit off)
-function buildZeroResult(effectiveRules, feedback, errorLines = []) {
+function buildZeroResult(effectiveRules, feedback, errorLines = [], improvementSuggestions = '') {
   const cleanedLines = sanitizeErrorLines(errorLines);
   const breakdown = effectiveRules.map((r, idx) => ({
     rule_index: idx,
@@ -1595,6 +1813,8 @@ function buildZeroResult(effectiveRules, feedback, errorLines = []) {
     total: 0,
     total_score: 0,
     feedback,
+    improvement_suggestions: String(improvementSuggestions || '').trim(),
+    suggested_code: '',
   };
 }
 
@@ -1656,10 +1876,16 @@ export function normalizeAiGradingResult(raw, effectiveRules, options = {}) {
   // always recompute scores and total_score from clamped breakdown (never trust LLM's own sum)
   const scores = breakdown.map((b) => b.earned_score);
   const totalScore = Math.round(scores.reduce((sum, v) => sum + v, 0) * 100) / 100;
+  const rawSuggestions = raw?.improvement_suggestions ?? raw?.modification_suggestions ?? raw?.suggestions ?? '';
+  const improvementSuggestions = typeof rawSuggestions === 'string' ? rawSuggestions.trim() : '';
+  const rawSuggestedCode = raw?.suggested_code ?? raw?.suggestion_code ?? '';
+  const suggestedCode = typeof rawSuggestedCode === 'string'
+    ? rawSuggestedCode.replace(/\r\n?/g, '\n')
+    : '';
   const explicitFeedback = typeof raw?.feedback === 'string' ? raw.feedback.trim() : '';
-  const feedback = explicitFeedback || breakdown
+  const feedback = explicitFeedback || (improvementSuggestions ? '' : breakdown
     .map((b, idx) => `${idx + 1}. ${b.rule}（${b.earned_score}/${b.max_score} 分）：${b.reason || '無補充說明'}`)
-    .join('\n');
+    .join('\n'));
 
   return {
     breakdown,
@@ -1667,6 +1893,8 @@ export function normalizeAiGradingResult(raw, effectiveRules, options = {}) {
     total: totalScore,
     total_score: totalScore,
     feedback,
+    improvement_suggestions: improvementSuggestions,
+    suggested_code: suggestedCode.trim() ? suggestedCode : '',
   };
 }
 
@@ -1730,6 +1958,12 @@ export function mergeHybridBreakdowns(effectiveRules, autoBreakdownMap, aiResult
     total: totalScore,
     total_score: totalScore,
     feedback: feedbackParts.join('\n\n') || '已完成評分',
+    improvement_suggestions: typeof aiResult?.improvement_suggestions === 'string'
+      ? aiResult.improvement_suggestions.trim()
+      : '',
+    suggested_code: typeof aiResult?.suggested_code === 'string'
+      ? aiResult.suggested_code.replace(/\r\n?/g, '\n')
+      : '',
   };
 }
 
@@ -2088,7 +2322,12 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
   // if partial credit is disabled for compile errors, award explicit 0 score with clear reason (not failed)
   if (sandboxSummary.status === 'COMPILATION_ERROR' && !aiConfig.allow_partial_on_compile_error) {
     const reason = `程式編譯失敗（本測驗未開啟編譯失敗部分給分），依規則給予 0 分。\n編譯器輸出：\n${sandboxSummary.stderr}`;
-    const zeroResult = buildZeroResult(effectiveRules, reason, sandboxSummary.error_lines);
+    const zeroResult = buildZeroResult(
+      effectiveRules,
+      reason,
+      sandboxSummary.error_lines,
+      '程式編譯失敗，請先依據上方編譯錯誤訊息與錯誤行號修正語法問題，確認可正常編譯後再驗證輸出邏輯。'
+    );
     return {
       gpt: zeroResult,
       gemini: zeroResult,
@@ -2176,8 +2415,13 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
       )
     : [];
 
+  const referenceAnswer = typeof question?.reference_answer === 'string'
+    ? question.reference_answer.trim()
+    : '';
+
   const gptRequestObj = {
     question: questionForAI,
+    ...(referenceAnswer ? { reference_answer: referenceAnswer } : {}),
     code,
     numbered_code: formatNumberedCode(code),
     sandbox_result: sandboxSummary,
@@ -2279,6 +2523,7 @@ export async function gradeQuestionDualAI(question, code, logCtx = {}) {
         skipCallLog: true,
         sandboxResult: sandboxSummary,
         partialCreditPolicy,
+        referenceAnswer,
       });
       rawResponse = res?.text ?? null;
       let parsed;
@@ -2912,6 +3157,7 @@ router.post('/:uuid/questions/:questionUuid/run', exams_runQuestion);
 router.post('/:uuid/answer', checkRole(Users.Roles.Member), exams_saveAnswer);
 router.post('/:uuid/finish', checkRole(Users.Roles.Member), exams_finish);
 router.get('/:uuid/results', exams_results);
+router.patch('/:uuid/visibility-policy', checkRole([Users.Roles.Admin, Users.Roles.TA]), exams_updateVisibilityPolicy);
 router.post('/:uuid/review/:userUuid', checkRole(Users.Roles.Admin), exams_review);
 router.post('/:uuid/regrade/:userUuid', checkRole(Users.Roles.Admin), exams_regrade);
 

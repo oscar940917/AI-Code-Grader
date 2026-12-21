@@ -1,11 +1,23 @@
-// /exam/statistics - Clean structured grade report (never dumps raw JSON to students)
+// /exam/statistics - Clean structured grade report with Zero-Trust A/B/C code & Diff switcher
 const $ = id => document.getElementById(id);
-const teacher = ['teacher', 'admin'].includes(ACG.user()?.role);
+const currentRole = ACG.user()?.role;
+const teacher = ['teacher', 'admin', 'ta'].includes(currentRole);
 let exams = [];
 let currentReportState = null;
-// Persist user-expanded code <details> panels & selected rule highlights across 15s auto-refreshes
+let currentSuggestionLevel = null; // null = use server default; number 0..4 = user-selected level
+let currentVisibilityPolicy = null;
+// Persist user-expanded code <details> panels, selected rule highlights & active left-panel code tabs across refreshes
 const openCodeDetails = new Set();
 const selectedRuleKeys = new Map();
+const selectedCodeTabs = new Map();
+
+const LEVEL_BUTTON_DEFS = [
+    { level: 0, short: 'L0 不顯示', desc: '完全隱藏 AI 建議與程式碼，僅顯示編譯與測資狀態' },
+    { level: 1, short: 'L1 文字提示', desc: '僅顯示文字方向提示與問題行號，不顯示程式碼' },
+    { level: 2, short: 'L2 局部遮罩', desc: '局部 Diff 提示，核心修改邏輯以 /* ... */ 遮蔽' },
+    { level: 3, short: 'L3 區塊 Diff', desc: '僅呈現有差異的程式碼區塊與上下文' },
+    { level: 4, short: 'L4 完整 Diff', desc: '完整呈現 AI 建議程式碼與逐行差異比對' },
+];
 
 const STATUS_META = {
     draft: { label: '作答中', badgeCls: 'badge-pending' },
@@ -24,6 +36,182 @@ function getScoreTier(score, maxScore) {
     if (ratio >= 1) return 'full';
     if (ratio >= 0.7) return 'mid';
     return 'low';
+}
+
+function extractImprovementSuggestions(item, record) {
+    // Strictly respect Zero-Trust server-filtered code_view when present!
+    if (item?.code_view && item.code_view.artifacts?.C) {
+        return String(item.code_view.artifacts.C.hint || '').trim();
+    }
+    if (typeof item?.improvement_suggestions === 'string' && item.improvement_suggestions.trim()) {
+        return item.improvement_suggestions.trim();
+    }
+    const adopted = record?.result?.adopted_model;
+    if (adopted && typeof item?.[adopted]?.improvement_suggestions === 'string' && item[adopted].improvement_suggestions.trim()) {
+        return item[adopted].improvement_suggestions.trim();
+    }
+    if (typeof item?.gpt?.improvement_suggestions === 'string' && item.gpt.improvement_suggestions.trim()) {
+        return item.gpt.improvement_suggestions.trim();
+    }
+    if (typeof item?.gemini?.improvement_suggestions === 'string' && item.gemini.improvement_suggestions.trim()) {
+        return item.gemini.improvement_suggestions.trim();
+    }
+    return '';
+}
+
+function renderSuggestionLevelBar(levelInfo, examEnded) {
+    const bar = $('suggestionLevelBar');
+    const group = $('suggestionLevelButtons');
+    const hint = $('suggestionLevelHint');
+    if (!bar || !group) return;
+
+    if (!levelInfo) {
+        bar.hidden = true;
+        return;
+    }
+
+    const currentLvl = Number.isFinite(Number(levelInfo.current)) ? Number(levelInfo.current) : Number(levelInfo.default ?? 4);
+    const minLvl = Number.isFinite(Number(levelInfo.min_allowed)) ? Number(levelInfo.min_allowed) : 0;
+    const maxLvl = Number.isFinite(Number(levelInfo.max_allowed)) ? Number(levelInfo.max_allowed) : 4;
+    const switchable = Boolean(levelInfo.user_switchable);
+
+    bar.hidden = false;
+    group.replaceChildren();
+
+    const activeMeta = LEVEL_BUTTON_DEFS.find(d => d.level === currentLvl);
+    if (hint) {
+        const lockNote = !teacher && !switchable ? '（教師已鎖定提示等級）' : `（可切換範圍：L${minLvl}–L${maxLvl}）`;
+        const examNote = !teacher && examEnded === false ? ' · 測驗尚未結束，標準解答（A）尚未解鎖' : '';
+        hint.textContent = `${activeMeta ? activeMeta.desc : ''}${lockNote}${examNote}`;
+    }
+
+    for (const def of LEVEL_BUTTON_DEFS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const inRange = def.level >= minLvl && def.level <= maxLvl;
+        const isActive = def.level === currentLvl;
+        btn.className = 'stat-level-btn' + (isActive ? ' is-active' : '');
+        btn.textContent = def.short;
+        btn.title = def.desc;
+        btn.disabled = !inRange || (!teacher && !switchable);
+        btn.setAttribute('aria-pressed', String(isActive));
+        btn.onclick = () => {
+            if (btn.disabled || currentSuggestionLevel === def.level) return;
+            currentSuggestionLevel = def.level;
+            render();
+        };
+        group.append(btn);
+    }
+}
+
+function hydrateVisibilityPolicyPanel(policy) {
+    const panel = $('visibilityPolicyPanel');
+    if (!panel) return;
+    if (!teacher || !policy) {
+        panel.hidden = true;
+        return;
+    }
+    panel.hidden = false;
+    const afterExam = policy?.diff_permissions?.after_exam || policy?.after_exam || {};
+    const lvl = afterExam.suggestion_level || {};
+    const pairs = Array.isArray(afterExam.enabled_diff_pairs) ? afterExam.enabled_diff_pairs : ['B_vs_A', 'B_vs_C'];
+
+    if ($('polAllowA')) $('polAllowA').checked = afterExam.allow_std_code_A !== false;
+    if ($('polAllowB')) $('polAllowB').checked = afterExam.allow_user_code_B !== false;
+    if ($('polAllowC')) $('polAllowC').checked = afterExam.allow_ai_suggestion_C !== false;
+    if ($('polPairBOnly')) $('polPairBOnly').checked = pairs.includes('B_only');
+    if ($('polPairBA')) $('polPairBA').checked = pairs.includes('B_vs_A');
+    if ($('polPairBC')) $('polPairBC').checked = pairs.includes('B_vs_C');
+    if ($('polPairAC')) $('polPairAC').checked = pairs.includes('A_vs_C');
+    if ($('polLevelDefault')) $('polLevelDefault').value = String(lvl.default ?? 4);
+    if ($('polLevelMin')) $('polLevelMin').value = String(lvl.min_allowed ?? 0);
+    if ($('polLevelMax')) $('polLevelMax').value = String(lvl.max_allowed ?? 4);
+    if ($('polUserSwitchable')) $('polUserSwitchable').checked = lvl.user_switchable !== false;
+
+    const badge = $('policyQuickBadge');
+    if (badge) {
+        const aTxt = afterExam.allow_std_code_A !== false ? '開放參考答案 A' : '隱藏參考答案 A';
+        badge.textContent = `${aTxt} · 預設 L${lvl.default ?? 4}（L${lvl.min_allowed ?? 0}–L${lvl.max_allowed ?? 4}）`;
+    }
+}
+
+function buildCodeTabsForQuestion(item, fallbackUserCode) {
+    const cv = item?.code_view || null;
+    const tabs = [];
+
+    const userCodeB = cv ? cv.artifacts?.B : (typeof fallbackUserCode === 'string' ? fallbackUserCode : null);
+    const stdCodeA = cv?.artifacts?.A ?? null;
+    const sugObjC = cv?.artifacts?.C ?? null;
+    const diffs = cv?.diffs || {};
+
+    if (typeof userCodeB === 'string') {
+        tabs.push({
+            id: 'B',
+            label: teacher ? '學生程式碼 (B)' : '我的程式碼 (B)',
+            hint: '點擊右側規則可聯動高亮行號',
+            kind: 'code',
+            code: userCodeB,
+            emptyText: '（本題未作答）',
+        });
+    }
+    if (typeof stdCodeA === 'string' && stdCodeA.trim()) {
+        tabs.push({
+            id: 'A',
+            label: '參考答案 (A)',
+            hint: '教師官方標準解答（STD Code）',
+            kind: 'code',
+            code: stdCodeA,
+            emptyText: '（尚未設定參考答案）',
+        });
+    }
+    if (Array.isArray(diffs.B_vs_A) && diffs.B_vs_A.length) {
+        tabs.push({
+            id: 'B_vs_A',
+            label: '比對 B vs A',
+            hint: '學生程式碼（-）與參考答案（+）差異比對',
+            kind: 'diff',
+            diff: diffs.B_vs_A,
+            leftLabel: teacher ? '學生程式碼 (B)' : '我的程式碼 (B)',
+            rightLabel: '參考答案 (A)',
+            badgeText: 'STD Diff',
+        });
+    }
+    if (Array.isArray(diffs.B_vs_C) && diffs.B_vs_C.length) {
+        tabs.push({
+            id: 'B_vs_C',
+            label: '比對 B vs C',
+            hint: `學生程式碼（-）與 AI 建議碼（+）差異 · ${sugObjC?.level_label || ''}`,
+            kind: 'diff',
+            diff: diffs.B_vs_C,
+            leftLabel: teacher ? '學生程式碼 (B)' : '我的程式碼 (B)',
+            rightLabel: 'AI 建議碼 (C)',
+            badgeText: sugObjC?.level_label || '',
+        });
+    }
+    if (sugObjC && typeof sugObjC.code === 'string' && sugObjC.code.trim()) {
+        tabs.push({
+            id: 'C',
+            label: 'AI 建議碼 (C)',
+            hint: `AI 建議修改後程式碼 · ${sugObjC.level_label || ''}`,
+            kind: 'code',
+            code: sugObjC.code,
+            emptyText: '（此提示等級不顯示建議程式碼）',
+        });
+    }
+    if (Array.isArray(diffs.A_vs_C) && diffs.A_vs_C.length) {
+        tabs.push({
+            id: 'A_vs_C',
+            label: '比對 A vs C',
+            hint: `標準解答（-）與 AI 建議碼（+）差異 · ${sugObjC?.level_label || ''}`,
+            kind: 'diff',
+            diff: diffs.A_vs_C,
+            leftLabel: '參考答案 (A)',
+            rightLabel: 'AI 建議碼 (C)',
+            badgeText: sugObjC?.level_label || '',
+        });
+    }
+
+    return tabs;
 }
 
 function extractDisplayTestCases(item) {
@@ -260,7 +448,8 @@ function renderStudentCard(record, exam, maxScore) {
 
             const code = record.answers?.[i];
             const panelKey = `${exam.uuid}:${record.uuid || record.user_uuid || 'me'}:${i}`;
-            const hasCode = typeof code === 'string';
+            const codeTabs = buildCodeTabsForQuestion(item, code);
+            const hasCode = codeTabs.length > 0;
             const qBody = document.createElement('div');
             qBody.className = `report-q-body${hasCode ? ' has-code' : ''}`;
 
@@ -273,22 +462,85 @@ function renderStudentCard(record, exam, maxScore) {
                 const codePanel = document.createElement('div');
                 codePanel.className = 'report-code-panel';
 
+                const savedTabId = selectedCodeTabs.get(panelKey);
+                let activeTabId = codeTabs.some(t => t.id === savedTabId) ? savedTabId : codeTabs[0].id;
+
                 const codePanelHead = document.createElement('div');
                 codePanelHead.className = 'report-code-panel-head';
-                const codeTitle = document.createElement('span');
-                codeTitle.className = 'report-code-panel-title';
-                codeTitle.textContent = teacher ? '學生提交程式碼' : '我的程式碼';
+
+                const tabBar = document.createElement('div');
+                tabBar.className = 'report-code-tabs';
+                tabBar.setAttribute('role', 'tablist');
+
                 const codeHint = document.createElement('span');
                 codeHint.className = 'report-code-panel-hint';
-                codeHint.textContent = '點擊右側規則可聯動高亮行號';
-                codePanelHead.append(codeTitle, codeHint);
 
-                viewerEl = ACGCode.createViewer(code, {
-                    language: 'C/C++',
-                    emptyText: '（本題未作答）',
-                    maxHeight: '520px',
-                });
-                codePanel.append(codePanelHead, viewerEl);
+                codePanelHead.append(tabBar, codeHint);
+
+                const viewsMount = document.createElement('div');
+                viewsMount.className = 'report-code-views';
+
+                // Pre-create tab panes (keeping B mounted so lineBinder stays bound to B's DOM!)
+                const paneMap = new Map();
+                const btnMap = new Map();
+                for (const tab of codeTabs) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'report-code-tab';
+                    btn.setAttribute('role', 'tab');
+                    btn.textContent = tab.label;
+
+                    const pane = document.createElement('div');
+                    pane.className = 'report-code-pane';
+                    if (tab.kind === 'diff') {
+                        pane.append(ACGCode.createDiffViewer(tab.diff, {
+                            leftLabel: tab.leftLabel,
+                            rightLabel: tab.rightLabel,
+                            badgeText: tab.badgeText,
+                            maxHeight: '520px',
+                        }));
+                    } else {
+                        const v = ACGCode.createViewer(tab.code, {
+                            language: 'C/C++',
+                            emptyText: tab.emptyText || '（無程式碼）',
+                            maxHeight: '520px',
+                        });
+                        if (tab.id === 'B') {
+                            viewerEl = v;
+                        }
+                        pane.append(v);
+                    }
+
+                    btn.onclick = () => {
+                        activeTabId = tab.id;
+                        selectedCodeTabs.set(panelKey, tab.id);
+                        for (const t of codeTabs) {
+                            const isSel = t.id === activeTabId;
+                            btnMap.get(t.id)?.classList.toggle('is-active', isSel);
+                            btnMap.get(t.id)?.setAttribute('aria-selected', String(isSel));
+                            const p = paneMap.get(t.id);
+                            if (p) p.hidden = !isSel;
+                        }
+                        codeHint.textContent = tab.hint || '';
+                    };
+
+                    btnMap.set(tab.id, btn);
+                    paneMap.set(tab.id, pane);
+                    tabBar.append(btn);
+                    viewsMount.append(pane);
+                }
+
+                // Activate initial tab cleanly
+                for (const tab of codeTabs) {
+                    const isSel = tab.id === activeTabId;
+                    btnMap.get(tab.id)?.classList.toggle('is-active', isSel);
+                    btnMap.get(tab.id)?.setAttribute('aria-selected', String(isSel));
+                    const p = paneMap.get(tab.id);
+                    if (p) p.hidden = !isSel;
+                    if (isSel) codeHint.textContent = tab.hint || '';
+                }
+
+                codePanel.append(codePanelHead, viewsMount);
                 codeCol.append(codePanel);
                 qBody.append(codeCol);
             }
@@ -392,11 +644,71 @@ function renderStudentCard(record, exam, maxScore) {
                 evalCol.append(testsSection);
             }
 
-            if (item?.feedback && String(item.feedback).trim()) {
-                const fb = document.createElement('div');
-                fb.className = 'report-q-feedback';
-                fb.textContent = String(item.feedback).trim();
-                evalCol.append(fb);
+            const sugLevelInfo = item?.code_view?.suggestion_level || null;
+            const effectiveLvl = sugLevelInfo ? Number(sugLevelInfo.current) : null;
+            const suggestionsText = extractImprovementSuggestions(item, record);
+            if (effectiveLvl === 0) {
+                const sugBox = document.createElement('div');
+                sugBox.className = 'report-q-suggestions is-level-none';
+                const sugHead = document.createElement('div');
+                sugHead.className = 'report-suggestions-head';
+                const sugTitle = document.createElement('div');
+                sugTitle.className = 'report-suggestions-title';
+                sugTitle.textContent = 'AI 程式碼修改建議';
+                const lvlPill = document.createElement('span');
+                lvlPill.className = 'report-suggestions-level-pill';
+                lvlPill.textContent = 'L0 不顯示 AI 建議';
+                sugHead.append(sugTitle, lvlPill);
+                const sugBody = document.createElement('div');
+                sugBody.className = 'report-suggestions-body is-muted';
+                sugBody.textContent = '目前 AI 提示等級為 L0（不顯示 AI 建議），僅呈現編譯與測資結果。若教師開放切換，可於上方調高提示等級。';
+                sugBox.append(sugHead, sugBody);
+                evalCol.append(sugBox);
+            } else if (suggestionsText) {
+                const sugBox = document.createElement('div');
+                sugBox.className = 'report-q-suggestions';
+
+                const sugHead = document.createElement('div');
+                sugHead.className = 'report-suggestions-head';
+
+                const sugTitle = document.createElement('div');
+                sugTitle.className = 'report-suggestions-title';
+                sugTitle.textContent = 'AI 程式碼修改建議';
+                sugHead.append(sugTitle);
+
+                const badgeGroup = document.createElement('div');
+                badgeGroup.className = 'report-suggestions-badges';
+                if (sugLevelInfo?.level_label) {
+                    const lvlPill = document.createElement('span');
+                    lvlPill.className = 'report-suggestions-level-pill';
+                    lvlPill.textContent = sugLevelInfo.level_label;
+                    badgeGroup.append(lvlPill);
+                }
+
+                const hasRefAnswer = Boolean(
+                    item?.has_reference_answer
+                    || (typeof q?.reference_answer === 'string' && q.reference_answer.trim())
+                );
+                if (hasRefAnswer) {
+                    const refPill = document.createElement('span');
+                    refPill.className = 'report-suggestions-badge';
+                    refPill.textContent = '依參考答案比對';
+                    badgeGroup.append(refPill);
+                }
+                sugHead.append(badgeGroup);
+
+                const sugBody = document.createElement('div');
+                sugBody.className = 'report-suggestions-body';
+                sugBody.textContent = suggestionsText;
+
+                sugBox.append(sugHead, sugBody);
+                if (effectiveLvl === 1 && Array.isArray(item?.code_view?.artifacts?.C?.error_lines) && item.code_view.artifacts.C.error_lines.length) {
+                    const lnHint = document.createElement('div');
+                    lnHint.className = 'report-suggestions-lines';
+                    lnHint.textContent = `重點檢查行號：${ACGCode.formatLineBadge(item.code_view.artifacts.C.error_lines)}（L1 僅顯示文字方向與行號，不顯示程式碼片段）`;
+                    sugBox.append(lnHint);
+                }
+                evalCol.append(sugBox);
             }
 
             if (lineBinder) {
@@ -1271,11 +1583,19 @@ function renderReportStudentSectionHtml(record, exam, maxScore) {
 
             const testsHtml = renderReportTestCasesHtml(item);
 
-            const feedbackHtml = item?.feedback && String(item.feedback).trim()
+            const suggestionsText = extractImprovementSuggestions(item, record);
+            const hasRefAnswer = Boolean(
+                item?.has_reference_answer
+                || (typeof q?.reference_answer === 'string' && q.reference_answer.trim())
+            );
+            const feedbackHtml = suggestionsText
                 ? `
                   <div class="sub-block">
-                    <div class="sub-block-title"><span>AI 改進建議與整體評語</span></div>
-                    <div class="feedback-box">${escapeReportHtml(String(item.feedback).trim())}</div>
+                    <div class="sub-block-title">
+                      <span>AI 程式碼修改建議</span>
+                      ${hasRefAnswer ? '<span class="badge pill-pass">依參考答案比對</span>' : ''}
+                    </div>
+                    <div class="feedback-box">${escapeReportHtml(suggestionsText)}</div>
                   </div>
                 `
                 : '';
@@ -1453,12 +1773,46 @@ async function render() {
         if (!exam) {
             currentReportState = null;
             setExportButtonsEnabled(false);
+            renderSuggestionLevelBar(null, null);
+            hydrateVisibilityPolicyPanel(null);
             return;
         }
 
-        const { data } = await Portal.request('/exams/' + encodeURIComponent(examUuid) + '/results');
+        const levelQuery = currentSuggestionLevel !== null && Number.isFinite(Number(currentSuggestionLevel))
+            ? `?suggestion_level=${encodeURIComponent(currentSuggestionLevel)}`
+            : '';
+        const res = await Portal.request('/exams/' + encodeURIComponent(examUuid) + '/results' + levelQuery);
+        const data = res?.data;
+        currentVisibilityPolicy = res?.visibility_policy || null;
+        hydrateVisibilityPolicyPanel(currentVisibilityPolicy);
+
         const maxScore = (exam.questions || []).reduce((s, q) => s + Number(q.points || 0), 0);
         const records = Array.isArray(data) ? data : [];
+
+        // Extract active suggestion_level metadata from first confirmed item or exam visibility policy
+        let activeLevelInfo = null;
+        for (const rec of records) {
+            const firstCv = Array.isArray(rec?.result?.items)
+                ? rec.result.items.find(it => it?.code_view?.suggestion_level)?.code_view?.suggestion_level
+                : null;
+            if (firstCv) {
+                activeLevelInfo = firstCv;
+                break;
+            }
+        }
+        if (!activeLevelInfo && currentVisibilityPolicy) {
+            const afterCfg = currentVisibilityPolicy?.diff_permissions?.after_exam || currentVisibilityPolicy?.after_exam;
+            if (afterCfg?.suggestion_level) {
+                activeLevelInfo = {
+                    current: currentSuggestionLevel ?? afterCfg.suggestion_level.default ?? 4,
+                    ...afterCfg.suggestion_level,
+                    user_switchable: teacher ? true : Boolean(afterCfg.suggestion_level.user_switchable),
+                    min_allowed: teacher ? 0 : (afterCfg.suggestion_level.min_allowed ?? 0),
+                    max_allowed: teacher ? 4 : (afterCfg.suggestion_level.max_allowed ?? 4),
+                };
+            }
+        }
+        renderSuggestionLevelBar(activeLevelInfo, res?.exam_ended);
 
         $('rows').replaceChildren();
         if (!records.length) {
@@ -1483,11 +1837,67 @@ async function render() {
     }
 }
 
+$('saveVisibilityPolicyBtn')?.addEventListener('click', async () => {
+    const examUuid = $('exams')?.value;
+    if (!examUuid || !teacher) return;
+    const statusEl = $('policySaveStatus');
+    const btn = $('saveVisibilityPolicyBtn');
+
+    const enabledPairs = [];
+    if ($('polPairBOnly')?.checked) enabledPairs.push('B_only');
+    if ($('polPairBA')?.checked) enabledPairs.push('B_vs_A');
+    if ($('polPairBC')?.checked) enabledPairs.push('B_vs_C');
+    if ($('polPairAC')?.checked) enabledPairs.push('A_vs_C');
+
+    const minAllowed = Number($('polLevelMin')?.value ?? 0);
+    const maxAllowed = Math.max(minAllowed, Number($('polLevelMax')?.value ?? 4));
+    const defaultLvl = Math.min(maxAllowed, Math.max(minAllowed, Number($('polLevelDefault')?.value ?? 4)));
+
+    const payload = {
+        after_exam: {
+            allow_std_code_A: Boolean($('polAllowA')?.checked),
+            allow_user_code_B: Boolean($('polAllowB')?.checked),
+            allow_ai_suggestion_C: Boolean($('polAllowC')?.checked),
+            enabled_diff_pairs: enabledPairs,
+            suggestion_level: {
+                default: defaultLvl,
+                min_allowed: minAllowed,
+                max_allowed: maxAllowed,
+                user_switchable: Boolean($('polUserSwitchable')?.checked),
+            },
+        },
+    };
+
+    btn.disabled = true;
+    if (statusEl) {
+        statusEl.textContent = '正在儲存考後檢視設定...';
+        statusEl.style.color = '#93c5fd';
+    }
+    try {
+        const res = await Portal.request('/exams/' + encodeURIComponent(examUuid) + '/visibility-policy', 'PATCH', payload);
+        currentVisibilityPolicy = res?.visibility_policy || currentVisibilityPolicy;
+        hydrateVisibilityPolicyPanel(currentVisibilityPolicy);
+        if (statusEl) {
+            statusEl.textContent = '✓ 已套用設定，學生端將依此規則即時生效。';
+            statusEl.style.color = '#6ee7b7';
+        }
+        await render();
+    } catch (err) {
+        if (statusEl) {
+            statusEl.textContent = `儲存失敗：${err.message}`;
+            statusEl.style.color = '#fca5a5';
+        }
+    } finally {
+        btn.disabled = false;
+    }
+});
+
 $('refresh').onclick = render;
 if ($('downloadHtmlReport')) $('downloadHtmlReport').onclick = downloadHtmlReport;
 if ($('exportPdfReport')) $('exportPdfReport').onclick = exportPdfReport;
 $('exams').onchange = () => {
     currentReportState = null;
+    currentSuggestionLevel = null;
     setExportButtonsEnabled(false);
     const url = new URL(location.href);
     url.searchParams.set('exam', $('exams').value);

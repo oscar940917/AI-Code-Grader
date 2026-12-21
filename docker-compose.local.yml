@@ -1,0 +1,60 @@
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_local_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  chatgpt-service:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      chatgpt-service:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      ACG_SEED_DEMO_TA: "true"
+      ACG_SEED_DEMO_ACCOUNTS: "true"
+      DB_HOST: db
+      DB_PORT: 3306
+      FASTAPI_URL: http://chatgpt-service:8000
+      SANDBOX_TMP_DIR: /tmp/acg-sandbox
+    ports:
+      - "3000:3000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data
+      - ./.logs:/app/.logs
+      - /tmp/acg-sandbox:/tmp/acg-sandbox
+
+volumes:
+  mysql_local_data:

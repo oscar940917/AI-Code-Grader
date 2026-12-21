@@ -125,6 +125,7 @@ function initMonacoEditor() {
         monacoEditor.onDidChangeModelContent(() => {
           if ($('code')) $('code').value = monacoEditor.getValue();
           refreshDirtyState();
+          onPracticeCodeEdited();
         });
         refreshDirtyState();
       },
@@ -471,6 +472,9 @@ async function runSandbox(mode) {
   try {
     const res = await Portal.request('/questions/' + encodeURIComponent(loaded) + '/run', 'POST', payload);
     renderSandboxResult(res);
+    if (res?.compiled_receipt) {
+      enablePracticeAiAfterCompile(code, res.practicing_policy);
+    }
     Portal.status('沙盒試跑完成');
   } catch (e) {
     Portal.status(e.message || '沙盒試跑失敗');
@@ -480,6 +484,206 @@ async function runSandbox(mode) {
     updateActionButtons();
   }
 }
+
+// =========================================================
+// Practicing Mode Post-Compile AI Suggestion & B vs C Diff
+// =========================================================
+const PRACTICE_LEVEL_DEFS = [
+  { level: 0, label: 'L0 不顯示' },
+  { level: 1, label: 'L1 文字提示' },
+  { level: 2, label: 'L2 局部遮罩 Diff' },
+  { level: 3, label: 'L3 區塊級 Diff' },
+  { level: 4, label: 'L4 完整 Diff' },
+];
+
+let lastCompiledCode = null;
+let lastCompiledQuestion = null;
+let practicePolicy = {
+  suggestion_level: { default: 2, min_allowed: 0, max_allowed: 3, user_switchable: true },
+};
+let practiceSelectedLevel = 2;
+let practiceAiLoadedForCompiled = false;
+let isFetchingPracticeAi = false;
+
+function normalizePracticeCode(code) {
+  return String(code ?? '').replace(/\r\n?/g, '\n');
+}
+
+function resetPracticeAiPanel() {
+  lastCompiledCode = null;
+  lastCompiledQuestion = null;
+  practiceAiLoadedForCompiled = false;
+  const panel = $('practiceAiPanel');
+  if (panel) panel.hidden = true;
+  if ($('practiceAiOutput')) $('practiceAiOutput').replaceChildren();
+  if ($('practiceAiStatus')) $('practiceAiStatus').textContent = '';
+}
+
+function renderPracticeLevelButtons() {
+  const wrap = $('practiceLevelButtons');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  const lvlCfg = practicePolicy?.suggestion_level || { default: 2, min_allowed: 0, max_allowed: 3, user_switchable: true };
+  const minL = isTeacher ? 0 : (Number(lvlCfg.min_allowed) || 0);
+  const maxL = isTeacher ? 4 : (Number.isFinite(Number(lvlCfg.max_allowed)) ? Number(lvlCfg.max_allowed) : 3);
+  const switchable = isTeacher ? true : (lvlCfg.user_switchable !== false);
+
+  for (const def of PRACTICE_LEVEL_DEFS) {
+    if (def.level > maxL && !isTeacher) continue;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'q-practice-level-btn' + (def.level === practiceSelectedLevel ? ' is-active' : '');
+    btn.textContent = def.label;
+    const inRange = def.level >= minL && def.level <= maxL;
+    btn.disabled = !inRange || !switchable || isFetchingPracticeAi;
+    btn.onclick = () => {
+      if (btn.disabled || practiceSelectedLevel === def.level) return;
+      practiceSelectedLevel = def.level;
+      renderPracticeLevelButtons();
+      if (practiceAiLoadedForCompiled && lastCompiledCode === normalizePracticeCode(getEditorCode())) {
+        requestPracticeAiSuggestion();
+      }
+    };
+    wrap.append(btn);
+  }
+}
+
+function enablePracticeAiAfterCompile(compiledCode, serverPolicy) {
+  lastCompiledCode = normalizePracticeCode(compiledCode);
+  lastCompiledQuestion = loaded;
+  practiceAiLoadedForCompiled = false;
+  if (serverPolicy && typeof serverPolicy === 'object') {
+    practicePolicy = serverPolicy;
+    const lvl = serverPolicy.suggestion_level || {};
+    practiceSelectedLevel = Number.isFinite(Number(lvl.default)) ? Number(lvl.default) : 2;
+  }
+  const panel = $('practiceAiPanel');
+  if (panel) panel.hidden = false;
+  if ($('requestPracticeAiBtn')) $('requestPracticeAiBtn').disabled = false;
+  if ($('practiceAiStatus')) {
+    $('practiceAiStatus').textContent = '編譯／測試已完成！點擊右側「取得 AI 修改建議」即可檢視 B vs C 差異比對，切換等級不重複呼叫 AI。';
+    $('practiceAiStatus').style.color = '#93c5fd';
+  }
+  if ($('practiceAiOutput')) $('practiceAiOutput').replaceChildren();
+  renderPracticeLevelButtons();
+}
+
+function onPracticeCodeEdited() {
+  if (!lastCompiledCode) return;
+  const currentNorm = normalizePracticeCode(getEditorCode());
+  const isStale = currentNorm !== lastCompiledCode || loaded !== lastCompiledQuestion;
+  const btn = $('requestPracticeAiBtn');
+  if (btn) btn.disabled = isStale || isFetchingPracticeAi;
+  if (isStale && $('practiceAiStatus')) {
+    $('practiceAiStatus').textContent = '程式碼已修改，請先重新執行編譯與沙盒試跑，再取得最新的 AI 修改建議。';
+    $('practiceAiStatus').style.color = '#fcd34d';
+  }
+}
+
+function renderPracticeAiCodeView(codeView, cachedHit) {
+  const out = $('practiceAiOutput');
+  if (!out) return;
+  out.replaceChildren();
+  if (!codeView) return;
+
+  const cObj = codeView.artifacts?.C || {};
+  const lvl = Number(codeView.suggestion_level?.current ?? 0);
+
+  if (lvl === 0) {
+    const note = document.createElement('div');
+    note.className = 'q-practice-ai-hint is-muted';
+    note.textContent = '目前提示等級為 L0（不顯示 AI 建議程式碼），僅顯示上方編譯與測資狀態。請調高提示等級以檢視引導或 Diff。';
+    out.append(note);
+    return;
+  }
+
+  if (cObj.hint) {
+    const hintBox = document.createElement('div');
+    hintBox.className = 'q-practice-ai-hint';
+    const head = document.createElement('div');
+    head.className = 'q-practice-ai-hint-head';
+    head.textContent = `AI 建議方向（${cObj.level_label || `L${lvl}`}）${cachedHit ? ' · 已套用快取（未重呼 AI）' : ''}`;
+    const body = document.createElement('div');
+    body.className = 'q-practice-ai-hint-body';
+    body.textContent = cObj.hint;
+    hintBox.append(head, body);
+    if (lvl === 1 && Array.isArray(cObj.error_lines) && cObj.error_lines.length && window.ACGCode) {
+      const ln = document.createElement('div');
+      ln.className = 'q-practice-ai-lines';
+      ln.textContent = `建議檢查行號：${ACGCode.formatLineBadge(cObj.error_lines)}（L1 不顯示程式碼片段）`;
+      hintBox.append(ln);
+    }
+    out.append(hintBox);
+  }
+
+  if (lvl >= 2 && Array.isArray(codeView.diffs?.B_vs_C) && codeView.diffs.B_vs_C.length && window.ACGCode) {
+    out.append(ACGCode.createDiffViewer(codeView.diffs.B_vs_C, {
+      leftLabel: '我的程式碼 (B)',
+      rightLabel: 'AI 建議碼 (C)',
+      badgeText: cObj.level_label || `L${lvl}`,
+      maxHeight: '380px',
+    }));
+  }
+}
+
+async function requestPracticeAiSuggestion() {
+  if (!loaded || isFetchingPracticeAi) return;
+  const code = getEditorCode();
+  if (normalizePracticeCode(code) !== lastCompiledCode || loaded !== lastCompiledQuestion) {
+    if ($('practiceAiStatus')) {
+      $('practiceAiStatus').textContent = '請先完成目前程式碼的編譯／沙盒測試後再取得 AI 建議。';
+      $('practiceAiStatus').style.color = '#fca5a5';
+    }
+    return;
+  }
+
+  isFetchingPracticeAi = true;
+  const btn = $('requestPracticeAiBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = practiceAiLoadedForCompiled ? '套用提示等級中...' : 'AI 分析建議中...';
+  }
+  renderPracticeLevelButtons();
+  if ($('practiceAiStatus')) {
+    $('practiceAiStatus').textContent = practiceAiLoadedForCompiled
+      ? '正在依所選提示等級即時過濾已生成的 AI 建議...'
+      : '正在依編譯結果生成 AI 修改建議與 Diff 比對...';
+    $('practiceAiStatus').style.color = '#93c5fd';
+  }
+
+  try {
+    const res = await Portal.request('/questions/' + encodeURIComponent(loaded) + '/ai-suggestion', 'POST', {
+      code,
+      suggestion_level: practiceSelectedLevel,
+    });
+    practiceAiLoadedForCompiled = true;
+    if (res?.code_view?.suggestion_level?.current !== undefined) {
+      practiceSelectedLevel = Number(res.code_view.suggestion_level.current);
+    }
+    renderPracticeAiCodeView(res.code_view, Boolean(res.cached));
+    if ($('practiceAiStatus')) {
+      $('practiceAiStatus').textContent = res.cached
+        ? `已即時切換至 ${res.code_view?.suggestion_level?.level_label || ''}（單次生成快取，未重複呼叫 AI）。`
+        : `AI 修改建議已生成（${res.code_view?.suggestion_level?.level_label || ''}），切換上方提示等級可即時調整揭露比例。`;
+      $('practiceAiStatus').style.color = '#6ee7b7';
+    }
+  } catch (err) {
+    if ($('practiceAiStatus')) {
+      $('practiceAiStatus').textContent = err.message || '取得 AI 修改建議失敗';
+      $('practiceAiStatus').style.color = '#fca5a5';
+    }
+  } finally {
+    isFetchingPracticeAi = false;
+    if (btn) {
+      btn.disabled = normalizePracticeCode(getEditorCode()) !== lastCompiledCode;
+      btn.textContent = practiceAiLoadedForCompiled ? '重新套用 AI 建議' : '取得 AI 修改建議';
+    }
+    renderPracticeLevelButtons();
+  }
+}
+
+$('requestPracticeAiBtn')?.addEventListener('click', requestPracticeAiSuggestion);
+$('code')?.addEventListener('input', onPracticeCodeEdited);
 
 $('runDefaultBtn')?.addEventListener('click', () => runSandbox('default'));
 $('runCustomBtn')?.addEventListener('click', () => runSandbox('custom'));
@@ -708,6 +912,7 @@ async function loadQuestionByUuid(uuid, { syncUrl = true, force = false } = {}) 
   loaded = null;
   loadedPublicTests = [];
   loadedSubmissionUuid = null;
+  resetPracticeAiPanel();
   hasLoadedPreviousCode = false;
   isDirty = false;
   updateActionButtons();

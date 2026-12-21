@@ -189,6 +189,78 @@
             <p id="partialCapHint" class="text-xs text-slate-400">例如設定 50% 時，單題配分 100 分最高僅給予 50 分。</p>
           </div>
         </div>
+
+        <!-- After-Exam Code Visibility & AI Suggestion Level Policy -->
+        <div class="ai-policy-box" style="margin-top:16px">
+          <h3>考後程式碼檢視與 AI 提示等級設定（After-Exam Policy）</h3>
+          <p class="text-xs text-slate-400 mb-3">測驗結束且成績確認後，學生於成績檢視頁可看到的程式碼來源（A 標準解答／B 學生作答／C AI 建議）、Diff 比對組合與 AI 提示揭露上限（後端強制過濾）。</p>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div>
+              <div class="text-xs font-bold text-blue-300 mb-2">開放程式碼來源</div>
+              <label class="policy-toggle" for="visAllowA">
+                <input type="checkbox" id="visAllowA" checked/>
+                <span><strong>開放參考答案（A：STD Code）</strong><small>測驗結束後允許學生切換檢視教師標準解答</small></span>
+              </label>
+              <label class="policy-toggle" for="visAllowC">
+                <input type="checkbox" id="visAllowC" checked/>
+                <span><strong>開放 AI 建議程式碼（C：Suggestion Code）</strong><small>依下方 AI 提示等級控制揭露比例</small></span>
+              </label>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-blue-300 mb-2">開放差異比對視圖（Diff）</div>
+              <label class="policy-toggle" for="visPairBA">
+                <input type="checkbox" id="visPairBA" checked/>
+                <span><strong>學生 vs 標準解答（B vs A）</strong></span>
+              </label>
+              <label class="policy-toggle" for="visPairBC">
+                <input type="checkbox" id="visPairBC" checked/>
+                <span><strong>學生 vs AI 建議（B vs C）</strong></span>
+              </label>
+              <label class="policy-toggle" for="visPairAC">
+                <input type="checkbox" id="visPairAC"/>
+                <span><strong>標準解答 vs AI 建議（A vs C）</strong></span>
+              </label>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-3 mt-3">
+            <div>
+              <label for="visLevelDefault">考後預設提示等級</label>
+              <select id="visLevelDefault">
+                <option value="0">L0 不顯示 AI 建議</option>
+                <option value="1">L1 僅文字提示／行號</option>
+                <option value="2">L2 局部遮罩 Diff</option>
+                <option value="3">L3 區塊級 Diff</option>
+                <option value="4" selected>L4 完整 Diff</option>
+              </select>
+            </div>
+            <div>
+              <label for="visLevelMin">最低允許等級</label>
+              <select id="visLevelMin">
+                <option value="0" selected>L0</option>
+                <option value="1">L1</option>
+                <option value="2">L2</option>
+                <option value="3">L3</option>
+                <option value="4">L4</option>
+              </select>
+            </div>
+            <div>
+              <label for="visLevelMax">最高允許等級</label>
+              <select id="visLevelMax">
+                <option value="0">L0</option>
+                <option value="1">L1</option>
+                <option value="2">L2</option>
+                <option value="3">L3</option>
+                <option value="4" selected>L4</option>
+              </select>
+            </div>
+          </div>
+          <div class="mt-3">
+            <label class="policy-toggle" for="visUserSwitchable">
+              <input type="checkbox" id="visUserSwitchable" checked/>
+              <span><strong>允許學生於允許區間內自行切換提示等級</strong><small>後端單次生成並即時依等級遮罩，不重複呼叫 AI</small></span>
+            </label>
+          </div>
+        </div>
       </section>
 
       <!-- Unified exam questions + single shared collapsible question bank (CSS order top/bottom) -->

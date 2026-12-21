@@ -3,7 +3,7 @@
 import path from 'path';
 import fs from 'fs/promises';
 import express from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 // import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 
@@ -13,6 +13,13 @@ import { auth, checkRole } from '../../../auth.js';
 import DB from '../../../db.js';
 import { isValidUUID } from '../../../utils.js';
 import { exeSB_cpp, normalizeOutput } from '../../../exeSB.js';
+import { callAI_practice_suggestion } from '../../../callAI.js';
+import {
+  DEFAULT_VISIBILITY_POLICY,
+  normalizeVisibilityPolicy,
+  resolveEffectiveSuggestionLevel,
+  buildFilteredCodeView,
+} from '../../../codeVisibility.js';
 // import { UserError, ErrorsCodes } from '../../../errors.js';
 // const QUESTIONS_PATH = path.resolve(CONFIG.PATH_ROOT, '../data/questions');
 
@@ -65,6 +72,7 @@ const question_schema = z.object({
     chapter: z.string().max(100).optional(),
     difficulty: z.string().max(30).optional(),
     keywords: z.string().max(500).optional(),
+    reference_answer: z.string().max(50000, { message: '參考答案程式碼超過長度上限（50000 字元）' }).optional(),
   }).default({ total: 0, rules: [] })
 }); //.strict()
 
@@ -87,6 +95,51 @@ export const question_run_schema = z.object({
 
 const router = express.Router();
 
+// Bounded server-side compile receipt + single-generation AI suggestion cache for practicing mode
+// Key: `${userId}:${questionUuid}:${sha256(code)}` -> enforces "after compiled" & single AI generation
+const PRACTICE_CACHE_MAX = 500;
+const PRACTICE_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+const practiceCompileCache = new Map();
+
+function hashPracticeCode(code) {
+  return createHash('sha256').update(String(code ?? '').replace(/\r\n?/g, '\n')).digest('hex');
+}
+
+function getPracticeCacheKey(userId, questionUuid, code) {
+  return `${userId}:${questionUuid}:${hashPracticeCode(code)}`;
+}
+
+function setPracticeCompileReceipt(userId, questionUuid, code, sandboxSummary) {
+  const key = getPracticeCacheKey(userId, questionUuid, code);
+  const existing = practiceCompileCache.get(key);
+  if (practiceCompileCache.size >= PRACTICE_CACHE_MAX && !existing) {
+    const oldestKey = practiceCompileCache.keys().next().value;
+    if (oldestKey) practiceCompileCache.delete(oldestKey);
+  }
+  practiceCompileCache.set(key, {
+    compiled: true,
+    sandboxSummary,
+    updatedAt: Date.now(),
+    cachedSuggestionC: existing?.cachedSuggestionC || null,
+  });
+}
+
+function getPracticeCompileReceipt(userId, questionUuid, code) {
+  const key = getPracticeCacheKey(userId, questionUuid, code);
+  const entry = practiceCompileCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.updatedAt > PRACTICE_CACHE_TTL_MS) {
+    practiceCompileCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+const practice_suggestion_schema = z.object({
+  code: z.string().min(1, { message: '程式碼不可為空' }).max(MAX_RUN_CODE_LENGTH, { message: '程式碼超過長度上限' }),
+  suggestion_level: z.coerce.number().int().min(0).max(4).optional(),
+});
+
 // strictly return only public (non-hidden) test cases for preview/student sandbox execution
 export function filterPublicQuestionTests(tests) {
   if (!Array.isArray(tests)) return [];
@@ -103,6 +156,10 @@ export function filterPublicQuestionTests(tests) {
 export function filterGradesForStudent(rawGrades) {
   if (!rawGrades || typeof rawGrades !== 'object') return rawGrades;
   const safeGrades = { ...rawGrades };
+
+  // Never expose teacher's reference answer to students
+  delete safeGrades.reference_answer;
+  delete safeGrades.reference_code;
 
   // Compute authoritative full total BEFORE filtering hidden rubrics so denominator never shrinks
   const rawTotal = Number(safeGrades.total);
@@ -168,8 +225,12 @@ export function extractReferencedAssetFilenames(description, grades) {
 export function toPublicQuestion(row, { includeHiddenTests = true, includeHiddenRubrics = includeHiddenTests } = {}) {
   const parsedGrades = typeof row.grades === 'string' ? JSON.parse(row.grades) : row.grades;
   let safeGrades = parsedGrades && typeof parsedGrades === 'object' ? { ...parsedGrades } : parsedGrades;
-  if (!includeHiddenTests && safeGrades && Array.isArray(safeGrades.tests)) {
-    safeGrades.tests = filterPublicQuestionTests(safeGrades.tests);
+  if (!includeHiddenTests && safeGrades && typeof safeGrades === 'object') {
+    if (Array.isArray(safeGrades.tests)) {
+      safeGrades.tests = filterPublicQuestionTests(safeGrades.tests);
+    }
+    delete safeGrades.reference_answer;
+    delete safeGrades.reference_code;
   }
   if (safeGrades && typeof safeGrades === 'object') {
     if (!includeHiddenRubrics) {
@@ -287,6 +348,10 @@ export function normalizeQuestionGrades(rawGrades = {}) {
       ...r,
       visible_to_student: r?.visible_to_student !== false,
     }));
+  }
+  if (cleanedGrades.reference_answer !== undefined) {
+    const normalizedRef = String(cleanedGrades.reference_answer ?? '').replace(/\r\n?/g, '\n');
+    cleanedGrades.reference_answer = normalizedRef.trim() ? normalizedRef : '';
   }
   return cleanedGrades;
 }
@@ -953,7 +1018,7 @@ export async function questions_delete(req, res) {
 
 // sandbox dry-run endpoint for practice & teacher preview (Compile Once, Run Many; never writes grades/submissions)
 export async function questions_run(req, res) {
-  const allowedRoles = [Users.Roles.Admin, Users.Roles.Member];
+  const allowedRoles = [Users.Roles.Admin, Users.Roles.Member, Users.Roles.TA];
   if (!req.user || !allowedRoles.includes(req.user.role)) {
     return res.status(403).json({
       success: false,
@@ -1040,10 +1105,21 @@ export async function questions_run(req, res) {
       });
     }
 
+    const practicingPolicy = normalizeVisibilityPolicy(rawGrades?.visibility_policy).diff_permissions.practicing;
+
     if (sb.status === 'COMPILATION_ERROR') {
+      setPracticeCompileReceipt(req.user._id, uuid, data.code, {
+        status: 'COMPILATION_ERROR',
+        compiled: false,
+        stderr: sb.message || '程式編譯失敗',
+        passed: 0,
+        total: casesToRun.length,
+      });
       return res.status(200).json({
         success: true,
         status: 'COMPILATION_ERROR',
+        compiled_receipt: true,
+        practicing_policy: practicingPolicy,
         mode: data.mode,
         duration_ms: durationMs,
         message: sb.message || '程式編譯失敗',
@@ -1077,9 +1153,27 @@ export async function questions_run(req, res) {
       ? 'RUNTIME_ERROR'
       : (checkedResults.length > 0 && passedCount < checkedResults.length ? 'FAILED' : 'PASSED');
 
+    setPracticeCompileReceipt(req.user._id, uuid, data.code, {
+      status: summaryStatus,
+      compiled: true,
+      passed: passedCount,
+      total: checkedResults.length,
+      failed_cases: results
+        .filter((r) => r.has_expected && r.passed === false)
+        .map((r) => ({
+          index: r.index,
+          input: r.input,
+          expected: r.expected,
+          actual: r.actual,
+          error: r.error,
+        })),
+    });
+
     return res.status(200).json({
       success: true,
       status: summaryStatus,
+      compiled_receipt: true,
+      practicing_policy: practicingPolicy,
       mode: data.mode,
       duration_ms: durationMs,
       total: results.length,
@@ -1101,6 +1195,148 @@ export async function questions_run(req, res) {
     return res.status(500).json({
       success: false,
       message: '沙盒試跑發生伺服器錯誤',
+    });
+  }
+}
+
+// Post-compile practicing AI suggestion & B-vs-C Diff endpoint (Zero-Trust + Single-Generation Cache)
+export async function questions_aiSuggestion(req, res) {
+  const allowedRoles = [Users.Roles.Admin, Users.Roles.Member, Users.Roles.TA];
+  if (!req.user || !allowedRoles.includes(req.user.role)) {
+    return res.status(403).json({
+      success: false,
+      message: '無權限存取練習模式 AI 建議',
+    });
+  }
+
+  const uuid = req.params?.uuid;
+  if (!isValidUUID(uuid)) {
+    return res.status(400).json({
+      success: false,
+      message: '無效的題目 UUID',
+    });
+  }
+
+  try {
+    const data = practice_suggestion_schema.parse(req.body);
+    if (!data.code.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: '程式碼不可為空白',
+      });
+    }
+
+    const isStaff = req.user.role === Users.Roles.Admin || req.user.role === Users.Roles.TA;
+    const [rows] = await DB.query(DB.STMT.questions.get_by_uuid, [uuid]);
+    if (!rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: '找不到指定題目',
+      });
+    }
+    if (!rows[0].is_public && !isStaff) {
+      return res.status(403).json({
+        success: false,
+        message: '此題目目前僅限考試作答，未開放一般題庫練習',
+      });
+    }
+
+    // Strict Security Gate (Section 4): practicing mode requires completed compile/run before returning C
+    const receipt = getPracticeCompileReceipt(req.user._id, uuid, data.code);
+    if (!receipt || !receipt.compiled) {
+      return res.status(400).json({
+        success: false,
+        code: 'NOT_COMPILED',
+        message: '練習模式下必須先執行編譯與沙盒試跑，才能取得 AI 修改建議與 Diff 比對。',
+      });
+    }
+
+    const rawGrades = typeof rows[0].grades === 'string'
+      ? JSON.parse(rows[0].grades)
+      : (rows[0].grades || {});
+    const policy = normalizeVisibilityPolicy(rawGrades.visibility_policy || DEFAULT_VISIBILITY_POLICY);
+    const pCfg = policy.diff_permissions.practicing;
+    const effectiveLevel = resolveEffectiveSuggestionLevel(
+      pCfg.suggestion_level,
+      data.suggestion_level,
+      { isStaff }
+    );
+
+    let cachedHit = Boolean(receipt.cachedSuggestionC);
+    if (!receipt.cachedSuggestionC && effectiveLevel > 0 && (isStaff || pCfg.allow_ai_suggestion_C !== false)) {
+      // Single-Generation Principle: generate full structured C once per compiled code version
+      const aiRes = await callAI_practice_suggestion(
+        {
+          uuid: rows[0].uuid,
+          title: rows[0].title,
+          description: rows[0].description,
+          reference_answer: typeof rawGrades.reference_answer === 'string' ? rawGrades.reference_answer : '',
+        },
+        data.code,
+        receipt.sandboxSummary
+      );
+      const rawText = aiRes?.text || '';
+      let parsed;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        return res.status(502).json({
+          success: false,
+          message: 'AI 建議格式解析失敗，請稍後重試',
+        });
+      }
+
+      receipt.cachedSuggestionC = {
+        improvement_suggestions: typeof parsed?.improvement_suggestions === 'string'
+          ? parsed.improvement_suggestions.trim()
+          : '',
+        suggested_code: typeof parsed?.suggested_code === 'string'
+          ? parsed.suggested_code.replace(/\r\n?/g, '\n')
+          : '',
+        error_lines: Array.isArray(parsed?.error_lines)
+          ? parsed.error_lines.map(Number).filter((n) => Number.isInteger(n) && n >= 1)
+          : [],
+      };
+      cachedHit = false;
+    }
+
+    const suggestionData = receipt.cachedSuggestionC || {
+      improvement_suggestions: '',
+      suggested_code: '',
+      error_lines: [],
+    };
+
+    const codeView = buildFilteredCodeView({
+      mode: 'practicing',
+      isExamEnded: false,
+      isStaff,
+      policy,
+      stdCodeA: typeof rawGrades.reference_answer === 'string' ? rawGrades.reference_answer : '',
+      userCodeB: data.code,
+      suggestedCodeC: suggestionData.suggested_code,
+      hintText: suggestionData.improvement_suggestions,
+      errorLines: suggestionData.error_lines,
+      requestedLevel: data.suggestion_level,
+    });
+
+    return res.status(200).json({
+      success: true,
+      cached: cachedHit,
+      compile_status: receipt.sandboxSummary?.status || 'COMPILED',
+      code_view: codeView,
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      const firstIssue = (e.issues ?? e.errors ?? [])[0];
+      return res.status(400).json({
+        success: false,
+        message: firstIssue?.message || 'AI 建議請求格式錯誤',
+      });
+    }
+    console.error(`[APP]❌/api/v1/questions/${uuid}/ai-suggestion:>`, e);
+    return res.status(502).json({
+      success: false,
+      message: e?.message || 'AI 修改建議生成失敗，請確認 AI API Key 與網路狀態',
     });
   }
 }
@@ -1140,8 +1376,10 @@ router.post(
 router.get('/assets/:filename', questions_getAsset);
 // /:uuid/visibility (admin toggle between public bank & exam-only)
 router.patch('/:uuid/visibility', questions_updateVisibility);
-// /:uuid/run (sandbox dry-run preview; student & teacher)
+// /:uuid/run (sandbox dry-run preview; student, teacher & TA)
 router.post('/:uuid/run', questions_run);
+// /:uuid/ai-suggestion (post-compile practicing AI suggestion & B-vs-C Diff)
+router.post('/:uuid/ai-suggestion', questions_aiSuggestion);
 // /:uuid
 router.route('/:uuid')
   .get(questions_get)       // get

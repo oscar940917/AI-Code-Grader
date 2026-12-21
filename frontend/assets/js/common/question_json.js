@@ -74,6 +74,10 @@
             ? rubrics.reduce((sum, r) => sum + r.score, 0)
             : Math.max(0, Math.round(Number(g.total) || 0));
 
+        const normalizedRef = typeof g.reference_answer === 'string'
+            ? g.reference_answer.replace(/\r\n?/g, '\n')
+            : '';
+
         return {
             title: String(q.title ?? '').trim(),
             description: String(q.description ?? ''),
@@ -85,6 +89,7 @@
                 keywords: String(g.keywords ?? '').trim(),
                 input: String(g.input ?? ''),
                 output: String(g.output ?? ''),
+                ...(normalizedRef.trim() ? { reference_answer: normalizedRef } : {}),
                 rubrics,
                 rules,
                 tests,
@@ -166,6 +171,7 @@
             ['keywords', 500],
             ['input', 10000],
             ['output', 10000],
+            ['reference_answer', 50000],
         ];
         for (const [key, maxLen] of stringFieldLimits) {
             if (g[key] !== undefined && g[key] !== null) {
